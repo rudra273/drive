@@ -1,0 +1,165 @@
+extends RefCounted
+## Shared look of every Drive Odyssey screen: colours, type, control theme and dp sizing.
+
+const INK := Color("0b1013")
+const PLATE := Color(0.043, 0.063, 0.075, 0.80)
+const SOLID := Color("12191d")
+const RAISED := Color("1d272c")
+const LINE := Color(1, 1, 1, 0.16)
+const TEXT := Color("f4f6f3")
+const MUTED := Color("aebabd")
+const ACCENT := Color("ffc21a")
+const GOOD := Color("3ddc84")
+const BAD := Color("ff5245")
+
+static var _fonts := {}
+static var _theme: Theme
+
+## Condensed system face; every platform falls back to its own sans.
+static func font(weight: int = 600, slant: float = 0.0) -> Font:
+	var key := "%d/%.2f" % [weight, slant]
+	if _fonts.has(key):
+		return _fonts[key]
+	var f := SystemFont.new()
+	f.font_names = PackedStringArray(["Roboto Condensed", "sans-serif-condensed", "Avenir Next Condensed", "Arial Narrow", "Roboto", "sans-serif"])
+	f.font_weight = weight
+	f.font_stretch = 75
+	f.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+	f.generate_mipmaps = false
+	var out: Font = f
+	if slant != 0.0:
+		var v := FontVariation.new()
+		v.base_font = f
+		v.variation_transform = Transform2D(Vector2(1, slant), Vector2(0, 1), Vector2.ZERO)
+		out = v
+	_fonts[key] = out
+	return out
+
+## Canvas units per dp, clamped so controls stay reachable on odd densities.
+static func dp(tree: SceneTree) -> float:
+	var h := float(tree.root.size.y)
+	var units := tree.root.get_visible_rect().size.y / maxf(h, 1.0)
+	if OS.has_feature("mobile"):
+		return clampf(float(DisplayServer.screen_get_dpi()) / 160.0 * units, 1.45, 2.05)
+	return 1.75
+
+## Usable canvas rectangle after notches and rounded corners.
+static func safe_rect(tree: SceneTree) -> Rect2:
+	var full := tree.root.get_visible_rect()
+	var out := full
+	if OS.has_feature("mobile"):
+		var px := Rect2(DisplayServer.get_display_safe_area())
+		var k := full.size.y / maxf(float(tree.root.size.y), 1.0)
+		if px.size.x > 0.0:
+			out = full.intersection(Rect2(px.position * k, px.size * k))
+	return out.grow_individual(-24, -18, -24, -18)
+
+static func box(bg: Color, radius: int = 4, pad: Vector2 = Vector2(22, 10)) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.set_corner_radius_all(radius)
+	s.content_margin_left = pad.x
+	s.content_margin_right = pad.x
+	s.content_margin_top = pad.y
+	s.content_margin_bottom = pad.y
+	return s
+
+static func theme() -> Theme:
+	if _theme:
+		return _theme
+	var t := Theme.new()
+	t.default_font = font(600)
+	t.default_font_size = 26
+	t.set_color("font_color", "Label", TEXT)
+	var focus := box(Color.TRANSPARENT)
+	focus.draw_center = false
+	focus.set_border_width_all(3)
+	focus.border_color = ACCENT
+	t.set_stylebox("normal", "Button", box(RAISED))
+	t.set_stylebox("hover", "Button", box(RAISED.lightened(0.07)))
+	t.set_stylebox("pressed", "Button", box(TEXT))
+	t.set_stylebox("hover_pressed", "Button", box(TEXT))
+	t.set_stylebox("disabled", "Button", box(Color(RAISED, 0.4)))
+	t.set_stylebox("focus", "Button", focus)
+	t.set_color("font_color", "Button", TEXT)
+	t.set_color("font_hover_color", "Button", TEXT)
+	t.set_color("font_focus_color", "Button", TEXT)
+	t.set_color("font_pressed_color", "Button", INK)
+	t.set_color("font_hover_pressed_color", "Button", INK)
+	t.set_type_variation("Primary", "Button")
+	for st: String in ["normal", "hover", "pressed", "hover_pressed"]:
+		t.set_stylebox(st, "Primary", box(ACCENT if st != "pressed" else ACCENT.darkened(0.2), 4, Vector2(30, 12)))
+	for c: String in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
+		t.set_color(c, "Primary", INK)
+	var white_focus := focus.duplicate() as StyleBoxFlat
+	white_focus.border_color = TEXT
+	t.set_stylebox("focus", "Primary", white_focus)
+	t.set_font("font", "Primary", font(700))
+	t.set_type_variation("Quiet", "Button")
+	t.set_stylebox("normal", "Quiet", box(Color(INK, 0.0)))
+	t.set_stylebox("hover", "Quiet", box(Color(1, 1, 1, 0.08)))
+	var track := box(Color(1, 1, 1, 0.2), 3, Vector2(0, 4))
+	t.set_stylebox("slider", "HSlider", track)
+	t.set_stylebox("grabber_area", "HSlider", box(ACCENT, 3, Vector2(0, 4)))
+	t.set_stylebox("grabber_area_highlight", "HSlider", box(ACCENT, 3, Vector2(0, 4)))
+	var knob := _disc(44, TEXT)
+	t.set_icon("grabber", "HSlider", knob)
+	t.set_icon("grabber_highlight", "HSlider", knob)
+	_theme = t
+	return t
+
+static func _disc(d: int, c: Color) -> ImageTexture:
+	var img := Image.create(d, d, false, Image.FORMAT_RGBA8)
+	var r := d * 0.5
+	for y in d:
+		for x in d:
+			var a := clampf(r - Vector2(x + 0.5 - r, y + 0.5 - r).length(), 0.0, 1.0)
+			img.set_pixel(x, y, Color(c, a))
+	return ImageTexture.create_from_image(img)
+
+static func label(text: String, size: int = 26, color: Color = TEXT, weight: int = 600, slant: float = 0.0) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_override("font", font(weight, slant))
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+static func button(text: String, action: Callable, variation: String = "", size: int = 28, min_size: Vector2 = Vector2(0, 88)) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = min_size
+	b.add_theme_font_size_override("font_size", size)
+	if not variation.is_empty():
+		b.theme_type_variation = variation
+	b.pressed.connect(action)
+	return b
+
+static func lap_text(t: float) -> String:
+	if t <= 0.0:
+		return "-:--.---"
+	var ms := int(round(t * 1000.0))
+	return "%d:%02d.%03d" % [ms / 60000, (ms / 1000) % 60, ms % 1000]
+
+static func delta_text(d: float) -> String:
+	return "%s%.2f" % ["+" if d >= 0.0 else "−", absf(d)]
+
+## Draws digits in fixed cells so running clocks do not jitter. Returns the end x.
+static func draw_mono(ci: CanvasItem, f: Font, pos: Vector2, text: String, size: int, color: Color) -> float:
+	var cell := f.get_string_size("0", HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var x := pos.x
+	for i in text.length():
+		var ch := text[i]
+		var w := cell if ch >= "0" and ch <= "9" or ch == "-" else cell * 0.55 if ch in ":." else cell
+		var cw := f.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+		ci.draw_char(f, Vector2(x + (w - cw) * 0.5, pos.y), ch, size, color)
+		x += w
+	return x
+
+static func mono_width(f: Font, text: String, size: int) -> float:
+	var cell := f.get_string_size("0", HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var x := 0.0
+	for i in text.length():
+		x += cell * 0.55 if text[i] in ":." else cell
+	return x

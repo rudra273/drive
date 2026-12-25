@@ -1,0 +1,269 @@
+extends Node
+## All game sound. The engine is two players, on and off load. In each, AudioStreamSynchronized keeps five rpm
+## loops sample-locked; all are authored at 4000 rpm, so one pitch drives them and rpm crossfades never comb-filter.
+## Load changes go through player volume, which the mixer ramps, so throttle stabs do not tick.
+## Voices: 2 engine, squeal, road, loose ground, wind, kerb (silent ones stop), shift, impact, pops, UI.
+
+const DIR := "res://audio/wav/"
+const BANDS := [1000.0, 2300.0, 4000.0, 5800.0, 7700.0]
+const REF_RPM := 4000.0
+const SILENT := -60.0
+## Frames repeated after each loop's end by audio/src/synth.py.
+const GUARD := 16
+
+var car: RigidBody3D
+var effects: Node
+## 0 outside, 1 inside the cabin.
+var inside := 0.0
+var running := false
+
+var _engine := AudioStreamPlayer.new()
+var _engine_off := AudioStreamPlayer.new()
+var _sync := AudioStreamSynchronized.new()
+var _sync_off := AudioStreamSynchronized.new()
+var _db := PackedFloat32Array()
+var _loops := {}
+var _shift := AudioStreamPlayer.new()
+var _impact := AudioStreamPlayer.new()
+var _pop := AudioStreamPlayer.new()
+var _ui := AudioStreamPlayer.new()
+var _pops: Array[AudioStream] = []
+var _ui_sounds := {}
+var _hit_sounds := {}
+var _rpm := 900.0
+var _load := 0.0
+var _on := 0.0
+var _off := 0.72
+var _pop_t := 0.0
+var _limit_phase := 0.0
+var _was_throttle := 0.0
+var _overrun := 0.0
+var _low: AudioEffectLowPassFilter
+var _fade := 0.0
+var _buzz_t := 0.0
+
+func _ready() -> void:
+	process_mode = PROCESS_MODE_ALWAYS
+	_make_buses()
+	_db.resize(BANDS.size())
+	_db.fill(SILENT)
+	for q: AudioStreamSynchronized in [_sync, _sync_off]:
+		q.stream_count = BANDS.size()
+		for b in BANDS.size():
+			q.set_sync_stream(b, _looped("eng_%d_%s" % [int(BANDS[b]), "on" if q == _sync else "off"]))
+			q.set_sync_stream_volume(b, SILENT)
+	_add(_engine, _sync, "Engine", SILENT)
+	_add(_engine_off, _sync_off, "Engine", SILENT)
+	for n: String in ["squeal", "asphalt", "gravel", "wind", "kerb"]:
+		var p := AudioStreamPlayer.new()
+		_add(p, _looped(n), "World", SILENT)
+		_loops[n] = p
+	_add(_shift, load(DIR + "shift.wav"), "Engine", -9.0)
+	for n: String in ["impact", "scrape"]:
+		_hit_sounds[n] = load(DIR + n + ".wav")
+	_add(_impact, _hit_sounds["impact"], "World", 0.0)
+	_impact.max_polyphony = 2
+	for i in 3:
+		_pops.append(load(DIR + "pop%d.wav" % i))
+	_add(_pop, _pops[0], "Engine", -10.0)
+	_pop.max_polyphony = 3
+	for n: String in ["ui_tick", "ui_ok", "light", "go"]:
+		_ui_sounds[n] = load(DIR + n + ".wav")
+	_add(_ui, _ui_sounds["ui_tick"], "Master", -10.0)
+	Settings.changed.connect(func(_k: String) -> void: _volumes())
+	_volumes()
+
+func _make_buses() -> void:
+	for n: String in ["Engine", "World"]:
+		if AudioServer.get_bus_index(n) < 0:
+			AudioServer.add_bus()
+			AudioServer.set_bus_name(AudioServer.bus_count - 1, n)
+			AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master")
+	var e := AudioServer.get_bus_index("Engine")
+	if AudioServer.get_bus_effect_count(e) == 0:
+		AudioServer.add_bus_effect(e, AudioEffectLowPassFilter.new())
+	_low = AudioServer.get_bus_effect(e, 0) as AudioEffectLowPassFilter
+	_low.cutoff_hz = 18000.0
+	_low.resonance = 0.5
+	if AudioServer.get_bus_effect_count(0) == 0:
+		var lim := AudioEffectHardLimiter.new()
+		lim.ceiling_db = -0.8
+		AudioServer.add_bus_effect(0, lim)
+
+func _volumes() -> void:
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(Settings.values["master_vol"], 0.0001)))
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Engine"), linear_to_db(maxf(Settings.values["engine_vol"], 0.0001)))
+
+func _looped(n: String) -> AudioStreamWAV:
+	var s: AudioStreamWAV = load(DIR + n + ".wav")
+	s.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	s.loop_begin = 0
+	s.loop_end = int(round(s.get_length() * s.mix_rate)) - GUARD
+	return s
+
+func _add(p: AudioStreamPlayer, s: AudioStream, bus: String, db: float) -> void:
+	p.stream = s
+	p.bus = bus
+	p.volume_db = db
+	add_child(p)
+
+func setup(c: RigidBody3D, fx: Node) -> void:
+	car = c
+	effects = fx
+	car.connect("gear_changed", _on_gear)
+	car.connect("impact", _on_impact)
+
+func start_engine() -> void:
+	running = true
+
+func stop_engine() -> void:
+	running = false
+
+func ui(n: String) -> void:
+	_ui.stream = _ui_sounds[n]
+	_ui.play()
+
+func voices() -> int:
+	var n := 0
+	for c in get_children():
+		if c is AudioStreamPlayer and (c as AudioStreamPlayer).playing:
+			n += 1
+	return n
+
+func _on_gear(_g: int) -> void:
+	if running:
+		_shift.pitch_scale = randf_range(0.93, 1.06)
+		_shift.play()
+		if _load > 0.6 and _rpm > 4500.0:
+			_bang(-7.0)
+
+func _bang(db: float) -> void:
+	_pop.stream = _pops[randi() % 3]
+	_pop.pitch_scale = randf_range(0.85, 1.2)
+	_pop.volume_db = db + randf_range(-5.0, 0.0)
+	_pop.play()
+
+func _on_impact(strength: float, _at: Vector3) -> void:
+	if not running or strength < 0.7:
+		return
+	_impact.stream = _hit_sounds["scrape" if strength < 2.5 else "impact"]
+	_impact.pitch_scale = randf_range(0.9, 1.1)
+	_impact.volume_db = clampf(linear_to_db(strength / 12.0), -20.0, 0.0)
+	_impact.play()
+	buzz(int(clampf(strength * 14.0, 25.0, 180.0)), clampf(strength / 10.0, 0.2, 1.0))
+
+func _process(dt: float) -> void:
+	if car == null:
+		return
+	var quiet := not running or get_tree().paused
+	_fade = move_toward(_fade, 0.0 if quiet else 1.0, dt * (6.0 if quiet else 2.5))
+	if _fade <= 0.0:
+		if _engine.playing:
+			_engine.stop()
+			_engine_off.stop()
+			for p: AudioStreamPlayer in _loops.values():
+				p.stop()
+		return
+	if not _engine.playing:
+		_engine.play()
+		_engine_off.play()
+	_engine_mix(dt)
+	_world_mix()
+	_kerb_buzz(dt)
+
+func _engine_mix(dt: float) -> void:
+	_rpm = lerpf(_rpm, maxf(car.rpm, 500.0), 1.0 - exp(-dt * 30.0))
+	_load = lerpf(_load, clampf(car.engine_load, 0.0, 1.0), 1.0 - exp(-dt * 18.0))
+	var cut := 1.0
+	if car.on_limiter:
+		_limit_phase = fmod(_limit_phase + dt * 15.0, 1.0)
+		cut = 0.35 if _limit_phase < 0.5 else 1.0
+	_engine.pitch_scale = clampf(_rpm / REF_RPM, 0.1, 3.0)
+	_engine_off.pitch_scale = _engine.pitch_scale
+	var top := BANDS.size() - 1
+	var b := 0
+	while b < top - 1 and _rpm > BANDS[b + 1]:
+		b += 1
+	var k := smoothstep(0.0, 1.0, clampf(inverse_lerp(BANDS[b], BANDS[b + 1], _rpm), 0.0, 1.0))
+	_on = move_toward(_on, sqrt(clampf(_load * 1.15, 0.0, 1.0)) * cut, dt * 14.0)
+	_off = move_toward(_off, sqrt(1.0 - _load) * 0.72, dt * 14.0)
+	for i in BANDS.size():
+		# Bands are phase-locked, so linear weights (not equal-power) keep the level constant.
+		var w := (1.0 - k) if i == b else k if i == b + 1 else 0.0
+		_voice(i, w)
+	var loud := lerpf(-5.5, -1.0, smoothstep(900.0, 7000.0, _rpm)) + lerpf(-3.0, 0.0, _load)
+	loud += linear_to_db(maxf(_fade, 0.001)) + 1.5
+	_engine.volume_db = loud + linear_to_db(maxf(_on, 0.001))
+	_engine_off.volume_db = loud + linear_to_db(maxf(_off, 0.001))
+	_low.cutoff_hz = lerpf(18000.0, 2600.0 + 2200.0 * _load, inside)
+	# Unburnt fuel after lifting off at high rpm: a short irregular run of soft pops.
+	var pedal: float = car.throttle
+	if _was_throttle > 0.6 and pedal < 0.1 and _rpm > 4200.0:
+		_overrun = randf_range(0.5, 1.1)
+		_was_throttle = 0.0
+	_was_throttle = lerpf(_was_throttle, pedal, 1.0 - exp(-dt * 9.0)) if pedal < _was_throttle else pedal
+	_overrun = maxf(0.0, _overrun - dt)
+	_pop_t -= dt
+	if _overrun > 0.0 and _pop_t <= 0.0 and _rpm > 3000.0:
+		_pop_t = randf_range(0.05, 0.19)
+		_bang(-13.0)
+
+func _voice(i: int, gain: float) -> void:
+	var db := linear_to_db(gain) if gain > 0.001 else SILENT
+	if absf(db - _db[i]) > 0.15 or (db == SILENT and _db[i] != SILENT):
+		_db[i] = db
+		_sync.set_sync_stream_volume(i, db)
+		_sync_off.set_sync_stream_volume(i, db)
+
+func _world_mix() -> void:
+	var v: float = car.speed
+	var squeal := 0.0
+	var hard := 0.0
+	var loose := 0.0
+	var kerb := 0.0
+	for i in 4:
+		var w: RefCounted = car.wheels[i]
+		if not w.grounded:
+			continue
+		if w.surface <= 1:
+			hard += 0.25
+			squeal = maxf(squeal, smoothstep(0.13, 0.95, w.slip_intensity) * clampf(float(w.load) / 3500.0, 0.25, 1.0))
+			if w.surface == 1:
+				kerb = 1.0
+		elif w.surface < 5:
+			loose += 0.25
+	var rush := clampf(v / 60.0, 0.0, 1.2)
+	var cab := 1.0 - inside * 0.45
+	_level("squeal", squeal * 0.62 * cab, 0.88 + 0.16 * squeal + 0.10 * rush)
+	_level("asphalt", hard * pow(rush, 0.9) * 0.40, 0.65 + 0.6 * rush)
+	_level("gravel", loose * smoothstep(0.5, 14.0, v) * 0.65, 0.7 + 0.5 * rush)
+	_level("wind", pow(rush, 1.9) * 0.62 * cab, 0.75 + 0.55 * rush)
+	# Rib spacing 0.6 m, 8 ribs per second at pitch 1.
+	_level("kerb", kerb * smoothstep(1.0, 9.0, v) * 0.75, clampf(v / 0.6 / 8.0, 0.4, 3.2))
+
+func _level(n: String, gain: float, pitch: float) -> void:
+	var p: AudioStreamPlayer = _loops[n]
+	if gain < 0.003 and p.volume_db < -48.0:
+		if p.playing:
+			p.stop()
+		return
+	if not p.playing:
+		p.volume_db = SILENT
+		p.play(randf() * 1.5)
+	var now := db_to_linear(p.volume_db)
+	p.volume_db = linear_to_db(maxf(lerpf(now, gain * _fade, 0.25), 0.0005))
+	p.pitch_scale = pitch
+
+func _kerb_buzz(dt: float) -> void:
+	_buzz_t -= dt
+	if effects and effects.on_kerb and _buzz_t <= 0.0 and car.speed > 5.0 and not get_tree().paused:
+		_buzz_t = 0.09
+		buzz(16, 0.35)
+
+static func buzz(ms: int, strength: float) -> void:
+	if not Settings.values["haptics"]:
+		return
+	if OS.has_feature("mobile"):
+		Input.vibrate_handheld(ms, clampf(strength, 0.05, 1.0))
+	for id in Input.get_connected_joypads():
+		Input.start_joy_vibration(id, strength * 0.6, strength, ms / 1000.0)

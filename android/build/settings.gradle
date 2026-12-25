@@ -1,0 +1,32 @@
+// This is the root directory of the Godot Android gradle build.
+pluginManagement {
+    apply from: 'config.gradle'
+
+    // Resolve from modules already on this Mac. The other com.android plugins come from the same module.
+    resolutionStrategy {
+        eachPlugin {
+            if (requested.id.id == 'org.jetbrains.kotlin.android') {
+                useModule("org.jetbrains.kotlin:kotlin-gradle-plugin:${versions.kotlinVersion}")
+            }
+            if (requested.id.id == 'com.android.application') {
+                useModule("com.android.tools.build:gradle:${versions.androidGradlePlugin}")
+            }
+        }
+    }
+
+    plugins {
+        id 'com.android.application' version versions.androidGradlePlugin
+        id 'org.jetbrains.kotlin.android' version versions.kotlinVersion
+    }
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+        maven { url = "https://plugins.gradle.org/m2/" }
+        maven { url = "https://central.sonatype.com/repository/maven-snapshots/"}
+    }
+}
+
+include ':assetPackInstallTime'
+include ':dataLib'
+include ':fusedDepsLib'

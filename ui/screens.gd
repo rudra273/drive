@@ -1,0 +1,473 @@
+extends Control
+## All full-screen pages: loading, showroom menu, settings, countdown lights, pause and results.
+## Only builds controls and reports choices; game/main.gd decides what they do.
+
+signal start_requested(mode: String)
+signal resume_requested
+signal restart_requested
+signal menu_requested
+signal finish_requested
+signal reset_requested
+signal paint_changed(i: int)
+signal time_changed(i: int)
+signal click
+
+const UI := preload("res://ui/apex_ui.gd")
+const TOUCH := preload("res://ui/touch_controls.gd")
+const CREDITS := """Car model based on "Car Concept" by Eric Chadwick, (c) 2024 Darmstadt Graphics Group GmbH, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Based on a public domain (CC0) model by Unity Fan. Modified: logos removed, geometry optimised, materials replaced. Source: Khronos glTF Sample Assets.
+
+Textures, skies, rocks and plants: Poly Haven, CC0.
+
+Made with Godot Engine, MIT licence. Copyright (c) 2014-present Godot Engine contributors; (c) 2007-2014 Juan Linietsky, Ariel Manzur. Physics: Jolt Physics, MIT licence.
+
+All sound is synthesised for Drive Odyssey."""
+
+var page := ""
+var _pages := {}
+var _paint_names := PackedStringArray()
+var _time_names := PackedStringArray()
+var _colors: Array[Color] = []
+var _bar: ColorRect
+var _bar_text: Label
+var _lights: Array[Panel] = []
+var _light_box: Control
+var _go: Label
+var _best: Label
+var _tabs := {}
+var _tab_btns := {}
+var _settings_from := "menu"
+var _results_box: VBoxContainer
+var _start: Button
+var _mode_btns := {}
+var _mode_hint: Label
+var _quality_row: Control
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	mouse_filter = MOUSE_FILTER_IGNORE
+	theme = UI.theme()
+	process_mode = PROCESS_MODE_ALWAYS
+	_build_loading()
+	get_tree().root.size_changed.connect(_fit)
+
+func build(paints: PackedStringArray, times: PackedStringArray, colors: Array[Color]) -> void:
+	_colors = colors
+	_paint_names = paints
+	_time_names = times
+	_build_menu()
+	_build_settings()
+	_build_countdown()
+	_build_pause()
+	_build_results()
+	_fit()
+
+func open(p: String) -> void:
+	if p == "settings" and page != "settings":
+		_settings_from = page
+	page = p
+	for k: String in _pages:
+		(_pages[k] as Control).visible = k == p
+	match p:
+		"menu":
+			_refresh_menu()
+			_start.grab_focus.call_deferred()
+		"settings":
+			show_tab("Driving")
+
+## Back button or Esc. True when a page used it.
+func go_back() -> bool:
+	if page == "settings":
+		click.emit()
+		open(_settings_from)
+		return true
+	return false
+
+func _page(p: String) -> Control:
+	var c := Control.new()
+	c.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	c.mouse_filter = MOUSE_FILTER_IGNORE
+	c.visible = false
+	add_child(c)
+	_pages[p] = c
+	return c
+
+## Every page keeps its content in a "Safe" child that follows the notch-free area.
+func _safe(parent: Control) -> Control:
+	var c := Control.new()
+	c.name = "Safe"
+	c.mouse_filter = MOUSE_FILTER_IGNORE
+	parent.add_child(c)
+	return c
+
+func _fit() -> void:
+	var r := UI.safe_rect(get_tree()).grow_individual(-20, -10, -20, -10)
+	for p: Control in _pages.values():
+		var s := p.get_node_or_null("Safe") as Control
+		if s:
+			s.position = r.position
+			s.size = r.size
+
+func _btn(text: String, cb: Callable, variation: String = "", fs: int = 28, ms: Vector2 = Vector2(0, 88)) -> Button:
+	return UI.button(text, func() -> void:
+		click.emit()
+		cb.call(), variation, fs, ms)
+
+func _shade(parent: Control, from: Color, to: Color, horizontal: bool, anchors: Rect2) -> void:
+	var g := Gradient.new()
+	g.set_color(0, from)
+	g.set_color(1, to)
+	var tex := GradientTexture2D.new()
+	tex.gradient = g
+	tex.width = 64
+	tex.height = 64
+	tex.fill_to = Vector2(1, 0) if horizontal else Vector2(0, 1)
+	var t := TextureRect.new()
+	t.texture = tex
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.mouse_filter = MOUSE_FILTER_IGNORE
+	t.anchor_left = anchors.position.x
+	t.anchor_top = anchors.position.y
+	t.anchor_right = anchors.end.x
+	t.anchor_bottom = anchors.end.y
+	parent.add_child(t)
+
+func _wordmark(size_px: int) -> Control:
+	var b := HBoxContainer.new()
+	b.mouse_filter = MOUSE_FILTER_IGNORE
+	b.add_theme_constant_override("separation", int(size_px * 0.22))
+	b.add_child(UI.label("DRIVE", size_px, UI.TEXT, 800, 0.18))
+	b.add_child(UI.label("ODYSSEY", size_px, UI.ACCENT, 800, 0.18))
+	return b
+
+# --- loading ---------------------------------------------------------------------------------------------
+
+func _build_loading() -> void:
+	var p := _page("loading")
+	var bg := ColorRect.new()
+	bg.color = UI.INK
+	bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	p.add_child(bg)
+	var mid := VBoxContainer.new()
+	mid.set_anchors_and_offsets_preset(PRESET_CENTER)
+	mid.grow_horizontal = GROW_DIRECTION_BOTH
+	mid.grow_vertical = GROW_DIRECTION_BOTH
+	mid.add_theme_constant_override("separation", 26)
+	p.add_child(mid)
+	mid.add_child(_wordmark(92))
+	var rail := ColorRect.new()
+	rail.color = Color(1, 1, 1, 0.14)
+	rail.custom_minimum_size = Vector2(480, 6)
+	mid.add_child(rail)
+	_bar = ColorRect.new()
+	_bar.color = UI.ACCENT
+	_bar.set_anchors_and_offsets_preset(PRESET_LEFT_WIDE)
+	_bar.anchor_right = 0.0
+	_bar.offset_right = 0.0
+	rail.add_child(_bar)
+	_bar_text = UI.label("Loading", 24, UI.MUTED)
+	mid.add_child(_bar_text)
+
+func set_progress(p: float, text: String) -> void:
+	_bar.anchor_right = clampf(p, 0.0, 1.0)
+	_bar_text.text = text
+
+# --- showroom menu ---------------------------------------------------------------------------------------
+
+func _build_menu() -> void:
+	var p := _page("menu")
+	_shade(p, Color(UI.INK, 0.93), Color(UI.INK, 0.0), true, Rect2(0, 0, 0.58, 1))
+	_shade(p, Color(UI.INK, 0.0), Color(UI.INK, 0.95), false, Rect2(0, 0.62, 1, 0.38))
+	var s := _safe(p)
+	var left := VBoxContainer.new()
+	left.set_anchors_and_offsets_preset(PRESET_LEFT_WIDE)
+	left.custom_minimum_size.x = 470
+	left.add_theme_constant_override("separation", 12)
+	left.mouse_filter = MOUSE_FILTER_IGNORE
+	s.add_child(left)
+	left.add_child(_wordmark(84))
+	_best = UI.label("", 26, UI.MUTED)
+	left.add_child(_best)
+	var gap := Control.new()
+	gap.size_flags_vertical = SIZE_EXPAND_FILL
+	gap.mouse_filter = MOUSE_FILTER_IGNORE
+	left.add_child(gap)
+	for m: Array in [["free", "Free Drive"], ["trial", "Time Trial"]]:
+		var b := _btn(m[1], func() -> void: _pick_mode(m[0]), "", 34, Vector2(0, 92))
+		b.toggle_mode = true
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		left.add_child(b)
+		_mode_btns[m[0]] = b
+	_mode_hint = UI.label("", 24, UI.MUTED)
+	_mode_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_mode_hint.custom_minimum_size.y = 66
+	left.add_child(_mode_hint)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	left.add_child(row)
+	_start = _btn("Drive", func() -> void: start_requested.emit(Settings.values["mode"]), "Primary", 38, Vector2(0, 104))
+	_start.size_flags_horizontal = SIZE_EXPAND_FILL
+	row.add_child(_start)
+	row.add_child(_btn("Settings", func() -> void: open("settings"), "", 28, Vector2(170, 104)))
+	var right := HBoxContainer.new()
+	right.set_anchors_and_offsets_preset(PRESET_BOTTOM_RIGHT)
+	right.grow_horizontal = GROW_DIRECTION_BEGIN
+	right.grow_vertical = GROW_DIRECTION_BEGIN
+	right.add_theme_constant_override("separation", 22)
+	s.add_child(right)
+	right.add_child(_stepper("Paint", _paint_names, "paint", func(i: int) -> void: paint_changed.emit(i)))
+	right.add_child(_stepper("Time of day", _time_names, "time", func(i: int) -> void: time_changed.emit(i)))
+
+func _pick_mode(m: String) -> void:
+	Settings.set_value("mode", m)
+	_refresh_menu()
+
+func _refresh_menu() -> void:
+	var m: String = Settings.values["mode"]
+	for k: String in _mode_btns:
+		(_mode_btns[k] as Button).set_pressed_no_signal(k == m)
+	_mode_hint.text = "No clock. Learn the road at your own pace." if m == "free" else "Rolling laps against your best and its ghost. Keep it on the road for the lap to count."
+	var b: float = Settings.values["best_lap"]
+	_best.text = "Best lap  " + UI.lap_text(b) if b > 0.0 else "No lap time set yet"
+
+func _stepper(title: String, names: PackedStringArray, key: String, cb: Callable) -> Control:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	v.add_child(UI.label(title, 24))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 0)
+	v.add_child(h)
+	var n := maxi(names.size(), 1)
+	var name_l := UI.label("", 28)
+	name_l.custom_minimum_size = Vector2(196, 88)
+	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	name_l.clip_text = true
+	name_l.add_theme_stylebox_override("normal", UI.box(UI.RAISED, 0, Vector2(4, 4)))
+	var chip := ColorRect.new()
+	chip.visible = key == "paint"
+	chip.mouse_filter = MOUSE_FILTER_IGNORE
+	name_l.add_child(chip)
+	chip.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE)
+	chip.offset_top = -10
+	var paint := func() -> void:
+		var i: int = clampi(Settings.values[key], 0, n - 1)
+		name_l.text = names[i] if names.size() > 0 else "-"
+		if key == "paint" and i < _colors.size():
+			chip.color = _colors[i]
+	var move := func(d: int) -> void:
+		Settings.set_value(key, posmod(int(Settings.values[key]) + d, n))
+		paint.call()
+		cb.call(Settings.values[key])
+	h.add_child(_btn("‹", func() -> void: move.call(-1), "", 44, Vector2(76, 88)))
+	h.add_child(name_l)
+	h.add_child(_btn("›", func() -> void: move.call(1), "", 44, Vector2(76, 88)))
+	paint.call()
+	return v
+
+# --- settings --------------------------------------------------------------------------------------------
+
+func _build_settings() -> void:
+	var p := _page("settings")
+	var bg := ColorRect.new()
+	bg.color = Color(UI.INK, 0.95)
+	bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	p.add_child(bg)
+	var s := _safe(p)
+	var side := VBoxContainer.new()
+	side.set_anchors_and_offsets_preset(PRESET_LEFT_WIDE)
+	side.custom_minimum_size.x = 260
+	side.add_theme_constant_override("separation", 10)
+	s.add_child(side)
+	side.add_child(UI.label("Settings", 48, UI.TEXT, 700))
+	for t: String in ["Driving", "Display", "Sound", "Credits"]:
+		var b := _btn(t, func() -> void: show_tab(t), "", 30, Vector2(0, 88))
+		b.toggle_mode = true
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		side.add_child(b)
+		_tab_btns[t] = b
+	var gap := Control.new()
+	gap.size_flags_vertical = SIZE_EXPAND_FILL
+	side.add_child(gap)
+	side.add_child(_btn("Done", go_back, "Primary", 30, Vector2(0, 92)))
+	for t: String in _tab_btns:
+		var v := VBoxContainer.new()
+		v.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		v.offset_left = 320
+		v.add_theme_constant_override("separation", 12)
+		s.add_child(v)
+		_tabs[t] = v
+	var d: VBoxContainer = _tabs["Driving"]
+	var tilt_row := _row("Tilt centre", _btn("Set current angle as straight", func() -> void: Settings.set_value("tilt_zero", TOUCH.tilt_angle()), "", 26, Vector2(420, 84)))
+	d.add_child(_row("Steering", _segment("control", ["Wheel", "Buttons", "Tilt"], ["wheel", "buttons", "tilt"], func() -> void: tilt_row.visible = Settings.values["control"] == "tilt")))
+	d.add_child(tilt_row)
+	tilt_row.visible = Settings.values["control"] == "tilt"
+	d.add_child(_row("Steering sensitivity", _slider("steer_sens", 0.6, 1.6)))
+	d.add_child(_row("Gearbox", _segment("auto_gears", ["Automatic", "Manual"], [true, false])))
+	d.add_child(_row("Anti-lock brakes", _segment("abs", ["On", "Off"], [true, false])))
+	d.add_child(_row("Traction control", _segment("tc", ["On", "Off"], [true, false])))
+	d.add_child(_row("Stability control", _segment("esc", ["On", "Off"], [true, false])))
+	var g: VBoxContainer = _tabs["Display"]
+	g.add_child(_row("Graphics quality", _segment("quality", ["Auto", "Low", "Medium", "High"], [-1, 0, 1, 2])))
+	g.add_child(_row("Frame rate", _segment("fps30", ["60 fps", "30 fps, saves battery"], [false, true])))
+	g.add_child(_row("Speed units", _segment("units_kmh", ["km/h", "mph"], [true, false])))
+	g.add_child(_row("Frame rate counter", _segment("show_fps", ["On", "Off"], [true, false])))
+	var a: VBoxContainer = _tabs["Sound"]
+	a.add_child(_row("Volume", _slider("master_vol", 0.0, 1.0)))
+	a.add_child(_row("Engine level", _slider("engine_vol", 0.0, 1.0)))
+	a.add_child(_row("Vibration", _segment("haptics", ["On", "Off"], [true, false])))
+	var c := UI.label(CREDITS, 26, UI.TEXT, 500)
+	c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	c.size_flags_horizontal = SIZE_EXPAND_FILL
+	(_tabs["Credits"] as VBoxContainer).add_child(c)
+
+func show_tab(t: String) -> void:
+	for k: String in _tabs:
+		(_tabs[k] as Control).visible = k == t
+		(_tab_btns[k] as Button).set_pressed_no_signal(k == t)
+
+func _row(title: String, control: Control) -> Control:
+	var h := HBoxContainer.new()
+	h.custom_minimum_size.y = 84
+	var l := UI.label(title, 28)
+	l.size_flags_horizontal = SIZE_EXPAND_FILL
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	h.add_child(l)
+	control.size_flags_vertical = SIZE_SHRINK_CENTER
+	h.add_child(control)
+	return h
+
+func _segment(key: String, names: Array, vals: Array, after: Callable = Callable()) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 4)
+	var group := ButtonGroup.new()
+	for i in names.size():
+		var b := _btn(names[i], func() -> void:
+			Settings.set_value(key, vals[i])
+			if after.is_valid():
+				after.call(), "", 26, Vector2(136, 80))
+		b.toggle_mode = true
+		b.button_group = group
+		b.set_pressed_no_signal(Settings.values[key] == vals[i])
+		h.add_child(b)
+	return h
+
+func _slider(key: String, lo: float, hi: float) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 20)
+	var s := HSlider.new()
+	s.min_value = lo
+	s.max_value = hi
+	s.step = 0.05
+	s.custom_minimum_size = Vector2(440, 80)
+	s.set_value_no_signal(Settings.values[key])
+	var l := UI.label("%d%%" % roundi(s.value * 100.0), 28)
+	l.custom_minimum_size.x = 84
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	s.value_changed.connect(func(v: float) -> void:
+		l.text = "%d%%" % roundi(v * 100.0)
+		Settings.set_value(key, v))
+	h.add_child(s)
+	h.add_child(l)
+	return h
+
+# --- countdown -------------------------------------------------------------------------------------------
+
+func _build_countdown() -> void:
+	var p := _page("countdown")
+	_light_box = PanelContainer.new()
+	_light_box.add_theme_stylebox_override("panel", UI.box(Color(UI.INK, 0.92), 6, Vector2(24, 18)))
+	_light_box.set_anchors_and_offsets_preset(PRESET_CENTER_TOP)
+	_light_box.grow_horizontal = GROW_DIRECTION_BOTH
+	_light_box.offset_top = 200
+	p.add_child(_light_box)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 18)
+	_light_box.add_child(h)
+	for i in 5:
+		var l := Panel.new()
+		l.custom_minimum_size = Vector2(66, 66)
+		h.add_child(l)
+		_lights.append(l)
+	_go = UI.label("GO", 130, UI.TEXT, 800, 0.18)
+	_go.set_anchors_and_offsets_preset(PRESET_CENTER_TOP)
+	_go.grow_horizontal = GROW_DIRECTION_BOTH
+	_go.offset_top = 170
+	_go.add_theme_constant_override("outline_size", 14)
+	_go.add_theme_color_override("font_outline_color", Color(UI.INK, 0.8))
+	p.add_child(_go)
+
+## n = 0..5 red lights; 6 = lights out.
+func set_lights(n: int) -> void:
+	_light_box.visible = n < 6
+	_go.visible = n >= 6
+	for i in 5:
+		_lights[i].add_theme_stylebox_override("panel", UI.box(UI.BAD if i < n else UI.RAISED, 33))
+
+# --- pause and results -----------------------------------------------------------------------------------
+
+var _finish_btn: Button
+
+func _build_pause() -> void:
+	var p := _page("pause")
+	_shade(p, Color(UI.INK, 0.94), Color(UI.INK, 0.35), true, Rect2(0, 0, 1, 1))
+	var s := _safe(p)
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(PRESET_LEFT_WIDE)
+	v.custom_minimum_size.x = 440
+	v.add_theme_constant_override("separation", 10)
+	s.add_child(v)
+	v.add_child(UI.label("Paused", 56, UI.TEXT, 700))
+	v.add_child(_btn("Resume", func() -> void: resume_requested.emit(), "Primary", 34, Vector2(0, 96)))
+	v.add_child(_btn("Restart", func() -> void: restart_requested.emit()))
+	v.add_child(_btn("Reset to road", func() -> void: reset_requested.emit()))
+	_finish_btn = _btn("Finish session", func() -> void: finish_requested.emit())
+	v.add_child(_finish_btn)
+	v.add_child(_btn("Settings", func() -> void: open("settings")))
+	v.add_child(_btn("Main menu", func() -> void: menu_requested.emit()))
+
+func set_trial(on: bool) -> void:
+	_finish_btn.visible = on
+
+func _build_results() -> void:
+	var p := _page("results")
+	_shade(p, Color(UI.INK, 0.95), Color(UI.INK, 0.30), true, Rect2(0, 0, 1, 1))
+	var s := _safe(p)
+	_results_box = VBoxContainer.new()
+	_results_box.set_anchors_and_offsets_preset(PRESET_LEFT_WIDE)
+	_results_box.custom_minimum_size.x = 860
+	_results_box.add_theme_constant_override("separation", 8)
+	s.add_child(_results_box)
+
+func show_results(laps: Array[Dictionary], best: float) -> void:
+	for c in _results_box.get_children():
+		c.queue_free()
+	var new_best := laps.any(func(l: Dictionary) -> bool: return l.best)
+	_results_box.add_child(UI.label("New best lap" if new_best else "Session results", 56, UI.ACCENT if new_best else UI.TEXT, 700))
+	_results_box.add_child(UI.label("Best  " + UI.lap_text(best), 40, UI.TEXT, 700))
+	var grid := GridContainer.new()
+	grid.columns = 6
+	grid.add_theme_constant_override("h_separation", 34)
+	grid.add_theme_constant_override("v_separation", 8)
+	grid.size_flags_vertical = SIZE_EXPAND_FILL
+	_results_box.add_child(grid)
+	for h: String in ["Lap", "Time", "Sector 1", "Sector 2", "Sector 3", ""]:
+		grid.add_child(UI.label(h, 24, UI.MUTED))
+	var first := maxi(0, laps.size() - 7)
+	for i in range(first, laps.size()):
+		var l := laps[i]
+		var top: bool = l.valid and is_equal_approx(l.time, best)
+		var c := UI.ACCENT if top else UI.TEXT if l.valid else UI.MUTED
+		grid.add_child(UI.label(str(i + 1), 28, c))
+		grid.add_child(UI.label(UI.lap_text(l.time), 28, c))
+		for k in 3:
+			grid.add_child(UI.label("%.2f" % l.splits[k], 28, c))
+		grid.add_child(UI.label("Best" if top else "Invalid" if not l.valid else UI.delta_text(l.diff) if l.diff != 0.0 else "", 28, c if l.valid else UI.BAD))
+	if laps.is_empty():
+		_results_box.add_child(UI.label("No full lap completed. Cross the line twice to set a time.", 28, UI.MUTED))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	row.add_child(_btn("Drive again", func() -> void: restart_requested.emit(), "Primary", 32, Vector2(280, 96)))
+	row.add_child(_btn("Main menu", func() -> void: menu_requested.emit(), "", 28, Vector2(220, 96)))
+	_results_box.add_child(row)
+	open("results")
