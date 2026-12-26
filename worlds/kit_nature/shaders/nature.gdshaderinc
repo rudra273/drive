@@ -20,3 +20,16 @@ float lod_fade(float d) {
 }
 float lod_size(float d) { return lod_hi > 0.0 && lod_last > 0.5 ? 1.0 - smoothstep(lod_hi * 0.86, lod_hi, d) : 1.0; }
 bool lod_drop(float f, vec2 px) { if (f >= 1.0 || f <= -1.0) return false; float g = ign(px); return f > 0.0 ? g > f : g <= 1.0 + f; }
+// DUST: the low layer of dust or mist of worlds/shaders/ow_common.gdshaderinc, for worlds with info.dust. The world swaps in the *_dust shaders.
+#ifdef DUST
+#include "res://worlds/shaders/dust.gdshaderinc"
+uniform vec4 dust_layer = vec4(0.0, 0.03, 0.0, 0.0); uniform vec3 dust_col = vec3(0.8); uniform vec3 dust_sun = vec3(1.0); uniform vec3 to_sun = vec3(0.0, 1.0, 0.0);
+vec4 dust_fog(vec3 w) {
+	vec3 d = w - cam_pos; float l = max(length(d), 0.01); float k = d.y * dust_layer.y; k = abs(k) < 0.01 ? 0.01 : clamp(k, -20.0, 20.0);
+	float t = l * (dust_layer.w + dust_layer.x * exp(clamp((dust_layer.z - cam_pos.y) * dust_layer.y, -20.0, 1.0)) * (1.0 - exp(-k)) / k);
+	return vec4(pow(dust_tone(d / l, to_sun, dust_col, dust_sun), vec3(2.2)), 1.0 - exp(-t));
+}
+#define LAM(x) sqrt(x)
+#else
+#define LAM(x) (x)
+#endif

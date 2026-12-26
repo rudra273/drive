@@ -14,10 +14,12 @@ CLASSES = dict(
     country=dict(hw=3.6, walk=0., sh=1.8, r=8., grade=.12, l=32., vd=20., bmax=.045, surface=0, centre='white', edge=1, lanes=1, look=0, rank=2),
     dirt=dict(hw=3.2, walk=0., sh=1.8, r=7., grade=.13, l=22., vd=12., bmax=.03, surface=2, centre='none', edge=0, lanes=1, look=1, rank=1),
 )
+# roads to other worlds (World.exit). The half width is that of the shared link tunnel, worlds/link_tunnel.gd: do not change one without the other
+LINK = dict(hw=4.0, walk=0., sh=1.8, r=8., grade=.085, l=120., vd=24., bmax=.04, surface=0, centre='white', edge=1, lanes=1, look=0, rank=2, curve=1)
 def rgt(t): return np.stack([-t[..., 1], t[..., 0]], -1)
 class Edge: pass
 class Net:
-    def __init__(s): s.nodes = {}; s.edges = []; s.cls = {k: dict(v) for k, v in CLASSES.items()}
+    def __init__(s): s.nodes = {}; s.edges = []; s.exits = []; s.cls = {k: dict(v) for k, v in CLASSES.items()}
     def node(s, name, x, z, y=None, r=None): s.nodes[name] = dict(name=name, p=np.array([x, z], float), y=y, fixed=y is not None, r=r, arms=[])
     def road(s, a, b, cls, mids=(), **kw):
         e = Edge(); e.id = len(s.edges); e.a = a; e.b = b; e.cls = cls; c = dict(s.cls[cls]); c.update({k: v for k, v in kw.items() if k in c}); e.c = c
@@ -37,20 +39,33 @@ class Net:
                 used |= {i, j}; u = A[i]['u'] - A[j]['u']; u /= np.linalg.norm(u); A[i]['u'] = u; A[j]['u'] = -u
             for a in A: a['ang'] = np.arctan2(a['u'][1], a['u'][0])
             A.sort(key=lambda a: a['ang']); s._corners(n)
-        for e in s.edges:
-            L = np.linalg.norm(np.diff(e.q, axis=0), axis=1).sum(); S = np.linspace(0, L, len(e.q)); p = e.q.copy()
-            for end, nm in ((0, e.a), (1, e.b)):
-                a = [a for a in s.nodes[nm]['arms'] if a['e'] is e and a['end'] == end][0]; d = S if end == 0 else L - S
-                B = min(max(30., 1.1 * e.c['vd'] + 14), max(L * .5 - a['lead'], 8.)); w = smoothstep(a['lead'], a['lead'] + B, d)[:, None]
-                p = (s.nodes[nm]['p'] + a['u'] * d[:, None]) * (1 - w) + p * w
-            e.p = resample(p, DS); e.n = len(e.p); e.L = float(np.linalg.norm(np.diff(e.p, axis=0), axis=1).sum()); e.s = np.linspace(0, e.L, e.n)
-            t = np.gradient(e.p, axis=0); e.t = t / np.linalg.norm(t, axis=1)[:, None]
-            k = np.gradient(np.unwrap(np.arctan2(e.t[:, 1], e.t[:, 0])), e.s); e.k = smooth_open(k, 4.) if e.n > 12 else k
-            for end, nm in ((0, e.a), (1, e.b)):
-                a = [a for a in s.nodes[nm]['arms'] if a['e'] is e and a['end'] == end][0]
-                if end == 0: e.cut0 = a['cut']; e.lead0 = a['lead']; e.t[e.s <= a['lead']] = a['u']
-                else: e.cut1 = a['cut']; e.lead1 = a['lead']; e.t[e.L - e.s <= a['lead']] = -a['u']
-            if e.L < e.cut0 + e.cut1 + 4: print("WARNING road %s is shorter than its two junctions" % e.name)
+        for e in s.edges: s._lay(e)
+    def add_exit(s, node, name, portal, d, mids, y):
+        """a road from a finished junction to a tunnel mouth. The other roads keep every centimetre of their line and height: only the corners of the junction are filled anew"""
+        s.cls.setdefault('link', dict(LINK)); n = s.nodes[node]; nm = 'exit ' + name; p = np.asarray(portal, float); d = np.asarray(d, float); s.node(nm, *p, y=y); x = s.nodes[nm]; x['g'] = np.zeros(2); x['link'] = True; keep = s.edges; s.edges = []
+        e = s.road(node, nm, 'link', list(mids) + [tuple(p - d * q) for q in (60, 40, 20)], name=name); s.edges = keep; e.id = len(s.edges) + len(s.exits); s.exits.append(e); e.q = spline([n['p']] + e.mids + [p], DS, e.smooth); n.setdefault('corners0', n.get('corners', [])); n.setdefault('arms0', [dict(q) for q in n['arms']])
+        a = dict(e=e, end=0, hw=e.c['hw'], c=e.c); k = int((18 + e.c['r'] + a['hw']) / DS); u = e.q[k] - n['p']; a['u'] = u / np.linalg.norm(u); a['ang'] = np.arctan2(a['u'][1], a['u'][0]); n['arms'].append(a); x['arms'].append(dict(e=e, end=1, hw=e.c['hw'], c=e.c, u=-d, ang=np.arctan2(-d[1], -d[0])))
+        n['arms'].sort(key=lambda a: a['ang']); s._corners(n); s._corners(x)
+        for a in n['arms']:
+            o = a['e']
+            if o is e or o in s.exits: continue
+            i = str(a['end']); lead = getattr(o, 'lead' + i); setattr(o, 'rcut' + i, getattr(o, 'rcut' + i, getattr(o, 'cut' + i))); setattr(o, 'cut' + i, a['cut'])
+            if a['cut'] > lead + .1: print("WARNING exit %s: the junction grows past the flat part of %s (%.1f > %.1f m), choose another angle" % (name, o.name, a['cut'], lead))
+        s._lay(e); return e
+    def _lay(s, e):
+        L = np.linalg.norm(np.diff(e.q, axis=0), axis=1).sum(); S = np.linspace(0, L, len(e.q)); p = e.q.copy()
+        for end, nm in ((0, e.a), (1, e.b)):
+            a = [a for a in s.nodes[nm]['arms'] if a['e'] is e and a['end'] == end][0]; d = S if end == 0 else L - S
+            B = min(max(30., 1.1 * e.c['vd'] + 14), max(L * .5 - a['lead'], 8.)); w = smoothstep(a['lead'], a['lead'] + B, d)[:, None]
+            p = (s.nodes[nm]['p'] + a['u'] * d[:, None]) * (1 - w) + p * w
+        e.p = resample(p, DS); e.n = len(e.p); e.L = float(np.linalg.norm(np.diff(e.p, axis=0), axis=1).sum()); e.s = np.linspace(0, e.L, e.n)
+        t = np.gradient(e.p, axis=0); e.t = t / np.linalg.norm(t, axis=1)[:, None]
+        k = np.gradient(np.unwrap(np.arctan2(e.t[:, 1], e.t[:, 0])), e.s); e.k = smooth_open(k, 4.) if e.n > 12 else k
+        for end, nm in ((0, e.a), (1, e.b)):
+            a = [a for a in s.nodes[nm]['arms'] if a['e'] is e and a['end'] == end][0]
+            if end == 0: e.cut0 = a['cut']; e.lead0 = a['lead']; e.t[e.s <= a['lead']] = a['u']
+            else: e.cut1 = a['cut']; e.lead1 = a['lead']; e.t[e.L - e.s <= a['lead']] = -a['u']
+        if e.L < e.cut0 + e.cut1 + 4: print("WARNING road %s is shorter than its two junctions" % e.name)
     def _corners(s, n):
         """corner curves between neighbouring arms (increasing angle = clockwise from above). Everything is in plan, relative to the node."""
         A = n['arms']; m = len(A); n['corners'] = []
@@ -107,20 +122,29 @@ class Net:
             U = np.array([a['u'] for a in A]); m = []
             for a in A: y = a['e'].y if a['end'] == 0 else a['e'].y[::-1]; k = min(a['e'].n - 1, int((a['lead'] + 22) / DS)); m.append((y[k] - y[0]) / (k * DS))
             w = np.array([a['c']['rank'] for a in A], float); g = np.linalg.solve((U * w[:, None]).T @ U + np.eye(2) * .25, (U * w[:, None]).T @ np.array(m)); l = np.linalg.norm(g); n['g'] = g * min(1, .065 / max(l, 1e-9))
-        worst = 0
-        for e in s.edges:
-            e.y = s._solve(e, (s.nodes[e.a]['g'], s.nodes[e.b]['g'])); r = rgt(e.t)
-            b = np.clip(smooth_open(e.k, 6.) * e.c['vd'] ** 2 / 9.81 * .45, -e.c['bmax'], e.c['bmax']) if e.c['bmax'] > 0 and e.n > 20 else np.zeros(e.n)
-            if e.n > 20: b = smooth_open(b, 7.)      # S-bends roll over gently: the clipped value alone flips within 2 m
-            for d, ld, nm in ((e.s, e.lead0, e.a), (e.L - e.s, e.lead1, e.b)): w = smoothstep(ld, ld + 32, d); b = b * w - (r @ s.nodes[nm]['g']) * (1 - w)
-            e.bank = b; e.slope = np.gradient(e.y, e.s); worst = max(worst, np.abs(e.slope).max()); e.br = np.zeros(e.n, bool); e.tu = np.zeros(e.n, bool)
-            for a0, a1 in e.bridge: e.br |= (e.s >= a0) & (e.s <= a1)
-            for a0, a1 in e.tunnel: e.tu |= (e.s >= a0) & (e.s <= a1)
-            if np.abs(e.slope).max() > .14: print("WARNING road %s is %.1f %% steep" % (e.name, np.abs(e.slope).max() * 100))
-            R = 1 / max(np.abs(e.k).max(), 1e-6); lim = {5: 60, 4: 25, 3: 14, 2: 16, 1: 11}[e.c['rank']]
-            if R < lim: print("NOTE road %s: tightest bend %.0f m radius" % (e.name, R))
+        worst = max(s._finish(e) for e in s.edges)
         s.total = sum(e.L for e in s.edges); print("roads: %.2f km in %d edges, %d junctions, steepest %.1f %%" % (s.total / 1000, len(s.edges), sum(len(n['arms']) > 2 for n in s.nodes.values()), worst * 100))
+    def finish_exit(s, e, base):
+        a, b = s.nodes[e.a], s.nodes[e.b]; e.h = np.asarray(base(e.p[:, 0], e.p[:, 1]), float); lim = .8 * e.c['grade'] * (e.L - e.lead0 - e.lead1)
+        if b['y'] is None: q = e.L - e.s; b['y'] = float(np.clip(e.h[(q > 15) & (q < 50)].mean(), a['y'] - lim, a['y'] + lim))
+        w = s._finish(e); print("exit %s: %.0f m of road, steepest %.1f %%, junction at %.2f m, tunnel floor at %.2f m" % (e.name, e.L, w * 100, a['y'], b['y']))
+    def _finish(s, e):
+        worst = 0
+        e.y = s._solve(e, (s.nodes[e.a]['g'], s.nodes[e.b]['g'])); r = rgt(e.t)
+        b = np.clip(smooth_open(e.k, 6.) * e.c['vd'] ** 2 / 9.81 * .45, -e.c['bmax'], e.c['bmax']) if e.c['bmax'] > 0 and e.n > 20 else np.zeros(e.n)
+        if e.n > 20: b = smooth_open(b, 7.)      # S-bends roll over gently: the clipped value alone flips within 2 m
+        for d, ld, nm in ((e.s, e.lead0, e.a), (e.L - e.s, e.lead1, e.b)): w = smoothstep(ld, ld + 32, d); b = b * w - (r @ s.nodes[nm]['g']) * (1 - w)
+        e.bank = b; e.slope = np.gradient(e.y, e.s); worst = max(worst, np.abs(e.slope).max()); e.br = np.zeros(e.n, bool); e.tu = np.zeros(e.n, bool)
+        for a0, a1 in e.bridge: e.br |= (e.s >= a0) & (e.s <= a1)
+        for a0, a1 in e.tunnel: e.tu |= (e.s >= a0) & (e.s <= a1)
+        if np.abs(e.slope).max() > .14: print("WARNING road %s is %.1f %% steep" % (e.name, np.abs(e.slope).max() * 100))
+        R = 1 / max(np.abs(e.k).max(), 1e-6); lim = {5: 60, 4: 25, 3: 14, 2: 16, 1: 11}[e.c['rank']]
+        if R < lim: print("NOTE road %s: tightest bend %.0f m radius" % (e.name, R))
+        return worst
     def _solve(s, e, planes):
+        if e.c.get('curve') and planes:      # exits: one cubic from the junction's plane to the level tunnel, whatever the ground does. They are driven fast, and a cutting or bank is cheap
+            pa, pb = (s.nodes[q]['y'] + (e.p - s.nodes[q]['p']) @ g for q, g in zip((e.a, e.b), planes)); i, j = np.searchsorted(e.s, e.lead0 + 1), np.searchsorted(e.s, e.L - e.lead1 - 1); H = e.s[j] - e.s[i]; u = np.clip((e.s - e.s[i]) / H, 0, 1); m0 = (pa[i] - pa[i - 1]) / DS * H; m1 = (pb[j + 1] - pb[j]) / DS * H
+            c = (2 * u ** 3 - 3 * u * u + 1) * pa[i] + (u ** 3 - 2 * u * u + u) * m0 + (3 * u * u - 2 * u ** 3) * pb[j] + (u ** 3 - u * u) * m1; k = np.arange(e.n); return np.where(k <= i, pa, np.where(k >= j, pb, c))
         st = 4; n = e.n; ix = np.unique(np.r_[np.arange(0, n, st), n - 1]); S = e.s[ix]; h = e.h[ix].copy(); g = e.c['grade'] * .88; ya, yb = s.nodes[e.a]['y'], s.nodes[e.b]['y']
         D = np.abs(S[:, None] - S[None]) * g; mid = ((h[None] + D).min(1) + (h[None] - D).max(1)) / 2
         mid = np.clip(mid, ya - g * S, ya + g * S); mid = np.clip(mid, yb - g * (S[-1] - S), yb + g * (S[-1] - S)); w = np.ones(len(S))
@@ -168,7 +192,7 @@ class Net:
         sp = np.interp(S, e.s, (e.br | e.tu).astype(float)) > .5; pf = np.where(sp[:, None, None], s.prof(e.c, True)[None], s.prof(e.c)[None])
         lift = np.zeros(len(S))       # dead ends sink into the ground
         for nm, d in ((e.a, S), (e.b, e.L - S)):
-            if len(s.nodes[nm]['arms']) == 1: lift = np.minimum(lift, -.16 * smoothstep(5, 0, d))
+            if len(s.nodes[nm]['arms']) == 1 and not s.nodes[nm].get('link'): lift = np.minimum(lift, -.16 * smoothstep(5, 0, d))
         inn = lats if lats is not None else [-hw, -(hw - INSET), 0., hw - INSET, hw]; C = []; LT = []
         for k in (2, 1, 0): C.append(P + np.stack([-r[:, 0] * (hw + pf[:, k, 0]), b * hw + pf[:, k, 1], -r[:, 1] * (hw + pf[:, k, 0])], -1)); LT.append(-hw - pf[:, k, 0])
         for q in inn: C.append(P + np.stack([r[:, 0] * q, -b * q, r[:, 1] * q], -1)); LT.append(np.full(len(S), q))
@@ -184,11 +208,11 @@ class Net:
         idx = list(s.cls).index(e.cls) + fl; ind = np.interp(S, e.s, e.tu.astype(float)) > .5
         dead = np.zeros(len(S))
         for nm, d in ((e.a, S), (e.b, e.L - S)):
-            if len(s.nodes[nm]['arms']) == 1: dead = np.maximum(dead, .5 * smoothstep(14, 0, d))
+            if len(s.nodes[nm]['arms']) == 1 and not s.nodes[nm].get('link'): dead = np.maximum(dead, .5 * smoothstep(14, 0, d))
         B = lambda q: np.broadcast_to(np.asarray(q)[:, None], m)
         return np.stack([LT, B(S)], -1), np.stack([np.full(m, e.c['hw']), np.full(m, idx)], -1), np.stack([B(mouth), np.zeros(m), B(solid), np.where(B(ind), 1., B(dead))], -1)
     def meshes(s, tiles, soups, strips, far=.22, tol=.015):
-        for e in s.edges:
+        for e in s.edges + s.exits:
             for lod, tl, mx in ((0, tol, 12.), (1, far, 60.)):
                 S = s.stations(e, tl, mx); V, LT, n = s.section(e, S)
                 if lod == 1: V = V[:, [1, 5, 9]]; LT = LT[:, [1, 5, 9]]
@@ -229,27 +253,28 @@ class Net:
         tiles.mesh('road', 0, near, n['p']); tiles.mesh('road', 1, fr, n['p'])
         n['R'] = max(np.linalg.norm(c['P'], axis=1).max() for c in n['corners'])
     # ---------------------------------------------------------------- lookups
-    def samples(s, bridges=False):
-        """2 m samples of the open road (x, y, z, slope vector, bank, right, hw, edge id), plus junction corners"""
+    def samples(s, bridges=False, exits=False):
+        """2 m samples of the open road (x, y, z, slope vector, bank, right, hw, edge id), plus junction corners. exits: with the roads to other worlds"""
         o = []
-        for e in s.edges:
+        for e in s.edges + (s.exits if exits else []):
             k = np.ones(e.n, bool) if bridges else ~(e.br | e.tu); r = rgt(e.t); pf = e.c['walk'] if e.c['walk'] > 0 else 0.
             o.append(np.c_[e.p[:, 0], e.y, e.p[:, 1], e.t, e.slope, e.bank, np.full(e.n, e.c['hw']), np.full(e.n, e.id), np.full(e.n, pf), np.full(e.n, e.c['look'] == 1), e.s][k])
         for n in s.nodes.values():
-            for c in n.get('corners', []):
-                q = np.vstack([c['P'] * f for f in (1., .8, .6)]); m = len(q); u = np.tile(n['arms'][0]['u'], (m, 1)); e = n['arms'][0]['e']; pf = max(c['a']['c']['walk'], c['b']['c']['walk'])
+            for c in n.get('corners', []) if exits else n.get('corners0', n.get('corners', [])):
+                q = np.vstack([c['P'] * f for f in (1., .8, .6)]); m = len(q); A0 = (n['arms'] if exits else n.get('arms0', n['arms']))[0]; u = np.tile(A0['u'], (m, 1)); e = A0['e']; pf = max(c['a']['c']['walk'], c['b']['c']['walk'])
                 o.append(np.c_[q[:, 0] + n['p'][0], n['y'] + q @ n['g'], q[:, 1] + n['p'][1], u, np.full(m, u[0] @ n['g']), np.full(m, -(rgt(u[0]) @ n['g'])), np.full(m, .01), np.full(m, e.id), np.full(m, pf), np.zeros(m), np.zeros(m)])
         return np.vstack(o)
     def route(s, names):
         """closed loop through node names -> dict of 2 m samples; turns inside junctions are bezier curves"""
+        rc = lambda e, i: getattr(e, 'rcut%d' % i, getattr(e, 'cut%d' % i))      # an added exit must not move the racing line
         pts = []; hw = []; m = len(names); legs = []
         for i in range(m):
             a, b = names[i], names[(i + 1) % m]; c = [e for e in s.edges if {e.a, e.b} == {a, b}]
             if not c: raise SystemExit("route: no road %s-%s" % (a, b))
             legs.append((c[0], c[0].a == a))
         for i, (e, fw) in enumerate(legs):
-            c0, c1 = (e.cut0, e.cut1) if fw else (e.cut1, e.cut0); S = np.arange(c0, e.L - c1, 1.) if fw else np.arange(e.L - c0, c1, -1.); S = np.r_[S, (e.L - c1) if fw else c1]; P, t, b = s.at(e, S); pts.append(P); hw.append(np.full(len(P), e.c['hw']))
-            e2, fw2 = legs[(i + 1) % m]; q, t2, _ = s.at(e2, np.array([e2.cut0 if fw2 else e2.L - e2.cut1])); t1 = t[-1] * (1 if fw else -1); t2 = t2[0] * (1 if fw2 else -1); p0 = P[-1]; p3 = q[0]
+            c0, c1 = (rc(e, 0), rc(e, 1)) if fw else (rc(e, 1), rc(e, 0)); S = np.arange(c0, e.L - c1, 1.) if fw else np.arange(e.L - c0, c1, -1.); S = np.r_[S, (e.L - c1) if fw else c1]; P, t, b = s.at(e, S); pts.append(P); hw.append(np.full(len(P), e.c['hw']))
+            e2, fw2 = legs[(i + 1) % m]; q, t2, _ = s.at(e2, np.array([rc(e2, 0) if fw2 else e2.L - rc(e2, 1)])); t1 = t[-1] * (1 if fw else -1); t2 = t2[0] * (1 if fw2 else -1); p0 = P[-1]; p3 = q[0]
             n = s.nodes[e.b if fw else e.a]; d = np.linalg.norm(p3 - p0) * (.40 if abs(t1 @ t2) < .95 else .33); T = np.linspace(0, 1, max(4, int(np.linalg.norm(p3 - p0))))[1:-1, None]; a0 = p0[[0, 2]]; a3 = p3[[0, 2]]
             x = (1 - T) ** 3 * a0 + 3 * (1 - T) ** 2 * T * (a0 + t1 * d) + 3 * (1 - T) * T * T * (a3 - t2 * d) + T ** 3 * a3; pts.append(np.c_[x[:, 0], s.plane(n, x), x[:, 1]]); hw.append(np.full(len(x), min(e.c['hw'], e2.c['hw'])))
         P = np.vstack(pts); H = np.concatenate(hw); d = np.linalg.norm(np.roll(P, -1, 0) - P, axis=1); S = np.r_[0, np.cumsum(d)]; L = S[-1]; k = int(round(L / 2)); q = np.arange(k) * L / k; PP = np.vstack([P, P[:1]])

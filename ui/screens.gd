@@ -11,6 +11,7 @@ signal reset_requested
 signal paint_changed(i: int)
 signal time_changed(i: int)
 signal world_picked(id: String)
+signal vehicle_picked(id: String)
 signal travel_requested(place: int)
 signal map_opened
 signal click
@@ -18,6 +19,7 @@ signal click
 const UI := preload("res://ui/apex_ui.gd")
 const WorldCard := preload("res://ui/world_card.gd")
 const WorldMap := preload("res://ui/world_map.gd")
+const Garage := preload("res://ui/garage.gd")
 const Worlds := preload("res://game/worlds.gd")
 const TOUCH := preload("res://ui/touch_controls.gd")
 const CREDITS := """Car model based on "Car Concept" by Eric Chadwick, (c) 2024 Darmstadt Graphics Group GmbH, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Based on a public domain (CC0) model by Unity Fan. Modified: logos removed, geometry optimised, materials replaced. Source: Khronos glTF Sample Assets.
@@ -30,9 +32,7 @@ All sound is synthesised for Drive Odyssey."""
 
 var page := ""
 var _pages := {}
-var _paint_names := PackedStringArray()
 var _time_names := PackedStringArray()
-var _colors: Array[Color] = []
 var _bar: ColorRect
 var _bar_text: Label
 var _lights: Array[Panel] = []
@@ -62,6 +62,9 @@ var _map_title: Label
 var _map_hint: Label
 var _place_grid: GridContainer
 var _restart_btn: Button
+var _vehicle := {}
+var _vehicle_btn: Button
+var _garage := Garage.new()
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -71,11 +74,10 @@ func _ready() -> void:
 	_build_loading()
 	get_tree().root.size_changed.connect(_fit)
 
-func build(paints: PackedStringArray, colors: Array[Color], worlds: Array[Dictionary]) -> void:
-	_colors = colors
-	_paint_names = paints
+func build(worlds: Array[Dictionary], vehicles: Array[Dictionary]) -> void:
 	_worlds = worlds
 	_build_menu()
+	_build_garage(vehicles)
 	_build_worlds()
 	_build_settings()
 	_build_countdown()
@@ -105,6 +107,17 @@ func set_world(entry: Dictionary, times: PackedStringArray, is_open: bool, place
 		_place_grid.add_child(b)
 	set_trial(_trial)
 
+## Called for every vehicle that is chosen.
+func set_vehicle(entry: Dictionary, paints: PackedStringArray, colors: Array[Color]) -> void:
+	_vehicle = entry
+	_vehicle_btn.text = str(entry.name) + "   ›"
+	_garage.set_vehicle(entry, paints, colors)
+	if page == "menu":
+		_refresh_menu()
+
+func garage() -> Control:
+	return _garage
+
 func world_map() -> Control:
 	return _map
 
@@ -118,8 +131,10 @@ func open(p: String) -> void:
 		"menu":
 			_refresh_menu()
 			_start.grab_focus.call_deferred()
+		"garage":
+			_garage.opened()
 		"settings":
-			show_tab("Driving")
+			show_tab("Controls")
 		"map":
 			_map_title.text = _world.name
 			map_opened.emit()
@@ -134,9 +149,9 @@ func go_back() -> bool:
 		click.emit()
 		open(_settings_from)
 		return true
-	if page == "worlds" or page == "map":
+	if page == "worlds" or page == "map" or page == "garage":
 		click.emit()
-		open("menu" if page == "worlds" else "pause")
+		open("pause" if page == "map" else "menu")
 		return true
 	return false
 
@@ -272,14 +287,16 @@ func _build_menu() -> void:
 	right.grow_vertical = GROW_DIRECTION_BEGIN
 	right.add_theme_constant_override("separation", 22)
 	s.add_child(right)
-	var paint: Array = _stepper("Paint", func() -> PackedStringArray: return _paint_names, func() -> int: return Settings.values["paint"], func(i: int) -> void:
-		Settings.set_value("paint", i)
-		paint_changed.emit(i), _colors)
+	var ride := VBoxContainer.new()
+	ride.add_theme_constant_override("separation", 6)
+	ride.add_child(UI.label("Vehicle and paint", 24))
+	_vehicle_btn = _btn("", func() -> void: open("garage"), "", 30, Vector2(348, 88))
+	ride.add_child(_vehicle_btn)
 	var time: Array = _stepper("Time of day", func() -> PackedStringArray: return _time_names, _time_now, func(i: int) -> void:
 		Settings.set_time_of(_world.id, i)
 		time_changed.emit(i))
 	_time_paint = time[1]
-	right.add_child(paint[0])
+	right.add_child(ride)
 	right.add_child(time[0])
 	_world_btn = WorldCard.small(func() -> void:
 		click.emit()
@@ -317,15 +334,17 @@ func _pick_mode(m: String) -> void:
 	_refresh_menu()
 
 func _refresh_menu() -> void:
-	var m: String = Settings.values["mode"]
+	var can_race: bool = _vehicle.get("trial", true)
+	(_mode_btns["trial"] as Button).disabled = not can_race
+	var m: String = Settings.values["mode"] if can_race else "free"
 	for k: String in _mode_btns:
 		(_mode_btns[k] as Button).set_pressed_no_signal(k == m)
-	_mode_hint.text = "No clock and no route. Leave the road anywhere." if m == "free" and _open_world else "No clock. Learn the road at your own pace." if m == "free" else "Rolling laps against your best and its ghost. Keep it on the road for the lap to count."
-	var b := Settings.best_of(_world.id) if not _world.is_empty() else 0.0
+	_mode_hint.text = "The %s is for driving without a clock." % _vehicle.name if not can_race else "No clock and no route. Leave the road anywhere." if m == "free" and _open_world else "No clock. Learn the road at your own pace." if m == "free" else "Rolling laps against your best and its ghost. Keep it on the road for the lap to count."
+	var b := Settings.best_of(_world.id, _vehicle.get("id", "car")) if not _world.is_empty() else 0.0
 	_best.text = "Best lap  " + UI.lap_text(b) if b > 0.0 else "No lap time set yet"
 
 ## [the control, a Callable that shows the current value again]. now() gives the index, pick(i) stores a new one.
-func _stepper(title: String, names: Callable, now: Callable, pick: Callable, colors: Array[Color] = []) -> Array:
+func _stepper(title: String, names: Callable, now: Callable, pick: Callable) -> Array:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
 	v.add_child(UI.label(title, 24))
@@ -338,18 +357,10 @@ func _stepper(title: String, names: Callable, now: Callable, pick: Callable, col
 	name_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	name_l.clip_text = true
 	name_l.add_theme_stylebox_override("normal", UI.box(UI.RAISED, 0, Vector2(4, 4)))
-	var chip := ColorRect.new()
-	chip.visible = not colors.is_empty()
-	chip.mouse_filter = MOUSE_FILTER_IGNORE
-	name_l.add_child(chip)
-	chip.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE)
-	chip.offset_top = -10
 	var show := func() -> void:
 		var all: PackedStringArray = names.call()
 		var i := clampi(now.call(), 0, maxi(all.size() - 1, 0))
 		name_l.text = all[i] if i < all.size() else "-"
-		if i < colors.size():
-			chip.color = colors[i]
 	var move := func(d: int) -> void:
 		pick.call(posmod(int(now.call()) + d, maxi((names.call() as PackedStringArray).size(), 1)))
 		show.call()
@@ -358,6 +369,22 @@ func _stepper(title: String, names: Callable, now: Callable, pick: Callable, col
 	h.add_child(_btn("›", func() -> void: move.call(1), "", 44, Vector2(76, 88)))
 	show.call()
 	return [v, show]
+
+# --- garage ----------------------------------------------------------------------------------------------
+
+func _build_garage(vehicles: Array[Dictionary]) -> void:
+	var p := _page("garage")
+	p.add_child(_garage.veil)
+	_shade(p, Color(UI.INK, 0.93), Color(UI.INK, 0.0), true, Rect2(0, 0, 0.58, 1))
+	_shade(p, Color(UI.INK, 0.0), Color(UI.INK, 0.95), false, Rect2(0, 0.62, 1, 0.38))
+	_garage.build(vehicles)
+	_safe(p).add_child(_garage)
+	_garage.click.connect(func() -> void: click.emit())
+	_garage.done.connect(go_back)
+	_garage.picked.connect(func(id: String) -> void: vehicle_picked.emit(id))
+	_garage.paint_changed.connect(func(i: int) -> void:
+		Settings.set_paint_of(_vehicle.id, i)
+		paint_changed.emit(i))
 
 # --- world picker ----------------------------------------------------------------------------------------
 
@@ -406,7 +433,7 @@ func _build_settings() -> void:
 	side.add_theme_constant_override("separation", 10)
 	s.add_child(side)
 	side.add_child(UI.label("Settings", 48, UI.TEXT, 700))
-	for t: String in ["Driving", "Display", "Sound", "Credits"]:
+	for t: String in ["Controls", "Driving", "Display", "Sound", "Credits"]:
 		var b := _btn(t, func() -> void: show_tab(t), "", 30, Vector2(0, 88))
 		b.toggle_mode = true
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -423,12 +450,19 @@ func _build_settings() -> void:
 		v.add_theme_constant_override("separation", 12)
 		s.add_child(v)
 		_tabs[t] = v
-	var d: VBoxContainer = _tabs["Driving"]
+	var k: VBoxContainer = _tabs["Controls"]
 	var tilt_row := _row("Tilt centre", _btn("Set current angle as straight", func() -> void: Settings.set_value("tilt_zero", TOUCH.tilt_angle()), "", 26, Vector2(420, 84)))
-	d.add_child(_row("Steering", _segment("control", ["Wheel", "Buttons", "Tilt"], ["wheel", "buttons", "tilt"], func() -> void: tilt_row.visible = Settings.values["control"] == "tilt")))
-	d.add_child(tilt_row)
-	tilt_row.visible = Settings.values["control"] == "tilt"
-	d.add_child(_row("Steering sensitivity", _slider("steer_sens", 0.6, 1.6)))
+	var turn_row := _row("Tilt direction", _segment("tilt_invert", ["Normal", "Reversed"], [false, true], func() -> void: Settings.set_value("tilt_zero", 0.0)))
+	var tilt_only := func() -> void:
+		tilt_row.visible = Settings.values["control"] == "tilt"
+		turn_row.visible = tilt_row.visible
+	k.add_child(_row("Steering", _segment("control", ["Wheel", "Arrows", "Tilt"], ["wheel", "buttons", "tilt"], tilt_only)))
+	k.add_child(_row("Steering side", _segment("steer_side", ["Left", "Right"], ["left", "right"])))
+	k.add_child(_row("Steering sensitivity", _slider("steer_sens", 0.6, 1.6)))
+	k.add_child(tilt_row)
+	k.add_child(turn_row)
+	tilt_only.call()
+	var d: VBoxContainer = _tabs["Driving"]
 	d.add_child(_row("Gearbox", _segment("auto_gears", ["Automatic", "Manual"], [true, false])))
 	d.add_child(_row("Anti-lock brakes", _segment("abs", ["On", "Off"], [true, false])))
 	d.add_child(_row("Traction control", _segment("tc", ["On", "Off"], [true, false])))
@@ -439,6 +473,7 @@ func _build_settings() -> void:
 	g.add_child(_row("Speed units", _segment("units_kmh", ["km/h", "mph"], [true, false])))
 	g.add_child(_row("Frame rate counter", _segment("show_fps", ["On", "Off"], [true, false])))
 	g.add_child(_row("Camera shake", _segment("camera_shake", ["On", "Off"], [true, false])))
+	g.add_child(_row("Keep vehicle clean", _segment("keep_clean", ["On", "Off"], [true, false])))
 	var a: VBoxContainer = _tabs["Sound"]
 	a.add_child(_row("Volume", _slider("master_vol", 0.0, 1.0)))
 	a.add_child(_row("Engine level", _slider("engine_vol", 0.0, 1.0)))

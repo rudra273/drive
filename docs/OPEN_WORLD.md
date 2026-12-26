@@ -57,7 +57,7 @@ New on OpenWorld:
 | Draw calls | 90 | 140 | 200 |
 | Real-time shadows | none | 55 m | 85 m |
 
-Load under 6 s on the test phone. Unique data at most **8 MB** as packed in the app; shared textures at most 6 MB in total. Download to one phone under 150 MB.
+Load under 6 s on the test phone. Unique data at most **8 MB** as packed in the app; shared textures at most 6 MB in total. Download to one phone under 200 MB (raised from 150 on 2026-12-26).
 Night lighting: at most the sun/moon as a real light plus the car's own. Street lamps are baked light pools on the ground and emissive textures.
 
 ## Quality bar

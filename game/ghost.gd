@@ -1,5 +1,5 @@
 extends Node3D
-## Best-lap ghost: records the car at 10 Hz and replays the stored lap as one cheap translucent mesh.
+## Best-lap ghost: records the vehicle at 10 Hz and replays the stored lap as one cheap translucent mesh.
 
 const RATE := 0.1
 const FIELDS := 8
@@ -19,6 +19,8 @@ var _rec := PackedFloat32Array()
 var _next := 0.0
 var _mesh: MeshInstance3D
 var _mat: ShaderMaterial
+## Closer than this to the player it is gone, m.
+var _room := 4.0
 
 func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -27,7 +29,6 @@ func _ready() -> void:
 	_mat = ShaderMaterial.new()
 	_mat.shader = sh
 	_mesh = MeshInstance3D.new()
-	_mesh.mesh = _hull()
 	_mesh.material_override = _mat
 	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_mesh)
@@ -66,16 +67,38 @@ func show_at(t: float, viewer: Vector3) -> void:
 	var qb := Quaternion(playback[b + 4], playback[b + 5], playback[b + 6], playback[b + 7]).normalized()
 	global_transform = Transform3D(Basis(qa.slerp(qb, k)), pos)
 	# Never hide the road: vanish when the ghost overlaps the player's own car.
-	var near := clampf((pos.distance_to(viewer) - 4.0) / 6.0, 0.0, 1.0)
+	var near := clampf((pos.distance_to(viewer) - _room) / 6.0, 0.0, 1.0)
 	_mat.set_shader_parameter("fade", near)
 	visible = near > 0.01
 
-## The low-detail body, its surfaces merged so the ghost is one draw call.
-func _hull() -> ArrayMesh:
-	var root := (load("res://car/car_low.glb") as PackedScene).instantiate()
-	var src := (root.find_child("Body") as MeshInstance3D).mesh
-	var st := SurfaceTool.new()
-	for i in src.get_surface_count():
-		st.append_from(src, i, Transform3D.IDENTITY)
+## Shows this vehicle from now on. file: its low-detail model, parts: the meshes to merge, so the ghost is one draw call.
+func set_model(file: String, parts: Array, length: float) -> void:
+	_mesh.mesh = _hull(file, parts)
+	_room = maxf(4.0, length * 0.9)
+
+func _hull(file: String, parts: Array) -> ArrayMesh:
+	var root := (load(file) as PackedScene).instantiate()
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var idx := PackedInt32Array()
+	for part: String in parts:
+		var node := root.find_child(part) as MeshInstance3D
+		if node == null:
+			continue
+		for i in node.mesh.get_surface_count():
+			var a := node.mesh.surface_get_arrays(i)
+			var from := v.size()
+			# A skinned mesh is taken as modelled, which is the riding pose.
+			v.append_array(node.transform * (a[Mesh.ARRAY_VERTEX] as PackedVector3Array))
+			n.append_array(a[Mesh.ARRAY_NORMAL])
+			for k: int in a[Mesh.ARRAY_INDEX]:
+				idx.append(from + k)
 	root.free()
-	return st.commit()
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_NORMAL] = n
+	arr[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return m

@@ -1,0 +1,94 @@
+{
+	"country": {
+		"0": [
+			"res://worlds/kit_nature/shaders/impostor.gdshader|m",
+			"res://worlds/kit_nature/shaders/veg.gdshader|m",
+			"res://worlds/kit_nature/shaders/village.gdshader|m",
+			"res://worlds/shaders/country_backdrop.gdshader|s",
+			"res://worlds/shaders/country_terrain_0.gdshader|m",
+			"res://worlds/shaders/country_terrain_hole_0.gdshader|m",
+			"res://worlds/shaders/leaf.gdshader|m",
+			"res://worlds/shaders/link_tunnel.gdshader|s",
+			"res://worlds/shaders/prop.gdshader|s",
+			"res://worlds/shaders/road_0.gdshader|s",
+			"res://worlds/shaders/struct.gdshader|s",
+			"res://worlds/shaders/water.gdshader|s"
+		],
+		"1": [
+			"res://worlds/kit_nature/shaders/impostor.gdshader|m",
+			"res://worlds/kit_nature/shaders/veg.gdshader|m",
+			"res://worlds/kit_nature/shaders/village.gdshader|m",
+			"res://worlds/shaders/country_backdrop.gdshader|s",
+			"res://worlds/shaders/country_terrain_1.gdshader|m",
+			"res://worlds/shaders/country_terrain_hole_1.gdshader|m",
+			"res://worlds/shaders/cover.gdshader|m",
+			"res://worlds/shaders/leaf.gdshader|m",
+			"res://worlds/shaders/link_tunnel.gdshader|s",
+			"res://worlds/shaders/prop.gdshader|s",
+			"res://worlds/shaders/road_1.gdshader|s",
+			"res://worlds/shaders/struct.gdshader|s",
+			"res://worlds/shaders/water.gdshader|s"
+		],
+		"2": [
+			"res://worlds/kit_nature/shaders/impostor.gdshader|m",
+			"res://worlds/kit_nature/shaders/veg.gdshader|m",
+			"res://worlds/kit_nature/shaders/village.gdshader|m",
+			"res://worlds/shaders/country_backdrop.gdshader|s",
+			"res://worlds/shaders/country_terrain_2.gdshader|m",
+			"res://worlds/shaders/country_terrain_hole_2.gdshader|m",
+			"res://worlds/shaders/cover.gdshader|m",
+			"res://worlds/shaders/leaf.gdshader|m",
+			"res://worlds/shaders/link_tunnel.gdshader|s",
+			"res://worlds/shaders/prop.gdshader|s",
+			"res://worlds/shaders/road_2.gdshader|s",
+			"res://worlds/shaders/struct.gdshader|s",
+			"res://worlds/shaders/water.gdshader|s"
+		]
+	},
+	"desert": {
+		"0": [
+			"res://worlds/shaders/desert_backdrop.gdshader|s",
+			"res://worlds/shaders/desert_cliff_0.gdshader|s",
+			"res://worlds/shaders/desert_road_0.gdshader|s",
+			"res://worlds/shaders/desert_terrain_0.gdshader|m",
+			"res://worlds/shaders/desert_terrain_hole_0.gdshader|m",
+			"res://worlds/shaders/leaf_dust.gdshader|m",
+			"res://worlds/shaders/link_tunnel.gdshader|s",
+			"res://worlds/shaders/prop_dust.gdshader|m",
+			"res://worlds/shaders/prop_dust.gdshader|s",
+			"res://worlds/shaders/rock_dust.gdshader|m",
+			"res://worlds/shaders/struct_dust.gdshader|s",
+			"res://worlds/shaders/sun_rays.gdshader|s"
+		],
+		"1": [
+			"res://worlds/shaders/cover_dust.gdshader|m",
+			"res://worlds/shaders/desert_backdrop.gdshader|s",
+			"res://worlds/shaders/desert_cliff_1.gdshader|s",
+			"res://worlds/shaders/desert_road_1.gdshader|s",
+			"res://worlds/shaders/desert_terrain_1.gdshader|m",
+			"res://worlds/shaders/desert_terrain_hole_1.gdshader|m",
+			"res://worlds/shaders/leaf_dust.gdshader|m",
+			"res://worlds/shaders/link_tunnel.gdshader|s",
+			"res://worlds/shaders/prop_dust.gdshader|m",
+			"res://worlds/shaders/prop_dust.gdshader|s",
+			"res://worlds/shaders/rock_dust.gdshader|m",
+			"res://worlds/shaders/struct_dust.gdshader|s",
+			"res://worlds/shaders/sun_rays.gdshader|s"
+		],
+		"2": [
+			"res://worlds/shaders/cover_dust.gdshader|m",
+			"res://worlds/shaders/desert_backdrop.gdshader|s",
+			"res://worlds/shaders/desert_cliff_2.gdshader|s",
+			"res://worlds/shaders/desert_road_2.gdshader|s",
+			"res://worlds/shaders/desert_terrain_2.gdshader|m",
+			"res://worlds/shaders/desert_terrain_hole_2.gdshader|m",
+			"res://worlds/shaders/leaf_dust.gdshader|m",
+			"res://worlds/shaders/link_tunnel.gdshader|s",
+			"res://worlds/shaders/prop_dust.gdshader|m",
+			"res://worlds/shaders/prop_dust.gdshader|s",
+			"res://worlds/shaders/rock_dust.gdshader|m",
+			"res://worlds/shaders/struct_dust.gdshader|s",
+			"res://worlds/shaders/sun_rays.gdshader|s"
+		]
+	}
+}

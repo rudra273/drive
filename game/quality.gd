@@ -67,6 +67,12 @@ func rebuild_buffers() -> void:
 	vp.msaa_3d = want
 	await get_tree().process_frame
 
+## Frame times of the next seconds say nothing about the graphics level: something else is being done.
+func hold(seconds: float) -> void:
+	_hold = maxf(_hold, seconds)
+	_sum = 0.0
+	_n = 0
+
 func _cap() -> void:
 	Engine.max_fps = target()
 

@@ -1,6 +1,7 @@
 // Car paint: a mirror-sharp lacquer (the built-in lobe, which also samples the sky) over a coloured metallic base coat
 // whose broad highlight and flake sparkle are added per light. FULL is the medium/high tier.
 #include "res://car/shaders/ground.gdshaderinc"
+#include "res://car/shaders/dirt.gdshaderinc"
 uniform vec3 base_color : source_color = vec3(0.45, 0.01, 0.015);
 uniform vec3 flop_color : source_color = vec3(0.2, 0.0, 0.01);   // colour at grazing angles
 uniform vec3 stripe_color : source_color = vec3(0.02);
@@ -17,12 +18,15 @@ varying vec3 flake_n;
 varying float spark;
 varying float base_k;
 varying float coat_k;
+varying float lie;
+varying float dust_k;
 const vec4 REAR = vec4(0.585, 0.720, 0.90, 0.93);
 const vec4 GRILLE = vec4(0.165, 0.335, 0.50, 0.60);      // bottom, top, half width at the bottom and top
 
 void vertex() {
 	opos = VERTEX;
 	ao_v = COLOR.r;
+	lie = dirt_lie(VERTEX, NORMAL);
 }
 
 float hash31(vec3 p) {
@@ -90,6 +94,7 @@ void fragment() {
 	AO = ao_v;
 	AO_LIGHT_AFFECT = 0.35;
 	vec3 lamp = vec3(0.0);
+	float wipe = 1.0;
 	if (opos.z > 1.5 && opos.y > 0.40 && opos.y < 0.80) {
 		float ax = abs(opos.x);
 		float a = max(px, 0.0004);
@@ -127,12 +132,23 @@ void fragment() {
 			SPECULAR = mix(SPECULAR, mix(0.5, 0.25, vent), in_f);
 			base_k *= 1.0 - in_f;
 			coat_k *= 1.0 - in_f * vent;
+			wipe = 1.0 - 0.6 * in_f;            // the lamps stay readable
 			lamp = vec3(1.0, 0.0, 0.0) * in_f * (bar * (0.65 + tail * 0.35 + brake * 0.6) + blade * dots * (0.28 + tail * 0.35 + brake * 0.95));
 			lamp += vec3(0.14, 0.0, 0.0) * brake * in_f * in_c;
 		}
 	}
+	vec2 dust = dirt_cover(lie, opos, 0.0) * vec2(wipe, 1.0);
+	dust_k = dust.x;
+	float bare = 1.0 - dust.x;
+	ALBEDO = mix(ALBEDO, dirt_col * dust.y * mix(0.3, 1.0, open), dust.x);
+	METALLIC *= bare;
+	ROUGHNESS = mix(ROUGHNESS, 0.95, min(1.0, dust.x * 1.5));   // even a thin film kills the mirror
+	SPECULAR *= 0.15 + 0.85 * bare;
+	base_k *= bare;
+	coat_k *= bare * bare;
+	spark *= bare;
 	GROUND_REFLECTION(n, ao_v)
-	EMISSION += lamp;
+	EMISSION += lamp * (1.0 - 0.6 * dust.x);
 }
 
 float ggx(float nh, float a) {
@@ -143,6 +159,13 @@ float ggx(float nh, float a) {
 
 void light() {
 	float nl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
+	if (LIGHT_IS_DIRECTIONAL) {
+		// Sun behind the car: a thin bright edge, wider and softer where dust scatters the light.
+		float back = max(-dot(VIEW, LIGHT), 0.0);
+		float edge = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+		edge *= edge * edge;
+		SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * back * back * edge * smoothstep(-0.30, 0.30, dot(NORMAL, LIGHT)) * mix(vec3(0.05), ALBEDO * 0.5 + 0.05, dust_k);
+	}
 	if (nl > 0.0) {
 		vec3 h = normalize(VIEW + LIGHT);
 		float lh = clamp(dot(LIGHT, h), 0.0, 1.0);

@@ -77,7 +77,24 @@ void fragment() {
 	float nk = mix(0.8, 1.3, t) * (1.0 - smoothstep(35.0, 130.0, dist) * 0.95);
 	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(wn + vec3(dn.x, 0.0, -dn.y) * nk), 0.0)).xyz);
 #endif
+#ifdef DUST
+	// wind ripples in the sand, about 0.4 m apart, gone before they can shimmer; on Medium the grain of the ground near the car as well
+	float near = 1.0 - smoothstep(14.0, 42.0, dist);
+#ifndef LOW
+	if (near > 0.0) {
+		float u = v_w.x * 0.83 + v_w.z * 0.56; float v = v_w.z * 0.83 - v_w.x * 0.56; // the noise texture is too rough to bend a line with
+		float ph = (u + 0.55 * sin(v * 0.47 + u * 0.13) + 0.16 * sin(v * 1.9 - u * 0.4) + 1.7 * sin(v * 0.071)) * 14.0; float aa = 1.0 - smoothstep(0.6, 2.2, fwidth(ph));
+		float amp = near * aa * smoothstep(0.35, 0.75, sand * (1.0 - rock) * (1.0 - grav)) * smoothstep(0.40, 0.62, big.r);
+		vec3 rn = vec3(0.83, 0.0, 0.56) * cos(ph) * clamp(to_sun.y * 0.62, 0.03, 0.13) * amp; col *= 1.0 + 0.05 * amp * sin(ph);
+#ifdef MEDIUM
+		vec3 dm = texture(ground_n, vec3(v_w.xz * 0.21, base_layers.x)).xyz * 2.0 - 1.0; rn += vec3(dm.x, 0.0, -dm.y) * 0.9 * near;
+#endif
+		NORMAL = normalize(NORMAL - (VIEW_MATRIX * vec4(rn, 0.0)).xyz);
+	}
+#endif
+	FOG = dust_fog(v_w);
+#endif
 	ALBEDO = col; AO = lm.a; ROUGHNESS = 1.0; SPECULAR = 0.0;
 	if (lamps > 0.0) EMISSION = col * texture(pool_map, muv).rgb * lamps;
 }
-void light() { DIFFUSE_LIGHT += clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? v_sun : 1.0) * LIGHT_COLOR / PI; }
+void light() { DIFFUSE_LIGHT += LAM(clamp(dot(NORMAL, LIGHT), 0.0, 1.0)) * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? v_sun : 1.0) * LIGHT_COLOR / PI; }

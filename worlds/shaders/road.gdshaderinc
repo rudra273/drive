@@ -82,6 +82,26 @@ void fragment() {
 			} else { float t = smoothstep(0.0, 0.5, x + (nf.g - 0.5) * 0.8); if (A.w < 0.5 || A.w > 1.5) col = mix(col, verge_col * gfar * mix(0.85, 1.1, nm.r), t); col = mix(col, mac * gfar, smoothstep(0.9, 2.2, x + (nm.g - 0.5) * 1.6)); rough = mix(rough, 1.0, t); nk *= 1.0 - t; }
 		}
 	}
+#ifdef DUST
+#ifdef KERBED
+	if (A.w < 0.5 && B.x <= 0.0) // streets with a pavement stay clean
+#else
+	if (A.w < 0.5)
+#endif
+	{ // sand blown over the edge in tongues, thin veils in the lane, an old wheel track on the shoulder
+		float tongue = al + (nz.r - 0.62) * 3.6 + (nm.r - 0.5) * 1.1 + (nf.g - 0.5) * 0.45; float drift = smoothstep(hw - 0.55, hw + 0.6, tongue) * (1.0 - indoor);
+		float veil = smoothstep(0.50, 0.78, nm.r * 0.55 + nz.a * 0.45 + (nf.r - 0.5) * 0.2) * 0.20 * (1.0 - indoor);
+		
+#ifdef LOW
+		vec3 sd = mac * gfar;
+#else
+		vec3 sd = mac * gfar * mix(0.83, 1.15, texture(noise_tex, v_w.xz * 0.0125).g); // the same slow tones as the ground beside it
+#endif
+		 float tk = exp(-pow((al - hw - 1.15) / 0.16, 2.0)) * smoothstep(0.35, 0.6, nz.g) * step(hw, al); sd *= 1.0 - 0.20 * tk;
+		float sm = max(drift * mix(0.80, 1.0, nf.b), veil); col = mix(col, sd, sm); rough = mix(rough, 1.0, sm); nk *= 1.0 - sm;
+	}
+	FOG = dust_fog(v_w);
+#endif
 	ALBEDO = col; ROUGHNESS = clamp(rough, 0.35, 1.0); SPECULAR = 0.5; METALLIC = 0.0;
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 #ifdef HIGH
@@ -101,7 +121,17 @@ void fragment() {
 	AO = mix(lm.a, 0.35, indoor);
 }
 void light() {
-	float nl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0); vec3 rad = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? v_sun : 1.0) * LIGHT_COLOR * nl; DIFFUSE_LIGHT += rad / PI;
+#ifdef DUST
+	float dry = smoothstep(0.85, 1.0, ROUGHNESS); // loose sand: lit like the ground beside it, no glare
+	float nl = mix(0.8, 1.0, dry) * sqrt(clamp(dot(NORMAL, LIGHT), 0.0, 1.0));
+#else
+	float nl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
+#endif
+	vec3 rad = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? v_sun : 1.0) * LIGHT_COLOR * nl; DIFFUSE_LIGHT += rad / PI;
 	vec3 h = normalize(VIEW + LIGHT); float nh = clamp(dot(NORMAL, h), 0.0, 1.0); float lh = clamp(dot(LIGHT, h), 0.0, 1.0); float r2 = ROUGHNESS * ROUGHNESS; float a2 = r2 * r2; float d = nh * nh * (a2 - 1.0) + 1.00001;
-	SPECULAR_LIGHT += rad / PI * min(a2 / (d * d * max(0.1, lh * lh) * (r2 * 4.0 + 2.0)), 9.0) * (0.035 + 0.965 * pow(1.0 - lh, 5.0));
+	SPECULAR_LIGHT += rad / PI * min(a2 / (d * d * max(0.1, lh * lh) * (r2 * 4.0 + 2.0)), 9.0) * (0.035 + 0.965 * pow(1.0 - lh, 5.0))
+#ifdef DUST
+		* (1.0 - dry)
+#endif
+		;
 }

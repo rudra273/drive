@@ -50,23 +50,30 @@ class Structures:
         d = np.minimum(S - a0, a1 - S); al = np.clip(.75 - d / 16., 0, .75); mb = MB(); _extrude(mb, P, t, b * 0, prof, tuple(np.array(col) * (.8, .78, .74, 1)), a=al); sol = MB(); _extrude(sol, P, t, b * 0, prof, col)
         for sd in (1, -1): _extrude(mb, P, t, b * 0, [(sd * (hw - .03), 3.05), (sd * (hw - .03), 3.3)][::sd], (.95, .80, .55, 0.), uvs=.2)      # light strip
         a = mb.out(); a[3] = a[3].copy(); k = np.abs(a[4][:, 1] - .80) < 1e-4; k &= a[4][:, 3] < .01; a[3][k, 1] = .9
-        o, H = hw + 2.6, 9.2; pm = MB()
-        for j, dd in ((0, -1), (-1, 1)):      # portals: a block 1.6 m thick with the arch cut out
-            T = np.array([t[j, 0], 0, t[j, 1]]) * dd; R = np.array([rgt(t[j])[0], 0, rgt(t[j])[1]]); f = P[j] + T * 1.2; q0 = np.array(prof); lx = np.r_[hw, [hw * np.cos(q) for q in an], -hw]
-            out = np.array([(o, -1.2), (o, 3.9)] + [(np.clip(np.cos(q) * 2.2, -1, 1) * o, min(3.9 + 8. * np.sin(q), H)) for q in an[1:-1]] + [(-o, 3.9), (-o, -1.2)]); W = lambda q, base: base + R * q[:, :1] + np.array([0, 1, 0]) * q[:, 1:]
-            V = np.stack([W(q0, f), W(out, f)], 1); fl = np.dot(np.cross(V[3, 1] - V[2, 0], V[3, 0] - V[2, 0]), T) < 0; pm.grid(V, T, np.stack([q0, out], 1), col, (6, 0), flip=fl)
-            back = P[j] - T * .4; mid = np.stack([np.r_[f + R * 0, 0][:3]] * 1)
-            for A, B, sg in ((q0, q0, -1), (out, out, 1)):      # inside of the arch, outside of the block
-                V = np.stack([W(A, f), W(B, back)], 1); c = np.array([0, 3.]); nn = np.diff(A, axis=0)
-                for m in range(len(A) - 1):
-                    nv = np.array([nn[m, 1], -nn[m, 0]]); l = np.linalg.norm(nv)
-                    if l < 1e-6: continue
-                    nv /= l; nv = nv if np.dot(nv, (A[m] + A[m + 1]) / 2 - c) * sg > 0 else -nv; N3 = R * nv[0] + np.array([0, nv[1], 0]); p = [V[m, 0], V[m, 1], V[m + 1, 1], V[m + 1, 0]]
-                    if np.dot(np.cross(p[3] - p[0], p[1] - p[0]), N3) < 0: p = p[::-1]
-                    pm.quad(*p, ((0, 0), (1.6, 0), (1.6, l), (0, l)), col, (6, 0))
+        pm = MB()
+        for j, dd in ((0, -1), (-1, 1)): s._portal(pm, P[j], t[j] * dd, hw, prof, an, col)
         s.tiles.mesh('struct', 0, a, P[len(P) // 2, [0, 2]]); s.tiles.mesh('struct', 1, a, P[len(P) // 2, [0, 2]])
         for l in (0, 1): s.tiles.mesh('struct', l, pm, P[len(P) // 2, [0, 2]])
         s.solid(sol); s.solid(pm)
+    def _portal(s, pm, p, t, hw, prof, an, col, deep=0.):
+        """a block 1.6 m thick with the arch cut out. p: floor centre, t: horizontal direction out of the tunnel"""
+        o, H = hw + 2.6, 9.2
+        T = np.array([t[0], 0, t[1]]); R = np.array([-t[1], 0, t[0]]); f = p + T * 1.2; q0 = np.array(prof); lx = np.r_[hw, [hw * np.cos(q) for q in an], -hw]
+        out = np.array([(o, -1.2), (o, 3.9)] + [(np.clip(np.cos(q) * 2.2, -1, 1) * o, min(3.9 + 8. * np.sin(q), H)) for q in an[1:-1]] + [(-o, 3.9), (-o, -1.2)]); W = lambda q, base: base + R * q[:, :1] + np.array([0, 1, 0]) * q[:, 1:]
+        V = np.stack([W(q0, f), W(out, f)], 1); fl = np.dot(np.cross(V[3, 1] - V[2, 0], V[3, 0] - V[2, 0]), T) < 0; pm.grid(V, T, np.stack([q0, out], 1), col, (6, 0), flip=fl)
+        back = p - T * .4; mid = np.stack([np.r_[f + R * 0, 0][:3]] * 1)
+        for A, B, sg in ((q0, q0, -1), (out, out, 1)):      # inside of the arch, outside of the block
+            V = np.stack([W(A, f), W(B, back if not deep else p if sg < 0 else p - T * deep)], 1); c = np.array([0, 3.]); nn = np.diff(A, axis=0)
+            for m in range(len(A) - 1):
+                nv = np.array([nn[m, 1], -nn[m, 0]]); l = np.linalg.norm(nv)
+                if l < 1e-6: continue
+                nv /= l; nv = nv if np.dot(nv, (A[m] + A[m + 1]) / 2 - c) * sg > 0 else -nv; N3 = R * nv[0] + np.array([0, nv[1], 0]); c4 = [V[m, 0], V[m, 1], V[m + 1, 1], V[m + 1, 0]]
+                if np.dot(np.cross(c4[3] - c4[0], c4[1] - c4[0]), N3) < 0: c4 = c4[::-1]
+                pm.quad(*c4, ((0, 0), (1.6, 0), (1.6, l), (0, l)), col, (6, 0))
+    def _portal_at(s, x):
+        """mouth of an exit tunnel, with wing walls that hold the cutting. The tube itself is worlds/link_tunnel.gd"""
+        hw = LINK_IN; an = np.linspace(0, np.pi, 9); prof = [(hw, -.35)] + [(hw * np.cos(q), 3.9 + 2.75 * np.sin(q)) for q in an] + [(-hw, -.35)]; col = tuple(x['col'] or CONC); p = np.array([x['p'][0], x['y'], x['p'][1]]); pm = MB(); s._portal(pm, p, -x['d'], hw, prof, an, col, 6.)
+        s.tiles.mesh('struct', None, pm, x['p']); s.solid(pm)
     def guard_rail(s, e, a0, a1, side, near=None, end=0, col=STEEL):
         """steel rail beside a road from a0 to a1 (metres along it), side +1 right. near: offset at the bridge; end: which end (1 last, -1 first) meets the bridge"""
         a0 = max(a0, e.cut0 + 14); a1 = min(a1, e.L - e.cut1 - 14)

@@ -1,5 +1,6 @@
 shader_type spatial;
 #include "res://car/shaders/ground.gdshaderinc"
+#include "res://car/shaders/dirt.gdshaderinc"
 // Tyre, rim, brake disc and the motion-blurred rim in one draw. COLOR = (ao or blur coverage, part id, aux).
 uniform sampler2D tyre_map : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 rim_color = vec3(0.21, 0.214, 0.225);
@@ -75,6 +76,12 @@ void fragment() {
 		ROUGHNESS = 0.42;
 		ao = mix(0.55, 1.0, cover);
 	}
+	// Tyres pick it up first, then the spokes; the disc wipes itself clean.
+	vec2 dust = dirt_cover(pid < 0.5 ? 0.85 : pid > 2.5 && pid < 3.5 ? 0.12 : 0.62, opos * 1.6, blur * 0.8);
+	ALBEDO = mix(ALBEDO, dirt_col * dust.y * (pid < 0.5 ? 0.8 : 1.0), dust.x * (pid < 0.5 ? 0.8 : 1.0));
+	METALLIC *= 1.0 - dust.x;
+	ROUGHNESS = mix(ROUGHNESS, 0.95, dust.x);
+	SPECULAR *= 1.0 - 0.85 * dust.x;
 	AO = ao * up_shade;
 	AO_LIGHT_AFFECT = 0.6;
 	GROUND_REFLECTION(normalize(NORMAL), ao * up_shade)

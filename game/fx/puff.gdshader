@@ -7,6 +7,8 @@ uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);
 uniform vec3 sun_col = vec3(0.4);
 uniform vec3 sky_col = vec3(0.5);
 uniform bool two_shapes = true; // Low draws one texture read per pixel
+uniform float back_glow = 0.0; // 1 with the sun low: dust between it and the eye lights up
+uniform float top = 1.0;        // brightest channel: 1 on Low, which cannot store more; higher where glow can use it
 uniform float max_view = 0.7;   // largest puff width, as a share of its distance
 
 varying flat vec4 tint;
@@ -14,6 +16,7 @@ varying flat vec3 sun; // towards the sun, in the turned sprite's own axes
 varying flat vec2 age; // blend to the second shape, thinning
 varying vec4 uv;
 varying float up;
+varying flat float through;
 
 vec2 tile(float i) { return vec2(mod(i, 2.0), floor(i * 0.5)) * 0.5; }
 
@@ -37,6 +40,7 @@ void vertex() {
 	up = (INSTANCE_CUSTOM.w + dot(o, VIEW_MATRIX[1].xy)) / (0.10 + 0.07 * s);
 	vec3 l = (VIEW_MATRIX * vec4(sun_dir, 0.0)).xyz;
 	sun = vec3(co * l.x + si * l.y, co * l.y - si * l.x, l.z);
+	through = back_glow * pow(max(dot(normalize(c.xyz), l), 0.0), 2.0);
 	float b = floor(INSTANCE_CUSTOM.y * 0.25);
 	uv = vec4(UV * 0.5 + tile(INSTANCE_CUSTOM.y - b * 4.0), UV * 0.5 + tile(b));
 	age = vec2(smoothstep(0.1, 0.9, INSTANCE_CUSTOM.z), INSTANCE_CUSTOM.z * 0.42);
@@ -49,7 +53,10 @@ void fragment() {
 	float lit = clamp(dot(n, sun.xy) + (1.0 - 0.5 * dot(n, n)) * sun.z * 0.6 + 0.45, 0.0, 1.3);
 	// Looking towards the sun, thin smoke glows.
 	lit += max(-sun.z, 0.0) * (1.0 - t.r) * 0.55;
+	lit += through * (3.1 - 1.7 * t.r);
 	float low = clamp(up, 0.0, 1.0);
 	ALBEDO = tint.rgb * (sky_col * (0.66 + 0.34 * t.a) + sun_col * lit * (0.5 + 0.6 * t.a)) * (0.78 + 0.22 * low);
+	// Scale all three down together: cut off one by one, bright dust turns yellow-green.
+	ALBEDO /= max(max(ALBEDO.r, ALBEDO.g) * 1.08 / top, 1.0);
 	ALPHA = smoothstep(age.y, age.y + 0.80, t.r) * tint.a * low;
 }

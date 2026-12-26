@@ -1,8 +1,8 @@
 extends Camera3D
 ## Player and showroom cameras. Runs per rendered frame on the interpolated car transform.
+## Distances, heights and lean come from the vehicle's "camera" entry in vehicle/registry.gd.
 
 enum View { CHASE, FAR, HOOD, COCKPIT }
-const NAMES := ["Chase", "Far chase", "Hood", "Cockpit"]
 
 var car: RigidBody3D
 var visual: Node3D
@@ -13,7 +13,20 @@ var look_back := false
 var ui_shift := 0.0
 ## Off holds the camera still for players who get motion sick: no shake, no sway, less widening at speed.
 var shake_on := true
+## Nitro is burning: a little wider and rougher, unless shake is off.
+var boost := false
+## The rider is down: on-board views change to the chase view until they are up again.
+var fallen := false
+var names: Array = ["Chase", "Far chase", "Hood", "Cockpit"]
 
+var _want_dist := Vector2(5.3, 7.6) ## chase, far chase
+var _want_height := Vector2(1.62, 2.35)
+var _aim := Vector2(0.12, -0.1)
+var _anchor := 1.05
+var _lean := 1.0
+var _chase_lean := 0.0
+var _show := 1.0
+var _show_up := 0.0
 var _yaw := 0.0
 var _dist := 5.4
 var _lift := 0.0
@@ -21,6 +34,7 @@ var _side := 0.0
 var _pull := 1.0
 var _shake := 0.0
 var _rough := 0.0
+var _push := 0.0
 var _t := 0.0
 var _g := Vector3.ZERO
 var _head := Vector3.ZERO
@@ -39,9 +53,20 @@ func _ready() -> void:
 	_noise.frequency = 1.0
 	_noise.fractal_octaves = 2
 
-func setup(c: RigidBody3D, v: Node3D) -> void:
+## Called again for every vehicle that is chosen.
+func setup(c: RigidBody3D, v: Node3D, cfg: Dictionary) -> void:
 	car = c
 	visual = v
+	names = cfg.names
+	_want_dist = Vector2(cfg.dist[0], cfg.dist[1])
+	_want_height = Vector2(cfg.height[0], cfg.height[1])
+	_aim = Vector2(cfg.aim[0], cfg.aim[1])
+	_anchor = cfg.anchor
+	_lean = cfg.lean
+	_chase_lean = cfg.chase_lean
+	_show = cfg.show
+	_show_up = cfg.show_height
+	fallen = false
 	var inv := v.global_transform.affine_inverse()
 	var hood := v.get("hood_eye") as Node3D
 	var eye := v.get("cockpit_eye") as Node3D
@@ -57,11 +82,17 @@ func snap() -> void:
 	if car:
 		var f := -car.global_basis.z
 		_yaw = atan2(-f.x, -f.z)
-	_dist = 5.4
+	_dist = _want_dist.x + 0.1
 	_pull = 1.0
 	_side = 0.0
 	_head = Vector3.ZERO
 	_head_v = Vector3.ZERO
+
+## The car has been carried to another place without stopping: everything the camera remembers in world space turns with it.
+func carry(change: Transform3D) -> void:
+	global_transform = change * global_transform
+	var f := change.basis * Vector3.FORWARD
+	_yaw = wrapf(_yaw + atan2(-f.x, -f.z), -PI, PI)
 
 func cycle() -> int:
 	view = ((view + 1) % View.size()) as View
@@ -85,8 +116,9 @@ func _process(delta: float) -> void:
 		return
 	h_offset = 0.0
 	_shake = maxf(0.0, _shake - dt * 2.2)
+	_push = lerpf(_push, 1.0 if boost and shake_on else 0.0, 1.0 - exp(-dt * (6.0 if boost else 2.5)))
 	var speed: float = absf(car.speed)
-	if view == View.CHASE or view == View.FAR:
+	if view == View.CHASE or view == View.FAR or fallen:
 		_chase(xf, speed, dt)
 	else:
 		_onboard(xf, speed, dt)
@@ -105,17 +137,19 @@ func _chase(xf: Transform3D, speed: float, dt: float) -> void:
 	if speed > 6.0 and vel.dot(fwd) > 0.0:
 		var course := atan2(-vel.x, -vel.z)
 		heading += clampf(wrapf(course - heading, -PI, PI), -0.6, 0.6) * 0.45 * smoothstep(6.0, 18.0, speed)
+	if fallen: # a tumbling bike points anywhere
+		heading = _yaw
 	_yaw = lerp_angle(_yaw, heading, 1.0 - exp(-dt * lerpf(4.5, 8.5, smoothstep(0.0, 40.0, speed))))
 	var far_view := view == View.FAR
-	var want := (7.6 if far_view else 5.3) + speed * 0.010 + clampf(-car.accel_g.z, -1.2, 1.2) * 0.28
+	var want := (_want_dist.y if far_view else _want_dist.x) + speed * 0.010 + clampf(-car.accel_g.z, -1.2, 1.2) * 0.28
 	_dist = lerpf(_dist, want, 1.0 - exp(-dt * 4.0))
-	var height := 2.35 if far_view else 1.62
+	var height := _want_height.y if far_view else _want_height.x
 	var yaw := _yaw + (PI if look_back else 0.0)
 	var back := Vector3(sin(yaw), 0.0, cos(yaw))
 	var right := Vector3(back.z, 0.0, -back.x)
 	_side = lerpf(_side, clampf(car.steer_angle * 2.2, -1.0, 1.0) * smoothstep(3.0, 20.0, speed), 1.0 - exp(-dt * 2.6))
-	var anchor := xf.origin + Vector3.UP * 1.05
-	var pos := anchor + back * _dist + Vector3.UP * (height - 1.05) - right * _side * 0.35
+	var anchor := xf.origin + Vector3.UP * _anchor
+	var pos := anchor + back * _dist + Vector3.UP * (height - _anchor) - right * _side * 0.35
 	var space := car.get_world_3d().direct_space_state
 	_ray.from = anchor
 	_ray.to = pos + back * 0.3
@@ -133,12 +167,15 @@ func _chase(xf: Transform3D, speed: float, dt: float) -> void:
 		need = maxf(0.0, hit.position.y + 0.55 - pos.y)
 	_lift = maxf(need, lerpf(_lift, need, 1.0 - exp(-dt * 4.0)))
 	pos.y += _lift
-	var buzz := 0.006 * smoothstep(25.0, 80.0, speed) + 0.022 * _rough * smoothstep(3.0, 20.0, speed) + 0.16 * _shake * _shake
+	var buzz := 0.006 * smoothstep(25.0, 80.0, speed) + 0.022 * _rough * smoothstep(3.0, 20.0, speed) + 0.16 * _shake * _shake + 0.012 * _push
 	# Slow sway, like a camera car working to keep up. A few centimetres at most.
 	pos += _jitter(buzz, 22.0) + _jitter(0.045 * smoothstep(22.0, 75.0, speed), 1.3)
-	var aim := anchor - back * (3.0 if not look_back else 0.5) + Vector3.UP * (0.12 if not far_view else -0.1) + right * _side * 1.5
-	global_transform = Transform3D(Basis.IDENTITY, pos).looking_at(aim, Vector3.UP.rotated(back, -_side * 0.018))
-	fov = lerpf(fov, lerpf(46.0, 67.0 if shake_on else 60.0, smoothstep(5.0, 75.0, speed)), 1.0 - exp(-dt * 3.0))
+	var aim := anchor - back * (3.0 if not look_back else 0.5) + Vector3.UP * (_aim.x if not far_view else _aim.y) + right * _side * 1.5
+	var roll := _side * 0.018
+	if _chase_lean > 0.0 and shake_on and not fallen:
+		roll += atan2(-xf.basis.x.y, xf.basis.y.y) * _chase_lean * (-1.0 if look_back else 1.0)
+	global_transform = Transform3D(Basis.IDENTITY, pos).looking_at(aim, Vector3.UP.rotated(back, -roll))
+	fov = lerpf(fov, lerpf(46.0, 67.0 if shake_on else 60.0, smoothstep(5.0, 75.0, speed)) + 5.0 * _push, 1.0 - exp(-dt * 3.0))
 
 func _onboard(xf: Transform3D, speed: float, dt: float) -> void:
 	var cockpit := view == View.COCKPIT
@@ -153,13 +190,20 @@ func _onboard(xf: Transform3D, speed: float, dt: float) -> void:
 		_head += _head_v * h
 	_side = lerpf(_side, clampf(car.steer_angle * 0.9, -0.28, 0.28) * smoothstep(2.0, 12.0, speed), 1.0 - exp(-dt * 3.5))
 	var local := _eye_local if cockpit else _hood_local
-	var buzz := 0.0012 * smoothstep(20.0, 80.0, speed) + 0.005 * _rough * smoothstep(3.0, 20.0, speed) + 0.03 * _shake * _shake
+	var buzz := 0.0012 * smoothstep(20.0, 80.0, speed) + 0.005 * _rough * smoothstep(3.0, 20.0, speed) + 0.03 * _shake * _shake + 0.0022 * _push
 	var out := xf * local
+	if _lean < 1.0:
+		# Riders keep their eyes near level. The place still follows the machine, the view takes over only part of the lean.
+		var ahead := -xf.basis.z
+		if absf(ahead.y) < 0.95:
+			var level := Basis.looking_at(ahead, Vector3.UP)
+			var roll := level.y.signed_angle_to(xf.basis.y, ahead) * (_lean if shake_on else 0.0)
+			out.basis = level.rotated(ahead, roll) * local.basis
 	out.origin += xf.basis * (_head + _jitter(buzz, 26.0))
 	var turn := -_side * (1.0 if cockpit else 0.35) + (PI if look_back else 0.0)
 	out.basis = out.basis * Basis(Vector3.UP, turn) * Basis(Vector3.FORWARD, _g.x * (0.012 if cockpit else 0.0)) * Basis(Vector3.RIGHT, -_g.z * 0.006)
 	global_transform = out.orthonormalized()
-	fov = lerpf(fov, lerpf(52.0, 60.0, smoothstep(5.0, 75.0, speed)), 1.0 - exp(-dt * 3.0))
+	fov = lerpf(fov, lerpf(52.0, 60.0, smoothstep(5.0, 75.0, speed)) + 3.5 * _push, 1.0 - exp(-dt * 3.0))
 
 ## Slow tracking shots around the parked car: start angle, sweep, distance, height, look height, fov.
 const SHOTS := [
@@ -176,8 +220,8 @@ func _showroom(xf: Transform3D, dt: float) -> void:
 	var s: Array = SHOTS[_shot]
 	var k := _shot_t / SHOT_TIME
 	var a: float = s[0] + s[1] * (k - 0.5) + atan2(-xf.basis.z.x, -xf.basis.z.z)
-	var at := xf.origin + Vector3.UP * float(s[4])
-	var pos := xf.origin + Vector3(sin(a), 0, cos(a)) * float(s[2]) + Vector3.UP * (float(s[3]) + 0.12 * k)
+	var at := xf.origin + Vector3.UP * (float(s[4]) + _show_up)
+	var pos := xf.origin + Vector3(sin(a), 0, cos(a)) * (float(s[2]) * _show) + Vector3.UP * (float(s[3]) + _show_up + 0.12 * k)
 	_ray.from = pos + Vector3.UP * 2.5
 	_ray.to = pos - Vector3.UP
 	var hit := car.get_world_3d().direct_space_state.intersect_ray(_ray)
@@ -185,5 +229,5 @@ func _showroom(xf: Transform3D, dt: float) -> void:
 		pos.y = maxf(pos.y, hit.position.y + 0.4)
 	global_transform = Transform3D(Basis.IDENTITY, pos).looking_at(at)
 	fov = s[5]
-	var half := tan(deg_to_rad(fov) * 0.5) * float(s[2]) * get_viewport().get_visible_rect().size.aspect()
+	var half := tan(deg_to_rad(fov) * 0.5) * float(s[2]) * _show * get_viewport().get_visible_rect().size.aspect()
 	h_offset = -ui_shift * half

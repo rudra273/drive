@@ -24,6 +24,7 @@ func _run() -> void:
 	for k: String in ["paint", "time", "quality"]:
 		st.set_value(k, int(opts.get(k, 2 if k == "quality" else 0)))
 	st.set_value("control", opts.get("control", "wheel"))
+	st.set_value("steer_side", opts.get("side", "right"))
 	st.set_value("auto_gears", opts.get("manual", "0") == "0")
 	st.set_value("show_fps", true)
 	main = (load("res://game/main.tscn") as PackedScene).instantiate()
@@ -44,9 +45,9 @@ func _run() -> void:
 				main.camera._shot_t = 99.0
 				await _wait(0.6)
 				await _save("menu2")
-			"settings", "display", "sound", "credits":
+			"controls", "settings", "display", "sound", "credits":
 				main.screens.open("settings")
-				main.screens.show_tab({"settings": "Driving", "display": "Display", "sound": "Sound", "credits": "Credits"}[s])
+				main.screens.show_tab({"controls": "Controls", "settings": "Driving", "display": "Display", "sound": "Sound", "credits": "Credits"}[s])
 				await _frames(4)
 				await _save(s)
 				main.screens.go_back()

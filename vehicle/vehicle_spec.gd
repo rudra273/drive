@@ -13,7 +13,7 @@ extends Resource
 @export var lift_area_front := 0.12 ## -Cl * A, downforce
 @export var lift_area_rear := 0.26
 
-@export_group("Geometry (overridden by car/car_dims.json)")
+@export_group("Geometry (overridden by the dims file)")
 @export var wheelbase := 2.70
 @export var track_front := 1.64
 @export var track_rear := 1.62
@@ -23,6 +23,8 @@ extends Resource
 @export var width := 1.90
 @export var height := 1.29
 @export var ground_clearance := 0.14
+## Upright sides up to the roof (bus, van) instead of a car body with a cabin on top.
+@export var boxy := false
 @export var body_offset_z := 0.0 ## body centre relative to the axle midpoint, + = rearwards
 
 @export_group("Suspension")
@@ -40,6 +42,7 @@ extends Resource
 @export var bump_travel := 0.060 ## m of free travel before the bump stop
 @export var droop_travel := 0.095
 @export var bump_stop := 260000.0
+@export var max_load := 40000.0 ## N, the most one wheel can carry in a hard landing
 
 @export_group("Tyres")
 @export var mu_long := 1.15
@@ -71,6 +74,8 @@ extends Resource
 @export var idle_rpm := 850.0
 @export var redline_rpm := 7400.0
 @export var throttle_lag := 0.05
+@export var limiter_band := 130.0 ## rpm the engine drops before the limiter lets go
+@export var idle_torque := 160.0 ## N m the idle control can add
 
 @export_group("Transmission")
 @export var gears := PackedFloat64Array([3.91, 2.29, 1.65, 1.30, 1.08, 0.88, 0.62])
@@ -82,30 +87,50 @@ extends Resource
 @export var launch_rpm := 1900.0 ## bite point rise at full throttle
 @export var shift_time_up := 0.09
 @export var shift_time_down := 0.13
+@export var shift_up_calm := 2700.0 ## rpm of the automatic's upshift with the throttle closed
+@export var shift_margin := 220.0 ## rpm below the limiter for the upshift at full throttle
+@export var shift_down_calm := 1500.0
+@export var shift_down_full := 4600.0 ## kickdown below this at full throttle
+@export var shift_down_brake := 2300.0 ## added to shift_down_calm by the brake
 @export var lsd_preload := 70.0
 @export var lsd_power := 0.32
 @export var lsd_coast := 0.22
+
+@export_group("Nitro")
+@export var nitro_torque := 1.35 ## engine torque factor while it burns
+@export var nitro_thrust := 2600.0 ## N straight ahead on top, which still helps where the tyres are at their limit
+@export var nitro_fade_speed := 78.0 ## m/s at which that push has faded away
+@export var nitro_burn := 3.6 ## s from full to empty
+@export var nitro_refill_clean := 40.0 ## s from empty to full by driving without a crash
+@export var nitro_refill_slide := 9.0 ## s from empty to full in one long slide
+@export var nitro_min := 0.08 ## level needed to light it
 
 @export_group("Brakes and assists")
 @export var brake_front := 3100.0 ## N m per wheel at full pedal
 @export var brake_rear := 1250.0
 @export var handbrake_torque := 2800.0 ## per rear wheel
 @export var abs_slip := 0.095
+@export var abs_gain := 1000.0 ## N m per m/s of slip beyond the target
 @export var tc_slip := 0.085
+@export var tc_gain := 2500.0
 @export var esc_gain := 9000.0 ## N m of brake per rad/s of yaw error
 @export var esc_max := 2200.0
+@export var esc_lat := 10.8 ## m/s2 of cornering the stability control allows on dry asphalt
 @export var auto_hold := true ## holds the car at standstill with no pedal pressed
 
 @export_group("Steering")
 @export var steer_max := 0.60
 @export var steer_grip_angle := 0.125 ## front slip angle reached at full input at speed
+## m/s2 of cornering that full input asks for at speed, on top of steer_grip_angle.
+@export var steer_lat := 10.5
+@export var steer_slew := 2.6 ## rad/s, fastest movement of the road wheels
 @export var steer_rate := 5.0 ## full input per second at low speed
 @export var steer_rate_fast := 3.2 ## the same at 60 m/s
 @export var ackermann := 0.8
 @export var countersteer := 0.65 ## help with esc_on
 
 
-## Applies car/car_dims.json when it exists.
+## Applies measurements from a <vehicle>_dims.json when it exists.
 func load_dims(path: String) -> void:
 	if not FileAccess.file_exists(path):
 		return

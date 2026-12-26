@@ -3,9 +3,9 @@ extends SceneTree
 ## Physics: HEAVY_MAX=120 tools/heavy.sh godot --headless --fixed-fps 120 -s res://tests/open_world_test.gd -- id=desert
 ## Budgets: HEAVY_MAX=120 tools/heavy.sh godot --resolution 1600x720 -s res://tests/open_world_test.gd -- id=desert parts=budget
 ## tod=<0-4> measures budgets at another time of day; sunlight (0) costs more than overcast.
-## args: id=, parts=geo,drive,budget (default geo,drive; budget needs a window), turns=<junction runs of the real car, default 12>
+## args: id=, parts=geo,drive,exits,budget (default geo,drive,exits; budget needs a window), turns=<junction runs of the real car, default 12>
 const LIMIT := [[120, 90], [250, 140], [450, 200]] ## k triangles, draws per tier
-var a := {"id": "desert", "parts": "geo,drive", "turns": "12", "v": "0", "tod": ""} ## v=1 lists every bad sample
+var a := {"id": "desert", "parts": "geo,drive,exits", "turns": "12", "v": "0", "tod": ""} ## v=1 lists every bad sample
 var w: OpenWorld
 var fails := 0
 var space: PhysicsDirectSpaceState3D
@@ -38,6 +38,7 @@ func _run() -> void:
 	ray.collision_mask = 1
 	if "geo" in a.parts: _edges(); _junctions(); _verges(); await _ground(); await _resets(); _places()
 	if "drive" in a.parts: await _drive()
+	if "exits" in a.parts: await _exits()
 	if "budget" in a.parts: await _budget()
 	print("%s: %s, %d failed, %.1f s" % [a.id, "PASS" if fails == 0 else "FAILED", fails, (Time.get_ticks_msec() - t0) / 1000.0])
 	quit(1 if fails > 0 else 0)
@@ -92,13 +93,18 @@ func _path(node: Dictionary, i: int, j: int, step: float) -> PackedVector3Array:
 	var ra := Vector3(-A.u.z, 0, A.u.x); var rb := Vector3(-B.u.z, 0, B.u.x)
 	var p0: Vector3 = o + A.u * A.cut - ra * A.lane; var p3: Vector3 = o + B.u * B.cut + rb * B.lane
 	var d := p0.distance_to(p3) * 0.36
-	var da := d; var db := d
+	var da := d; var db := d; var ka := 0.0; var kb := 0.0
 	var x: Variant = Geometry2D.line_intersects_line(Vector2(p0.x, p0.z), Vector2(A.u.x, A.u.z), Vector2(p3.x, p3.z), Vector2(B.u.x, B.u.z))
 	if x != null:
 		var ta: float = (Vector2(p0.x, p0.z) - (x as Vector2)).dot(Vector2(A.u.x, A.u.z)); var tb: float = (Vector2(p3.x, p3.z) - (x as Vector2)).dot(Vector2(B.u.x, B.u.z))
-		if ta > 0.0 and tb > 0.0 and maxf(ta, tb) < 40.0: da = ta * 0.62; db = tb * 0.62
+		if ta > 0.0 and tb > 0.0 and maxf(ta, tb) < 40.0: da = ta * 0.62; db = tb * 0.62; ka = maxf(ta - tb * 1.1, 0.0); kb = maxf(tb - ta * 1.1, 0.0)
+	# next to a narrow fork one arm ends much farther out than the other: drive straight up to the corner before turning, not across the verge
+	if ka > 0.0: da = (da / 0.62 - ka) * 0.62
+	if kb > 0.0: db = (db / 0.62 - kb) * 0.62
 	var c := Curve3D.new()
-	c.add_point(p0, Vector3.ZERO, -A.u * da); c.add_point(p3, -B.u * db, Vector3.ZERO)
+	if ka > 0.0: c.add_point(p0)
+	c.add_point(p0 - A.u * ka, Vector3.ZERO, -A.u * da); c.add_point(p3 - B.u * kb, -B.u * db, Vector3.ZERO)
+	if kb > 0.0: c.add_point(p3)
 	c.bake_interval = 0.25
 	var out := PackedVector3Array(); var s := 0.0
 	while s <= c.get_baked_length(): out.append(c.sample_baked(s)); s += step
@@ -129,7 +135,7 @@ func _junctions() -> void:
 
 ## Straight across the road and 14 m out on both sides: joining or leaving anywhere is smooth.
 func _verges() -> void:
-	var wstep := 0.0; var miss := 0; var n := 0; var where := ""; var kerb := 0.0; var over := 0
+	var wstep := 0.0; var miss := 0; var n := 0; var where := ""; var kerb := 0.0; var over := 0; var walls := 0
 	for e: Dictionary in w._d.edges:
 		var p: PackedVector3Array = e.p; var m := p.size()
 		for i in range(8, m - 8, 5):
@@ -139,8 +145,15 @@ func _verges() -> void:
 			if skip: continue
 			var t := (p[i + 1] - p[i]).normalized(); var r := Vector3(-t.z, 0, t.x).normalized()
 			for sg: float in [-1.0, 1.0]:
+				# a retaining wall ends the shoulder: nobody can drive to what is behind it. Its foot is still checked.
+				var stop := float(e.hw) + float(e.walk) + 5.0
+				var foot := p[i] + r * sg * float(e.hw) + Vector3.UP * (0.08 - sg * float(e.hw) * float(e.bank[i]))
+				ray.from = foot; ray.to = foot + r * sg * 6.0
+				var wall := space.intersect_ray(ray)
+				if e.walk <= 0.0 and not wall.is_empty() and int(wall.collider.get_meta("surface", -1)) == 5 and absf(wall.normal.y) < 0.35:
+					stop = minf(stop, float(e.hw) + foot.distance_to(wall.position) - 0.3); walls += 1
 				var x := 0.03; var ph := 1e9; var pd := 0.0 # not a multiple of 0.25: a ray exactly on a shared edge can slip through
-				while x < float(e.hw) + float(e.walk) + 5.0:
+				while x < stop:
 					var q := p[i] + r * sg * x; q.y -= sg * minf(x, e.hw) * e.bank[i]
 					var h := hit(q, 3.0, 6.0)
 					n += 1
@@ -157,7 +170,7 @@ func _verges() -> void:
 						pd = h[0] - ph
 					if not h.is_empty(): ph = h[0]
 					x += 0.25
-	check(miss == 0 and wstep < 0.12 and kerb < 0.2, "road shoulders", "%d rays, %d misses, worst kink per 0.25 m %.0f mm, %d over 120 mm, kerb %.0f mm %s" % [n, miss, wstep * 1000, over, kerb * 1000, where])
+	check(miss == 0 and wstep < 0.12 and kerb < 0.2, "road shoulders", "%d rays, %d misses, worst kink per 0.25 m %.0f mm, %d over 120 mm, kerb %.0f mm, %d ended at a wall %s" % [n, miss, wstep * 1000, over, kerb * 1000, walls, where])
 
 func _ground() -> void:
 	var n := 0; var miss := 0; var worst := 0.0; var where := Vector3.ZERO; var by := {}
@@ -292,6 +305,152 @@ func _run_turn(node: Dictionary, i: int, j: int) -> Dictionary:
 		pv = car.linear_velocity
 	return {"done": false, "kick": kick, "err": err, "air": air}
 
+# ---------------------------------------------------------------- exits to other worlds
+
+## Point on the drive out: s < 0 on the exit road (metres before the mouth), else in the tunnel. lat + = right.
+func _out(e: Dictionary, s: float, lat: float) -> Vector3:
+	if s >= 0.0: return (e.portal as Transform3D) * w.Link.at(s) * Vector3(lat, 0, 0)
+	var ed: Dictionary = w._d.edges[e.edge]; var p: PackedVector3Array = ed.p; var ds: float = ed.L / (p.size() - 1)
+	var u := clampf((ed.L + s) / ds, 0.0, p.size() - 1.001); var i := int(u); var t := (p[i + 1] - p[i]).normalized(); var r := Vector3(-t.z, 0, t.x).normalized()
+	var c := p[i].lerp(p[i + 1], u - i) + r * lat; c.y -= lat * lerpf(ed.bank[i], ed.bank[i + 1], u - i)
+	return c
+
+func _exits() -> void:
+	var L: GDScript = w.Link; var list := w.exits()
+	if list.is_empty(): print("ok    no exits: distance %s, nearest %d" % [w.exit_distance(Vector3.ZERO), w.nearest_exit(Vector3.ZERO)]); return
+	for n in list.size():
+		var e := list[n]; var ln: Node3D = w._links[n]; var ed: Dictionary = w._d.edges[e.edge]; var l0 := -float(ed.L - ed.cut0 - 0.1)
+		# the surface: every half metre from the junction to the closed end
+		var miss := 0; var wrong := 0; var step := 0.0; var err := 0.0; var where := ""; var rays := 0
+		for lat: float in [-3.7, -2.0, 0.03, 2.0, 3.7]:
+			var s := l0; var ph := 0.0; var pe := 0.0; var first := true
+			while s < L.LENGTH - 0.5:
+				var q := _out(e, s, lat); var h := hit(q, 1.5, 3.0); rays += 1
+				if h.is_empty(): miss += 1; where = "s=%.1f lat=%.1f" % [s, lat]; first = true
+				else:
+					if h[1] != 0: wrong += 1; where = "s=%.1f lat=%.1f %s" % [s, lat, h[2]]
+					err = maxf(err, absf(h[0] - q.y))
+					if not first and absf((h[0] - ph) - (q.y - pe)) > step: step = absf((h[0] - ph) - (q.y - pe)); where = "s=%.1f lat=%.1f" % [s, lat]
+					ph = h[0]; pe = q.y; first = false
+				s += 0.5
+		check(miss == 0 and wrong == 0 and step < 0.02 and err < 0.04, "exit %s: road and tunnel floor" % e.id, "%.0f m of road + %.0f m of tunnel, %d rays, %d misses, %d wrong surface, worst step %.1f mm, worst height error %.1f mm %s" % [-l0, L.LENGTH, rays, miss, wrong, step * 1000, err * 1000, where])
+		# room for the bus in both lanes, height in the middle, land above
+		var box := BoxShape3D.new(); box.size = Vector3(2.5, 3.0, 12.0); var qy := PhysicsShapeQueryParameters3D.new(); qy.shape = box; qy.collision_mask = 1; var stuck := 0; var low := 1e9; var cover := 1e9; var bad := ""
+		var s := -60.0
+		while s < L.LENGTH - 8.0:
+			for lat: float in [-2.0, 2.0]:
+				var c := _out(e, s, lat); var d := (_out(e, s + 3.0, lat) - _out(e, s - 3.0, lat)).normalized()
+				qy.transform = Transform3D(Basis.looking_at(d), c + Vector3.UP * 1.75)
+				if s < 2.0: w.focus_at(c)
+				for z in space.intersect_shape(qy, 4): stuck += 1; bad += " s=%.0f lat=%.0f %s" % [s, lat, z.collider.name]
+			if s > 4.0:
+				var c := _out(e, s, 0.3); ray.from = c + Vector3.UP; ray.to = c + Vector3.UP * 20.0; var z := space.intersect_ray(ray)
+				low = minf(low, z.position.y - c.y if not z.is_empty() else 0.0)
+				if s > 12.0 and absf(c.x) < 1530.0 and absf(c.z) < 1530.0: cover = minf(cover, w.terrain_height(c) - c.y)
+			s += 2.0
+			if int(s) % 40 == 0: await physics_frame
+		check(stuck == 0 and low > 6.0 and cover > 7.2, "exit %s: room" % e.id, "bus 2.5 x 3.25 x 12 m fits in both lanes (%d touches %s), roof %.2f m, ground at least %.1f m above the floor" % [stuck, bad, low, cover])
+		# from `dark` on nothing outside is visible, and from the swap line the closed end is not either
+		var seen := 0; var from_s: float = L.SWAP - float(e.dark); var tries := 0
+		for q: Array in [[from_s, 0.0], [from_s + 40.0, 0.0], [L.SWAP, 0.0], [L.SWAP, L.LENGTH - 0.6], [L.SWAP + 60.0, L.LENGTH - 0.6]]:
+			for y0: float in [0.8, 1.6, 3.5]:
+				for a0: float in [-4.8, -3.0, 0.0, 3.0, 4.8]:
+					for b0: float in [-4.8, -2.5, 0.0, 2.5, 4.8]:
+						ray.from = _out(e, q[0], a0) + Vector3.UP * y0; ray.to = _out(e, q[1], b0) + Vector3.UP * 2.5; tries += 1
+						if space.intersect_ray(ray).is_empty(): seen += 1
+		check(seen == 0, "exit %s: no view through" % e.id, "%d of %d sight lines open from %.0f m inside and from the swap line, %.0f m dark before the swap" % [seen, tries, from_s, L.SWAP - from_s])
+		# interface
+		var p1: Transform3D = e.portal; var last: Array = w._links[n].link.last; var why := ""
+		if (Vector2(last[0], last[1]) - Vector2(_out(e, L.LENGTH, 0).x, _out(e, L.LENGTH, 0).z)).length() > 0.05: why += " generator and engine disagree about the line;"
+		if absf(w.exit_distance((e.leave as Transform3D).origin)) > 0.05 or absf(w.exit_distance(p1.origin) - L.SWAP) > 2.0 or absf(w.exit_distance(e.approach) - e.approach_distance) > 1.0: why += " exit_distance;"
+		var m := 0.0; var far := 0.0
+		while m < L.LENGTH: far = maxf(far, absf(L.SWAP - m - w.exit_distance(_out(e, m, 3.0)))); m += 7.0
+		if far > 0.3: why += " exit_distance is off by %.2f m;" % far
+		if not (e.leave as Transform3D).basis.z.is_equal_approx(-(e.arrive as Transform3D).basis.z): why += " leave / arrive;"
+		for z: float in [30.0, 400.0, 800.0]:
+			var c := _out(e, z, 1.0) + Vector3.UP; var x := w.road_transform(c, Vector3(1, 0, 0)); var nr := w.nearest_road(c)
+			if w.is_out_of_world(c) or not w.in_tunnel(c): why += " out of world at %.0f;" % z
+			if _pose_ok(x) != "": why += " reset at %.0f: %s;" % [z, _pose_ok(x)]
+			if nr.edge != e.edge or nr.dist > 1.1: why += " nearest_road at %.0f;" % z
+		var t := Time.get_ticks_usec(); var mid := _out(e, 400.0, 1.0)
+		for i in 1000: w.exit_distance(mid)
+		check(why == "", "exit %s: interface" % e.id, "to %s/%s, available %s, exit_distance %.1f us inside%s" % [e.to, e.to_exit, e.available, (Time.get_ticks_usec() - t) / 1000.0, why])
+		if e.available: await _pair(e)
+		await _run_exit(e)
+	# a link to a world that is not installed: closed, and no error
+	var keep: Array = w._d.links; var fake: Dictionary = keep[0].duplicate(true); fake.to = "nowhere"; w._d.links = [fake]
+	for l in w._links: l.free()
+	w._links.clear(); w._exits.clear(); w._build_links(); await physics_frame; await physics_frame
+	var x := w.exits()[0]; ray.from = _out(x, -10.0, 1.0) + Vector3.UP; ray.to = _out(x, 20.0, 1.0) + Vector3.UP
+	check(not x.available and not space.intersect_ray(ray).is_empty() and w.exit_by_id("no such") == {}, "link to a world that is not installed is closed")
+
+## The other world must lead back here, and the two tunnels must be the same thing seen from both ends.
+func _pair(e: Dictionary) -> void:
+	var o := WorldRegistry.create(e.to) as OpenWorld
+	o.position.y = 3000.0; root.add_child(o) # out of the way of this world's collision
+	await o.build(); await physics_frame
+	var b := o.exit_by_id(e.to_exit); var why := ""
+	if b.is_empty() or b.to != a.id or b.to_exit != e.id: check(false, "exit %s: linked back" % e.id, str(b)); o.queue_free(); return
+	var worst := 0.0; var turn := 0.0; var L: GDScript = w.Link; var s: float = 2.0 * L.SWAP - L.LENGTH
+	while s <= L.LENGTH:
+		for lat: float in [-5.0, 0.0, 5.0]:
+			var x: Transform3D = OpenWorld.carry(e, b, Transform3D(Basis.IDENTITY, _out(e, s, lat))); var y: Vector3 = (b.portal as Transform3D) * L.at(2.0 * L.SWAP - s) * Vector3(-lat, 0, 0); worst = maxf(worst, x.origin.distance_to(y))
+		s += 1.0
+	var c := Transform3D((e.leave as Transform3D).basis, (e.leave as Transform3D) * Vector3(2, 0.4, 0)); var there := OpenWorld.carry(e, b, c)
+	var want: Transform3D = (b.arrive as Transform3D) * Transform3D(Basis.IDENTITY, Vector3(2, 0.4, 0)); turn = maxf((there.basis.x - want.basis.x).length(), (there.basis.z - want.basis.z).length())
+	var back := OpenWorld.carry(b, e, there); var trip := back.origin.distance_to(c.origin) + (back.basis.z - c.basis.z).length()
+	# the meshes themselves, vertex by vertex, pattern coordinates included
+	var ma: Array = (w._links[0].get_node("Tube") as MeshInstance3D).mesh.surface_get_arrays(0); var mb: Array = (o._links[0].get_node("Tube") as MeshInstance3D).mesh.surface_get_arrays(0)
+	var at := {} # row -> indices of the other mesh
+	var va: PackedVector3Array = ma[Mesh.ARRAY_VERTEX]; var vb: PackedVector3Array = mb[Mesh.ARRAY_VERTEX]; var ua: PackedVector2Array = ma[Mesh.ARRAY_TEX_UV]; var ub: PackedVector2Array = mb[Mesh.ARRAY_TEX_UV]; var pa: PackedVector2Array = ma[Mesh.ARRAY_TEX_UV2]; var pb: PackedVector2Array = mb[Mesh.ARRAY_TEX_UV2]
+	for i in vb.size():
+		var row := roundi(ub[i].y / 10.0)
+		if not at.has(row): at[row] = []
+		at[row].append(i)
+	var pairs := 0; var lost := 0; var mw := 0.0
+	for i in va.size():
+		if absf(ua[i].y) > 330.0 or pa[i].x > 2.5: continue
+		var q := OpenWorld.carry(e, b, Transform3D(Basis.IDENTITY, (e.portal as Transform3D) * va[i])).origin; var near := 1e9
+		for k: int in at.get(roundi(ua[i].y / 10.0), []):
+			if absf(pb[k].x - pa[i].x) < 0.1 and pb[k].distance_to(pa[i]) < 0.01 and ub[k].distance_to(ua[i]) < 0.01: near = minf(near, q.distance_to((b.portal as Transform3D) * vb[k]))
+		if near > 1.0: lost += 1; continue
+		pairs += 1; mw = maxf(mw, near)
+	check(worst < 0.002 and turn < 1e-4 and trip < 0.002 and lost == 0 and pairs > 500 and mw < 0.002, "exit %s <-> %s/%s match" % [e.id, e.to, e.to_exit], "centre line %.2f mm, rotation %.6f, there and back %.2f mm, %d mesh points within %.2f mm of their twin, %d without one%s" % [worst * 1000, turn, trip * 1000, pairs, mw * 1000, lost, why])
+	o.queue_free(); await physics_frame; await physics_frame
+
+## The real car out through the tunnel and back in, in the lane.
+func _run_exit(e: Dictionary) -> void:
+	car = (load("res://vehicle/vehicle.tscn") as PackedScene).instantiate(); root.add_child(car); car.connect("impact", func(s: float, at: Vector3) -> void: hits.append([snappedf(s, 0.1), at.round()]))
+	var ed: Dictionary = w._d.edges[e.edge]; var l0 := -float(ed.L - ed.cut0) + 6.0; var L: GDScript = w.Link
+	for run: Array in [[40.0, l0, L.LENGTH - 40.0], [40.0, L.LENGTH - 40.0, l0 + 8.0], [200.0, l0, L.LENGTH - 40.0], [200.0, L.SWAP, l0 + 8.0]]:
+		var v: float = run[0] / 3.6; var sg := signf(run[2] - run[1]); var s: float = run[1]; var lane := 2.0 * sg
+		var dir := (_out(e, s + 2.0 * sg, lane) - _out(e, s, lane)).normalized(); var pos := _out(e, s, lane); w.focus_at(pos); hits.clear()
+		car.call("reset_to", Transform3D(Basis.looking_at(dir, Vector3.UP), pos + Vector3.UP * 0.1)); car.linear_velocity = dir * v
+		var err := 0.0; var kick := 0.0; var kick_at := 0.0; var air := 0; var pv := Vector3.ZERO; var done := false; var vmin := 1e9; var g := 0.0; var out := 0
+		for t in 120 * 130:
+			await physics_frame
+			var c := car.global_position; var vel := car.linear_velocity.length(); vmin = minf(vmin, vel)
+			var best := 1e9; var own := s # own progress along the drive
+			for k in 40:
+				var z := s + sg * k * 0.25; var d := Vector2(_out(e, z, lane).x - c.x, _out(e, z, lane).z - c.z).length()
+				if d < best: best = d; own = z
+				elif d > best + 1.0: break
+			s = own
+			if (run[2] - s) * sg < 1.0: done = true; break
+			var l := car.global_transform.affine_inverse() * _out(e, s + sg * (5.0 + vel * 0.35), lane)
+			var rel := car.global_transform.affine_inverse() * _out(e, s, lane)
+			car.set("steer", clampf(atan2(l.x, -l.z) * (2.6 if vel < 20.0 else 1.6) + rel.x * 0.05, -1, 1)); car.set("throttle", clampf((v - vel) * 0.5 + 0.15, 0, 1)); car.set("brake", clampf((vel - v - 1.0) * 0.2, 0, 0.6))
+			if t > 40:
+				err = maxf(err, best); var kn := absf((car.linear_velocity - pv).dot(car.global_basis.y)) * 120.0 / 9.81
+				if kn > kick: kick = kn; kick_at = s
+				g = maxf(g, absf((car.linear_velocity - pv).dot(car.global_basis.x)) * 120.0 / 9.81); var n := 0
+				for q: Variant in car.get("wheels"): n += 1 if q.grounded else 0
+				if n < 3: air += 1
+				if w.is_out_of_world(c) or (s > 2.0 and not w.in_tunnel(c)): out += 1
+			pv = car.linear_velocity
+		check(done and hits.is_empty() and err < 1.0 and air == 0 and out == 0 and kick < 1.6, "exit %s: real car %s at %.0f km/h" % [e.id, "out" if sg > 0 else "in", run[0]], "from %.0f to %.0f m, slowest %.0f km/h, worst line error %.2f m, side force %.2f g, jolt %.2f g at %.0f m, %d ticks airborne, hits %s, finished %s" % [run[1], s, vmin * 3.6, err, g, kick, kick_at, air, hits.slice(0, 2), done])
+	car.queue_free(); await physics_frame
+
 # ---------------------------------------------------------------- budgets
 
 func _budget() -> void:
@@ -300,6 +459,10 @@ func _budget() -> void:
 	var cam := Camera3D.new(); cam.far = 12000.0; cam.near = 0.2; cam.fov = 60; root.add_child(cam); cam.current = true
 	var pts: Array[Transform3D] = []
 	for q in w.places(): pts.append(q.transform)
+	for e in w.exits(): # towards the mouth, inside both ways, on the swap line, just arrived, coming out
+		for q: Array in [[-90.0, 0], [-20.0, 0], [40.0, 0], [40.0, 1], [250.0, 1], [530.0, 0], [530.0, 1], [-12.0, 1]]:
+			var x: Transform3D = (e.portal as Transform3D) * w.Link.at(q[0]); if q[1] == 1: x.basis = x.basis.rotated(Vector3.UP, PI)
+			pts.append(x.translated_local(Vector3(2, 0.05, 0)))
 	for i in 14: pts.append(w.respawn_transform(w.track_length * i / 14.0))
 	for i in 10: pts.append(w.road_transform(Vector3(rng.randf_range(-1300, 1300), 20, rng.randf_range(-1300, 1300)), Vector3(rng.randf() - 0.5, 0, rng.randf() - 0.5)))
 	w.set_time_of_day(int(a.tod) if a.tod != "" else int(WorldRegistry.find(a.id).get("default_time", 0)))

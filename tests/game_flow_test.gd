@@ -4,7 +4,9 @@ extends SceneTree
 
 const LapTimer := preload("res://game/lap_timer.gd")
 const Worlds := preload("res://game/worlds.gd")
+const Vehicles := preload("res://vehicle/registry.gd")
 const Stub := preload("res://tests/stub_open_world.gd")
+const UI := preload("res://ui/apex_ui.gd")
 const STUB := "res://tests/stub_open_world.gd"
 var fails := 0
 var main: Node
@@ -21,7 +23,8 @@ func ok(cond: bool, what: String) -> void:
 func _run() -> void:
 	st = root.get_node("Settings")
 	var real_before := FileAccess.get_md5("user://settings.cfg") if FileAccess.file_exists("user://settings.cfg") else ""
-	for f: String in ["settings_flowtest.cfg", "best_lap_flowtest.dat", "best_lap_stub_a_flowtest.dat", "best_lap_stub_b_flowtest.dat"]:
+	for f: String in ["settings_flowtest.cfg", "settings_oldsave.cfg", "best_lap_flowtest.dat", "best_lap_stub_a_flowtest.dat", "best_lap_stub_b_flowtest.dat",
+			"best_lap_bus@coast_flowtest.dat", "best_lap_bike@coast_flowtest.dat", "best_lap_bike@stub_a_flowtest.dat", "best_lap_buggy@coast_flowtest.dat"]:
 		if FileAccess.file_exists("user://" + f):
 			DirAccess.remove_absolute("user://" + f)
 	st.use_profile("flowtest")
@@ -149,6 +152,10 @@ func _run() -> void:
 	main.start_drive("trial")
 	await _wait(0.5)
 	ok(main.audio.voices() <= 10, "at most 10 voices (%d)" % main.audio.voices())
+	await _nitro_trial(best)
+	await _nitro_and_dirt()
+	await _layouts()
+	await _garage(best)
 	await _worlds(best)
 	var real_after := FileAccess.get_md5("user://settings.cfg") if FileAccess.file_exists("user://settings.cfg") else ""
 	ok(real_before == real_after, "real settings untouched")
@@ -156,6 +163,334 @@ func _run() -> void:
 	await process_frame
 	print("%s: %d failed" % ["PASS" if fails == 0 else "FAIL", fails])
 	quit(1 if fails > 0 else 0)
+
+## Best laps must stay comparable with those from before there was nitro.
+func _nitro_trial(best: float) -> void:
+	print("Nitro")
+	var t: Control = main.touch
+	await _until(func() -> bool: return main.state == 3, 8.0)
+	ok(main.trial and not main.car.nitro_enabled, "Time Trial: nitro is off")
+	ok(not t.rects().has("nitro") and not t._p_nitro.visible, "Time Trial: no button")
+	_key(KEY_SHIFT, true)
+	_touch(4, t.point_of("nitro"), true)
+	await _wait(0.8)
+	ok(not main.car.nitro and not main.car.nitro_active and main.car.nitro_level == 1.0, "Time Trial: neither key nor touch lights it")
+	ok(main.car.throttle < 0.05, "Time Trial: and it is no throttle either")
+	_key(KEY_SHIFT, false)
+	_touch(4, Vector2.ZERO, false)
+	# a quicker lap driven for fun is not the time to beat
+	main.start_drive("free")
+	main.timer.set_best(best * 0.5, PackedFloat32Array([1, 1, 1]), PackedFloat32Array())
+	main.start_drive("trial")
+	ok(absf(main.timer.best_time - best) < 0.001 and main.ghost.playback.size() > 80, "a lap from Free Drive never becomes the time to beat")
+
+func _nitro_and_dirt() -> void:
+	var t: Control = main.touch
+	main.start_drive("free")
+	await _until(func() -> bool: return main.state == 3, 8.0)
+	for mode: String in ["wheel", "buttons", "tilt"]:
+		st.set_value("control", mode)
+		main.car.reset_to(main.world.spawn_transform())
+		main.car.nitro_level = 1.0
+		ok(main.car.nitro_level == 1.0 and t.rects().has("nitro"), "%s: full bottle and a button" % mode)
+		_touch(5, t.point_of("nitro"), true)
+		await _wait(1.0)
+		ok(main.car.nitro_active and main.car.throttle > 0.95 and main.car.nitro_level < 0.9, "%s: one finger burns it at full throttle (%.2f left)" % [mode, main.car.nitro_level])
+		ok(main.camera.boost and main.visual._flames.visible and t.nitro_burning, "%s: flames, camera and button follow" % mode)
+		_touch(6, t.point_of("brake") + Vector2(0, 20), true)
+		await _ticks(6)
+		ok(not main.car.nitro_active and main.car.throttle < 0.05 and main.car.brake > 0.9, "%s: braking wins" % mode)
+		_touch(6, Vector2.ZERO, false)
+		_touch(5, Vector2.ZERO, false)
+		await _wait(0.4)
+		ok(not main.car.nitro and not main.visual._flames.visible, "%s: released, out" % mode)
+	st.set_value("control", "wheel")
+	_key(KEY_SHIFT, true)
+	await _wait(0.4)
+	ok(main.car.nitro_active, "Shift burns it too")
+	main.pause()
+	ok(not main.car.nitro, "pause lets go of it")
+	main.resume()
+	_key(KEY_SHIFT, false)
+	ok(main.camera.shake_on, "camera shake is on")
+	st.set_value("camera_shake", false)
+	main.camera._push = 0.0
+	main.camera.boost = true
+	main.camera._process(0.1)
+	ok(main.camera._push == 0.0, "no extra width or shake with camera shake off")
+	st.set_value("camera_shake", true)
+
+	print("Dirt")
+	var D: GDScript = load("res://game/car_dirt.gd")
+	var road: RefCounted = D.new()
+	var dirt: RefCounted = D.new()
+	var fast: RefCounted = D.new()
+	main.car.set_physics_process(false)
+	for w: RefCounted in main.car.wheels:
+		w.grounded = true
+		w.slip_intensity = 0.0
+	for s: Array in [[road, 0, 25.0], [dirt, 2, 12.0], [fast, 2, 25.0]]:
+		for w: RefCounted in main.car.wheels:
+			w.surface = s[1]
+		main.car.speed = s[2]
+		for i in 6000:
+			s[0].step(main.car, 0.01)
+	main.car.set_physics_process(true)
+	ok(road.value == 0.0, "a minute of asphalt: clean")
+	ok(dirt.value > 0.05 and fast.value > dirt.value * 1.5 and fast.value < 0.7, "a minute of gravel: %.2f at 43 km/h, %.2f at 90 km/h" % [dirt.value, fast.value])
+	ok(D.color_of("red") != D.color_of("") and D.color_of("snow").v > 0.85, "colour follows the ground")
+	main.dirt.value = 0.8
+	await _frames(3)
+	ok(absf(main.visual.dirt - 0.8) < 0.01 and absf(float(main.visual._m_paint.get_shader_parameter("dirt")) - 0.8) < 0.01, "shown on the car")
+	st.set_value("keep_clean", true)
+	await _frames(3)
+	ok(main.visual.dirt == 0.0, "Keep car clean hides it")
+	st.set_value("keep_clean", false)
+	await _frames(3)
+	ok(main.visual.dirt > 0.75, "and it comes back when switched off")
+	main.reset_to_road()
+	ok(main.dirt.value > 0.75, "a reset does not wash the car")
+	main.start_drive("free")
+	ok(main.dirt.value == 0.0 and main.visual.dirt == 0.0, "a restart does")
+	main.dirt.value = 0.5
+	main.to_menu()
+	ok(main.dirt.value == 0.0 and main.visual.dirt == 0.0, "and so does the menu")
+
+## No two controls may touch, on wide and narrow phones, in every mode, at the smallest and largest button size.
+func _layouts() -> void:
+	print("Layouts")
+	var t: Control = main.touch
+	var before := root.size
+	main.start_drive("free")
+	for size: Vector2i in [Vector2i(1600, 720), Vector2i(1280, 720), Vector2i(1680, 720), Vector2i(2400, 1080), Vector2i(960, 540)]:
+		root.size = size
+		await _frames(2)
+		var view := root.get_visible_rect()
+		var bad := ""
+		for mode: String in ["wheel", "buttons", "tilt"]:
+			for way: int in 4:
+				var manual := way % 2 == 1
+				st.set_value("auto_gears", not manual)
+				st.set_value("steer_side", "right" if way < 2 else "left")
+				st.set_value("control", mode)
+				for dp: float in [1.45, 1.75, 2.05]:
+					t.layout(dp)
+					var rs: Dictionary = t.rects()
+					rs["gauge"] = Rect2(UI.safe_rect(self).end.x - UI.GAUGE.x, view.position.y, UI.GAUGE.x, UI.GAUGE.y)
+					var r: Rect2 = rs["nitro"]
+					var over: Array = rs.keys().filter(func(k: String) -> bool: return k != "gauge" and (rs[k] as Rect2).intersects(rs["gauge"]))
+					if not over.is_empty():
+						bad += " %s under the gauge(%s %s)" % [over, mode, dp]
+					if (t.point_of("throttle").x < view.get_center().x) != (way < 2):
+						bad += " wrong side(%s)" % mode
+					if not view.encloses(r):
+						bad += " off screen(%s %s)" % [mode, dp]
+					for k: String in rs:
+						if k != "nitro" and (rs[k] as Rect2).grow(4.0).intersects(r):
+							bad += " %s(%s manual=%s dp %s)" % [k, mode, manual, dp]
+					if t._role_at(r.get_center()) != t.Role.NITRO:
+						bad += " dead(%s)" % mode
+		ok(bad.is_empty(), "%dx%d (canvas %d wide): nitro clear of everything%s" % [size.x, size.y, int(view.size.x), bad])
+	root.size = before
+	st.set_value("auto_gears", true)
+	st.set_value("steer_side", "right")
+	st.set_value("control", "wheel")
+	await _frames(2)
+	t.layout()
+	main.to_menu()
+
+func _frames(n: int) -> void:
+	for i in n:
+		await process_frame
+
+## Every vehicle: picking by touch, driving, paint, records, falls, and that nothing of the others stays behind.
+func _garage(coast_best: float) -> void:
+	print("Garage")
+	var g: Control = main.screens.garage()
+	var ids: Array = Vehicles.list().map(func(e: Dictionary) -> String: return e.id)
+	print("  offered: ", ids)
+	ok(ids[0] == "car" and main.vehicle.id == "car", "the car is the default")
+	main.to_menu()
+	main.screens._vehicle_btn.pressed.emit()
+	ok(main.screens.page == "garage" and main.state == 1, "the menu opens the garage")
+	for size: Vector2i in [Vector2i(1600, 720), Vector2i(1280, 720)]:
+		root.size = size
+		await _frames(3)
+		var view := root.get_visible_rect()
+		var boxes: Array[Control] = [g._left, g._right, g._done, g._swatches]
+		var bad := ""
+		for i in boxes.size():
+			if not view.encloses(boxes[i].get_global_rect()):
+				bad += " off screen %d" % i
+			for j in i:
+				if boxes[i].get_global_rect().intersects(boxes[j].get_global_rect()):
+					bad += " %d on %d" % [i, j]
+		ok(bad.is_empty(), "%dx%d: arrows, Done and paints on screen and apart%s" % [size.x, size.y, bad])
+	# a finger dragged to the left brings the next one, to the right the one before, an arrow too
+	var mid: Vector2 = root.get_visible_rect().get_center() + Vector2(180, -60)
+	await _swipe(mid, Vector2(-220, 10))
+	ok(main.vehicle.id == ids[1], "swipe left: " + main.vehicle.id)
+	await _swipe(mid, Vector2(220, 10))
+	ok(main.vehicle.id == "car", "swipe right: " + main.vehicle.id)
+	await _swipe(mid, Vector2(20, 5))
+	ok(main.vehicle.id == "car", "a tap changes nothing")
+	var at: Vector2 = g._right.get_global_rect().get_center()
+	_touch(0, at, true)
+	await _frames(2)
+	_touch(0, at, false)
+	await _swapped()
+	ok(main.vehicle.id == ids[1], "right arrow by touch: " + main.vehicle.id)
+	# quick presses: only the last one counts
+	g.step(1)
+	g.step(1)
+	g.step(1)
+	await _swapped()
+	ok(main.vehicle.id == ids[posmod(4, ids.size())] and g._name.text == main.vehicle.name, "three quick presses end on " + main.vehicle.id)
+	main.go_back()
+	ok(main.screens.page == "menu" and main.state == 1, "back returns to the menu")
+
+	for id: String in ids:
+		await _ride(id)
+		ok(main.vehicle.id == id and st.get_value("vehicle") == id, id + ": chosen and remembered")
+		g._swatches.get_child(3).pressed.emit()
+		ok(st.paint_of(id) == 3 and main.visual.paint_index == 3, "paint kept for the " + id)
+		main.start_drive("free")
+		await _until(func() -> bool: return main.state == 3, 6.0)
+		var nitro: bool = main.vehicle.nitro
+		ok(main.touch.rects().has("nitro") == nitro and main.car.nitro_enabled == nitro, "nitro button %s" % ("shown" if nitro else "hidden"))
+		_key(KEY_W, true)
+		_key(KEY_SHIFT, true)
+		await _wait(3.0)
+		ok(main.car.speed > 4.0 and main.car.global_basis.y.y > 0.9, "drives (%.0f km/h)" % (main.car.speed * 3.6))
+		_key(KEY_SHIFT, false)
+		_key(KEY_W, false)
+		ok(main.audio.voices() <= 10, "at most 10 voices (%d)" % main.audio.voices())
+		for v in 4:
+			st.set_value("camera", v)
+			await _frames(3)
+			var d: float = main.camera.global_position.distance_to(main.car.global_position)
+			ok(main.camera.global_transform.is_finite() and d > 0.5 and d < 22.0, "camera %s (%.1f m)" % [main.camera.names[v], d])
+		st.set_value("camera", 0)
+		main.reset_to_road()
+		await _wait(0.8)
+		ok(main.car.global_basis.y.y > 0.9 and main.car.speed < 1.0, "stands after a reset")
+		main.to_menu()
+
+	# records
+	await _ride("bike")
+	ok(main.timer.best_time == 0.0 and main.ghost.playback.is_empty(), "the bike has no record yet")
+	main.start_drive("trial")
+	main.set_physics_process(false)
+	main.timer.restart()
+	_run_laps(main.timer, main.ghost, main.world, main.world.track_length, 40.0)
+	main.set_physics_process(true)
+	var own: float = main.timer.best_time
+	ok(own > 0.0 and absf(st.best_of("coast", "bike") - own) < 0.001, "bike record saved")
+	ok(absf(st.get_value("best_lap") - coast_best) < 0.001 and st.best_of("coast", "bus") == 0.0, "the others keep theirs")
+	main.to_menu()
+	await _ride("bus")
+	ok(main.timer.best_time == 0.0, "none for the bus")
+	await _ride("car")
+	ok(absf(main.timer.best_time - coast_best) < 0.001 and main.ghost.playback.size() > 80, "the car's record and ghost are back")
+	await _ride("bike")
+	ok(absf(main.timer.best_time - own) < 0.001 and main.ghost.playback.size() > 80, "and the bike's")
+
+	# fall
+	for mode: String in ["free", "trial"]:
+		main.start_drive(mode)
+		await _until(func() -> bool: return main.state == 3, 6.0)
+		_key(KEY_W, true)
+		await _wait(2.0)
+		_key(KEY_W, false)
+		main.car.linear_velocity = main.car.global_basis.z * 10.0 # along the road, so that it stays on it
+		await _until(func() -> bool: return main.car.fallen, 1.0)
+		ok(main.car.fallen, mode + ": the bike goes down")
+		var ticks := Engine.get_physics_frames()
+		await _until(func() -> bool: return not main.car.fallen, 6.0)
+		var secs := (Engine.get_physics_frames() - ticks) / 120.0
+		ok(not main.car.fallen and secs > 1.0 and secs < 4.5, "and is up again after %.1f s" % secs)
+		await _wait(0.6)
+		var on: Dictionary = main.world.track_position(main.car.global_position)
+		ok(absf(on.lateral) < on.width * 0.5 and main.car.global_basis.y.y > 0.9 and not main.car.fallen, "on the road, upright")
+		if mode == "trial":
+			ok(not main.timer.running or not main.timer.valid, "that lap does not count")
+	main.to_menu()
+
+	# over and over
+	var nodes: Array[int] = []
+	var mem: Array[float] = []
+	var links: Array[int] = []
+	var old: WeakRef
+	for i in 4:
+		for id: String in ids:
+			old = weakref(main.car)
+			await _ride(id)
+		await _ride("car")
+		await _frames(3)
+		nodes.append(int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)))
+		mem.append(OS.get_static_memory_usage() / 1048576.0)
+		links.append(_links())
+	ok(old.get_ref() == null, "the vehicle before is gone")
+	print("  nodes %s, memory MB %s, links %s" % [nodes, mem, links])
+	ok(nodes[1] == nodes[3] and absf(mem[3] - mem[1]) < 1.0 and links[1] == links[3], "nothing piles up (%d nodes, %.2f MB, %d links)" % [nodes[3] - nodes[1], mem[3] - mem[1], links[3] - links[1]])
+	for f: String in Vehicles.model_files(Vehicles.find("bus"), 0):
+		ok(not ResourceLoader.has_cached(f), "not in memory: " + f)
+
+	# worlds and vehicles together
+	for id: String in ["bus", "bike", "buggy", "car"]:
+		await _ride(id)
+		await _pick("stub_a")
+		ok(main.world_id == "stub_a" and main.vehicle.id == id, id + " goes along to another world")
+		main.start_drive("free")
+		await _wait(0.8)
+		ok(main.car.global_basis.y.y > 0.9 and main.car.wheels.any(func(w: RefCounted) -> bool: return w.grounded), "and stands there")
+		main.to_menu()
+		await _pick("coast")
+
+	# a vehicle that cannot be loaded
+	Vehicles.extra = [{"id": "ghosted", "name": "Ghosted", "scene": "res://vehicle/none.tscn", "visual": "res://vehicle/none.tscn", "models": "res://vehicle/none_%s.glb"}]
+	print("  (an error about none.tscn is expected)")
+	await _ride("ghosted")
+	ok(main.vehicle.id == "car" and main.car.is_inside_tree(), "a broken vehicle leaves the present one in place")
+	Vehicles.extra = []
+
+	# start again with the bus
+	await _ride("bus")
+	main.queue_free()
+	await _frames(2)
+	await _boot()
+	ok(main.vehicle.id == "bus" and main.visual.paint_index == 3, "the bus and its paint are there after a restart")
+	await _ride("car")
+
+	# a save from before there were vehicles
+	var c := ConfigFile.new()
+	c.set_value("s", "paint", 4)
+	c.set_value("s", "best_lap", 99.5)
+	c.set_value("s", "world_best", {"snow": 120.25})
+	c.save("user://settings_oldsave.cfg")
+	st.use_profile("oldsave")
+	ok(st.get_value("vehicle") == "car" and st.paint_of("car") == 4 and st.paint_of("bus") == 0, "old save: the car with its paint")
+	ok(st.best_of("coast") == 99.5 and st.best_of("snow") == 120.25 and st.best_of("snow", "bike") == 0.0, "old save: records belong to the car")
+	ok(st.lap_file("coast") == "user://best_lap_oldsave.dat" and st.lap_file("snow") == "user://best_lap_snow_oldsave.dat", "old lap files are still found")
+	st.use_profile("flowtest")
+
+func _swipe(from: Vector2, by: Vector2) -> void:
+	_touch(0, from, true)
+	await _frames(2)
+	_drag(0, from + by * 0.5)
+	await _frames(2)
+	_drag(0, from + by)
+	_touch(0, from + by, false)
+	await _swapped()
+
+func _ride(id: String) -> void:
+	main.select_vehicle(id)
+	await _swapped()
+
+func _swapped() -> void:
+	await _frames(3)
+	await _until(func() -> bool: return not main._swapping, 30.0)
+	await _frames(2)
 
 ## Picking, switching, free roam, travel, records and fallback, on the stub worlds.
 func _worlds(coast_best: float) -> void:

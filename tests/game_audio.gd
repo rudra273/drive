@@ -1,24 +1,33 @@
 extends SceneTree
 ## Records the real mix of a scripted rev sweep to a WAV for analysis:
-## godot --headless -s tests/game_audio.gd -- out=/tmp/x.wav
+## godot --headless -s tests/game_audio.gd -- out=/tmp/x.wav [vehicle=bus]
 class Fake extends RigidBody3D:
 	signal gear_changed(g: int)
 	signal impact(s: float, at: Vector3)
+	signal nitro_changed(on: bool)
 	var rpm := 900.0
 	var engine_load := 0.0
 	var on_limiter := false
 	var throttle := 0.0
 	var speed := 0.0
 	var wheels: Array = []
+	var nitro_active := false
+	var nitro_level := 1.0
+	var brake := 0.0
+	var handbrake := 0.0
+	var gear := 2
 
 func _initialize() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
 	var out := "user://sweep.wav"
+	var who := "car"
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("out="):
 			out = a.substr(4)
+		elif a.begins_with("vehicle="):
+			who = a.substr(8)
 	root.get_node("Settings").use_profile("audio")
 	var car := Fake.new()
 	car.freeze = true
@@ -30,7 +39,10 @@ func _run() -> void:
 	root.add_child(car)
 	var au: Node = (load("res://audio/car_audio.gd") as GDScript).new()
 	root.add_child(au)
-	au.setup(car, null)
+	var cfg: Dictionary = (load("res://vehicle/registry.gd") as GDScript).call("find", who).sound
+	au.setup(car, null, cfg)
+	var low: float = cfg.bands[0]
+	var top: float = float(cfg.bands[-1]) * 0.96
 	var cap := AudioEffectRecord.new()
 	cap.format = AudioStreamWAV.FORMAT_16_BITS
 	AudioServer.add_bus_effect(0, cap)
@@ -45,11 +57,11 @@ func _run() -> void:
 		t += (now - last) / 1e6
 		last = now
 		if t < 2.0: # idle
-			car.rpm = 850.0
+			car.rpm = low * 0.85
 		elif t < 8.0: # full-load sweep
 			car.throttle = 1.0
 			car.engine_load = 1.0
-			car.rpm = lerpf(1000.0, 7400.0, (t - 2.0) / 6.0)
+			car.rpm = lerpf(low, top, (t - 2.0) / 6.0)
 			car.speed = (t - 2.0) * 5.0
 		elif t < 9.0:
 			car.on_limiter = true
@@ -60,7 +72,8 @@ func _run() -> void:
 			car.on_limiter = false
 			car.throttle = 0.0
 			car.engine_load = 0.0
-			car.rpm = lerpf(7200.0, 3000.0, (t - 9.0) / 3.0)
+			car.rpm = lerpf(top * 0.97, top * 0.4, (t - 9.0) / 3.0)
+			car.brake = 0.8 if t < 11.0 else 0.0
 		elif t < 14.0: # slide
 			for w: RefCounted in car.wheels:
 				w.slip_intensity = 0.7

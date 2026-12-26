@@ -11,6 +11,7 @@ Contract: `docs/OPEN_WORLD.md`. Worked example: `build/desert.py`. Second exampl
 HEAVY_MAX=170 tools/heavy.sh godot --headless --fixed-fps 120 -s res://tests/open_world_test.gd -- id=<id>          # v=1 lists every bad sample
 HEAVY_MAX=120 tools/heavy.sh godot --resolution 1600x720 -s res://tests/open_world_test.gd -- id=<id> parts=budget
 HEAVY_MAX=150 tools/heavy.sh godot --resolution 1600x720 -s res://tests/open_world_shots.gd -- id=<id> q=2 time=1 out=/some/dir [only=0,arch,aerial] [at=x/z/yaw/height/pitch] [brk=1]
+HEAVY_MAX=170 tools/heavy.sh godot --headless --fixed-fps 120 -s res://tests/open_world_bus_test.gd -- id=<id> part=1/3 [back=1]   # the bus drives the main route
 ```
 The exit code counts: a crash prints no FAIL line. `brk=1` lists draws and triangles per material.
 4. Add `worlds/<id>/preview.jpg` (640 x 360) for the menu.
@@ -23,6 +24,7 @@ from ow import *
 w = World("myid", seed=1)                       # suns=[(x, z, elevation)] * 5 to move the sun
 w.node("A", x, z); w.road("A", "B", "street", [(x, z), ...], name="Main Street")
 def base(x, z): ...                             # ground height before roads, works on arrays
+w.exit("east", "B", (1400, 585), 104.5, to="country", to_exit="west")   # road to another world, see below
 w.solve_roads(base)                             # -> w.H height, w.D / w.E metres to road centre / edge (E < 0 on asphalt), w.Dall includes bridges and tunnels
 w.H = ...                                       # shape the land with N x N arrays on w.X, w.Z
 w.bridges(area=mask)                            # where the ground now lies far below a road
@@ -56,6 +58,8 @@ Per-road keywords: any class field, `name`, `tunnel=[(from, to)]`, `bridge=[(fro
 
 ## Land
 - `cliffs(S, top, lean, talus, talus_w, col, rows, rough, ledge, min_len, seed)`: walls along S = 0 (signed metres, + inside). `top` = height grid of the high ground. Stack two for ledges. Keep S under `Dall - 20` or so for room beside roads. Walls are solid.
+  `blocks=dict(w, beds, out, crown=(lo, hi), root, sink)` breaks a wall into stacked blocks, as in the desert: `w` width of a block in metres, `beds` layers one above the other, `out` how far blocks stand out,
+  `crown` lowest and highest uneven top edge in metres, `root` extra depth of the foot below ground, `sink` how far the distant copy is lowered so it stays behind the near one. It costs more data than plain walls.
   Look comes from `info["strata"]` (six colours), `strata_h` and `tint_rock`.
 - `sea(level)`, `lake(level, outline)`: give the outline a little outside the shore, the ground hides the rest. Depth colours and foam come from w.H. A car in water deeper than 0.9 m counts as out of the world. `shader="<name>"` uses `shaders/<name>.gdshader` instead of `water`: it also gets the map uniforms (`macro_tex light_map ...`) and `sun_sel lamps`.
 - Fields: `fbm noise ridged smoothstep blur2 samp polyline_dist poly_sdf spline` in `owutil.py`.
@@ -66,8 +70,26 @@ Per-road keywords: any class field, `name`, `tunnel=[(from, to)]`, `bridge=[(fro
 - `paint_ground(base_rgb, rock_rgb, rock_at, verge, dirt)` fills `w.color`, `w.rock`, `w.gravel`; then edit `w.color w.rock w.gravel w.sand w.cover` directly (0..1).
 - `info["base_layers"]` two layers mixed everywhere, `info["layers"]` for rock, gravel, sand. Layers: 0 grass 1 forest floor 2 rock 3 gravel 4 sand 5 stone wall 6 concrete. They are neutral detail; colour comes from `w.color`. Snow: white colour over layer 4.
 - `info["tod"] = {"4": {"amb": .5}}` overrides any field of `OpenWorld.TOD` for one time (0 clear, 1 golden, 2 dusk, 3 overcast, 4 night). Colours as [r, g, b]. By day `amb` has no effect in the Compatibility renderer; use `fill: [r, g, b, share]` to lift the shade.
+- Dust, as in the desert: `info["dust"] = True` makes the engine use the `*_dust` shaders where they exist and draw a low layer that follows the ground under the camera. The terrain, road, cliff and backdrop shaders of the world must draw it too (`#define DUST`, see `shaders/desert_*`).
+  Its fields go into `info["tod"]`, per time, all optional: `dust: [density per metre at the ground, height of the layer in m, density at any height, height of the hazy band in the sky in degrees]`,
+  `dust_col` / `dust_sun` its colour away from / towards the sun as [r, g, b], `halo` glow round the sun 0..1, `rays` strength of the light shafts on High (0 = none, one extra draw).
+  `info["dust_floor"] = y` (optional) keeps the layer at one height instead of under the camera: mist that fills a valley, as in the hills. Kit meshes (`mat="keep"`) then use the `*_dust` version of their shader where the kit has one (kit_nature: veg, impostor, village; kit_hills: hill).
 - Night: moon is the only real light. `lamp_pools(points, radius, color, power)` bakes light on the ground; vertex alpha < 1 on `prop` meshes glows. The default power is modest, a city wants more.
 - `w.surface` takes `SURF[...]`: gravel, grass, sand (max 3 besides roads). Use GRAVEL within 9 m of roads.
+
+## Exits: roads to other worlds
+`w.exit(id, node, portal, heading, to=, to_exit=, mids=(), y=None, col=, verge=)`, one line before `solve_roads`, adds a road from an existing node into a tunnel. Nothing else in the world moves: existing roads, routes, spawn and the seeds of everything scattered stay as they were.
+1. Choose a junction node near the edge and a place where the ground rises at once by 15 m or more. `portal` = (x, z) of the mouth, `heading` = compass degrees into the hill (0 north, 90 east), roughly towards the edge. The last 60 m of road are straight by themselves. Best is a dead straight road (heading = bearing from node to portal): it is driven at 200 km/h.
+   Before a rock wall, put the mouth about 10 m in front of its foot: the generator heaps earth over the tunnel up to the wall.
+2. `mids` bends the road, `y` sets the floor height (default: from the ground in front). The road climbs in one smooth curve and makes its own cutting or bank. `col` is the portal's colour, `verge` the bare earth beside the road.
+3. Read the log line: grade under 8.5 %, "natural ground above its floor" should pass 10 within about 24 m behind the portal, "far land" must stay above 8 m. The tunnel itself may leave the map.
+4. The other world needs the exit named in `to_exit`, leading back to this one. A target that is not in `WorldRegistry.available()` is safe: the mouth is closed by a barrier and the signs are crossed out.
+5. `open_world_test.gd ... parts=exits` checks road, room for the bus, sight lines, the twin in the other world and the drive at 40 and 200 km/h. `open_world_shots.gd ... exit=-60,-15,40,530,530r,40r` takes the pictures.
+
+The tunnel is `link_tunnel.gd` + `shaders/link_tunnel.gdshader`: built when the world loads, the same for all worlds, no data. 870 m long; the swap line is at 530 m, the mouth is out of sight from 270 m on, and the far end is closed. The line is point-symmetric about the swap line, so the car's place in one tunnel has exactly one twin in the other.
+**Its light must not depend on the world.** `_dim()` in `open_world.gd` fades sun, sky and ambient light to fixed values between 280 and 380 m. Its shape is repeated in `link_path()` in `build/owutil.py`; the test compares the two.
+
+For the game: `exits()`, `exit_by_id(id)`, `exit_distance(p)`, `nearest_exit(p)` and `OpenWorld.carry(from, into, transform)`, described at `exits()` in `open_world.gd`. `world/world.gd` has the first four too and returns no exits.
 
 ## Things
 `kind(name, lods, mat, ranges, tex, tex_n, collider, shadow, colors, params, density)` declares, `put / scatter / along` place.
@@ -83,6 +105,8 @@ Per-road keywords: any class field, `name`, `tunnel=[(from, to)]`, `bridge=[(fro
 - Ready meshes in `owprops.py`: `telephone_pole delineator warning_sign(bend|cross|none) chevron saguaro pebbles`.
 - `structures()` builds bridges with piers, parapets and approach rails, and tunnels with portals. `guard_rail(edge, from, to, side)`, `rails(drop)` where the ground falls away, `arch(edge, at, span, height)`.
 
+- `kit_hills/`: shops, tin-roof houses, bus shelter, tea stall, clock tower, parapet, tea rows and more for the hill town. Rebuild with `kit_hills/build/build.sh`; signs and textures come from `kit_hills/build/atlas.py`. All names on them are invented.
+
 ## Extensions
 - `w.ext.append({"script": "res://worlds/<id>/x.gd", "data": {...}})` for what the engine cannot draw. The script extends Node3D and must have all of
   `setup(world, data)` (may await `world.get_tree()` signals only if `is_inside_tree()`: a world can be built before it is in the tree), `apply_tod(i)`, `apply_quality(tier)`, `update(camera_pos, jump)` every frame, `focus_at(p)` every physics step: return early when nothing changed. Its draws count in the budget.
@@ -95,7 +119,7 @@ Per-road keywords: any class field, `name`, `tunnel=[(from, to)]`, `bridge=[(fro
 |---|---|---|---|
 | triangles / draws (car not included) | 120k / 90 | 250k / 140 | 450k / 200 |
 
-6 MB per world, textures included. **The desert is over**: `world.res` 5.9 MB plus its three textures (2.8 MB raw). In `world.res`, cliffs and roads 2.2, heights 1.5, 79 000 instances 0.9, road collision 0.8.
+8 MB per world as packed in the APK, textures included. **The desert is at the limit.** `w.coarse = (250., 4)` before `write` stores the ground more than 250 m from any road in 4 cm steps instead of 1 cm, which saved it 50 kB. In its `world.res`, cliffs and roads 2.2, heights 1.5, 79 000 instances 0.9, road collision 0.8.
 Instances cost 11 bytes each before packing. 420 terrain patches per quadrant, height steps 1 cm, height span 655 m.
 
 ## In the game

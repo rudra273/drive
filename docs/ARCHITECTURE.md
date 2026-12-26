@@ -1,7 +1,7 @@
 # Drive Odyssey: architecture and contracts
 
 Realistic driving simulator for Android (Godot 4.8, GDScript, Jolt, **GL Compatibility renderer everywhere**).
-One coastal-mountain circuit, one superbly rendered car, real vehicle dynamics. Landscape, touch first.
+A coastal-mountain circuit and open worlds; a sports car, a coach and a motorcycle with real vehicle dynamics. Landscape, touch first.
 
 ## Rules for every contributor
 - Units m, kg, s, N, rad. Y up. Car forward is **-Z**, right is +X. Car origin: ground level, midway between axles.
@@ -22,7 +22,7 @@ One coastal-mountain circuit, one superbly rendered car, real vehicle dynamics. 
 | draw calls | 90 | 140 | 200 |
 | render scale | 0.6 | 0.8 | 1.0 |
 | shadow distance | 0/blob or 35 m | 60 m | 120 m |
-APK under 150 MB. Textures: 1k default, 2k only for road and car. No screen-texture reads, no SSR/SSAO/volumetrics.
+Download to one phone under 200 MB (raised from 150 on 2026-12-26). Textures: 1k default, 2k only for road and car. No screen-texture reads, no SSR/SSAO/volumetrics.
 
 ## Ownership and interfaces
 ### vehicle/  (physics)
@@ -35,6 +35,21 @@ Telemetry (read-only): `speed` m/s, `rpm`, `redline`, `idle_rpm`, `gear` (-1 R, 
 Signals: `gear_changed(gear)`, `impact(strength: float, at: Vector3)`.
 Geometry defaults: wheelbase 2.70, track 1.64 F / 1.62 R, tyre radius 0.355 -- car/ may write `car/car_dims.json` {wheelbase, track_front, track_rear, radius_front, radius_rear, length, width, height}; Vehicle loads it if present.
 Surfaces enum: 0 ASPHALT, 1 KERB, 2 GRAVEL, 3 GRASS, 4 SAND, 5 BARRIER. Read from collider meta `surface` (int).
+Tuning is in `VehicleSpec` (the car's numbers are its defaults); `spec` and `dims_path` can be set before the node enters the tree.
+**bus:** the same scene with `vehicle/bus_spec.gd` and `bus/bus_dims.json`. **bike:** `vehicle/bike.tscn` (`class_name Bike`), same members with two `wheels`
+(front, rear) plus `lean`, `wheelie`, `fallen` and the signal `fell()`; its body really leans.
+
+**Registry.** `vehicle/registry.gd` lists every vehicle: files, spec, dimensions, camera, sound, effects, garage facts, whether it may race the clock and has nitro.
+`game/main.gd` (`select_vehicle`, `_put_vehicle`) builds from it and frees the vehicle before. To add one:
+1. model and visual in a folder of their own, following the visual contract below; `<name>_low/medium/high.glb` and a dimensions JSON;
+2. physics: a `VehicleSpec` script for anything with four wheels, or a scene of its own with Vehicle's members;
+3. engine loops: an entry in `KINDS` of `audio/src/synth.py`, then `synth.py <kind>`;
+4. a registry entry, with facts measured by a test. `tests/game_flow_test.gd` picks it up by itself; look at it with `tests/garage_shots.gd`.
+
+### Visual contract
+Any vehicle's visual is a Node3D scene, child of the body at identity, with: `MODELS`, `EXHAUSTS`, `tier`, `dims`, `paint_index`, `auto_cockpit`, `cockpit_eye`, `hood_eye`,
+`paint_names()`, `paint_color(i)`, `set_paint(i)`, `set_quality(t)`, `set_headlights(on)`, `set_night(on)`, `set_cockpit_view(on)`, `set_dirt(0..1)`, `set_dirt_color(c)`,
+`update_from(body, delta)`, `pose_showroom(steer, spin, brake)`, `prewarm_flames(on)`, `refresh_ground_light()`. Optional: `set_destination_world(id)`.
 ### car/  (visuals)
 `car/car_visual.tscn` root Node3D `class_name CarVisual`: `update_from(v: Vehicle, delta)` poses wheels/steering wheel/brake lights; `set_paint(i)`, `paint_names() -> PackedStringArray`, `set_quality(tier)`, `set_headlights(on)`, `cockpit_eye: Marker3D`, `hood_eye: Marker3D`. Must also look right with no Vehicle (menu showroom).
 ### world/

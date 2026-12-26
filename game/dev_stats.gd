@@ -9,7 +9,9 @@ var _n := 0
 var _worst := 0.0
 var _slow := 0
 
-## Set by tools/phone_test.sh through user://autopilot.json: {"quality":0-2,"time":0-3,"camera":0-3,"world":id,"spots":n,"hold":seconds}
+## Set by tools/phone_test.sh through user://autopilot.json: {"quality":0-2,"time":0-3,"camera":0-3,"world":id,"spots":n,"hold":seconds,
+## "vehicle":id,"nitro":true to hold it whenever there is some,
+## "cross":exit id ("" = the first open one),"kmh":n,"times":n to drive through that exit and back instead of the tour}
 var _auto := {}
 var _spot := -1
 var _spot_t := 0.0
@@ -18,19 +20,131 @@ var _m: Node
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
 	_m = get_parent()
-	if FileAccess.file_exists("user://autopilot.json"):
-		var j: Variant = JSON.parse_string(FileAccess.get_file_as_string("user://autopilot.json"))
+	var order := ""
+	for arg in OS.get_cmdline_user_args(): # on a computer: godot -- 'autopilot={...}'
+		if arg.begins_with("autopilot="):
+			order = arg.trim_prefix("autopilot=")
+	if order.is_empty() and FileAccess.file_exists("user://autopilot.json"):
+		order = FileAccess.get_file_as_string("user://autopilot.json")
+	if not order.is_empty():
+		var j: Variant = JSON.parse_string(order)
 		if j is Dictionary:
 			_auto = j
 			Settings.use_profile("auto")
 			for k: String in ["quality", "time", "camera", "paint"]:
 				Settings.set_value(k, int(_auto.get(k, 0)))
 			Settings.set_value("show_fps", true)
+			if _auto.has("vehicle"):
+				Settings.set_value("vehicle", str(_auto.vehicle))
 			var id := str(_auto.get("world", "coast"))
 			Settings.set_value("world", id)
 			Settings.set_time_of(id, int(_auto.get("time", 0)))
 			if _auto.has("steps"):
 				_steps.call_deferred()
+			elif _auto.has("cross"):
+				_cross.call_deferred()
+
+# --- through an exit into the next world ---
+
+var _out := {} ## the exit being driven through
+var _way := 0 ## 1 towards the line, -1 out of the tunnel, 0 stand
+var _kmh := 120.0
+var _peak := 0.0 ## longest frame since _peak was cleared, ms
+var _peak_at := 0
+var _nitro := false
+
+## App memory in MB: what the engine counts itself (code, textures, buffers), and what the system sees where it tells.
+func _memory() -> String:
+	var mb := 1.0 / 1048576.0
+	var out := "mem %.0f tex %.0f buf %.0f MB" % [OS.get_static_memory_usage() * mb, Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) * mb, Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) * mb]
+	var f := FileAccess.open("/proc/self/statm", FileAccess.READ)
+	if f:
+		out += " rss %.0f MB" % (f.get_line().get_slice(" ", 1).to_int() * 4096.0 * mb)
+	return out
+
+## Point on the way out: s metres from the tunnel mouth, negative on the exit road, on the side one drives on.
+func _way_out(s: float, lat: float) -> Vector3:
+	var w: Node3D = _m.world
+	if s >= 0.0:
+		return (_out.portal as Transform3D) * (w.Link.at(s) as Transform3D) * Vector3(lat, 0.0, 0.0)
+	var ed: Dictionary = w._d.edges[_out.edge]
+	var p: PackedVector3Array = ed.p
+	var u := clampf((ed.L + s) / (ed.L / (p.size() - 1)), 0.0, p.size() - 1.001)
+	var i := int(u)
+	var t := p[i + 1] - p[i]
+	return p[i].lerp(p[i + 1], u - i) + Vector3(-t.z, 0.0, t.x).normalized() * lat
+
+func _drive_out() -> void:
+	var v: float = car.get("speed")
+	var s: float = _m.world.Link.SWAP - _m.world.exit_distance(car.global_position)
+	var l := car.global_transform.affine_inverse() * _way_out(s + _way * (5.0 + v * 0.4), 2.0 * _way)
+	car.set("steer", clampf(atan2(l.x, -l.z) * 2.0, -1.0, 1.0))
+	car.set("throttle", clampf((_kmh / 3.6 - v) * 0.5 + 0.15, 0.0, 1.0) if _way != 0 else 0.0)
+	car.set("brake", 0.0)
+	car.set("handbrake", 0.0 if _way != 0 else 1.0)
+
+func _cross() -> void:
+	while _m.state != 1:
+		await get_tree().process_frame
+	_kmh = float(_auto.get("kmh", 120.0))
+	_m.start_drive("free")
+	_m.input.active = false
+	var x: Node = _m.crossing
+	var id := str(_auto.cross)
+	for i in int(_auto.get("times", 2)):
+		var found := false
+		for e: Dictionary in _m.world.exits():
+			if e.available and (id == "" or e.id == id):
+				_out = e
+				found = true
+				break
+		if not found:
+			print("CROSS no open exit \"%s\" in %s" % [id, _m.world_id])
+			break
+		id = _out.to_exit
+		var from: String = _m.world_id
+		var s0: float = maxf(_m.world.Link.SWAP - float(_out.approach_distance) - 40.0, 4.0 - float(_m.world._d.edges[_out.edge].L))
+		var p := _way_out(s0, 2.0)
+		_way = 0
+		_m._put_car(Transform3D(Basis.looking_at(_way_out(s0 + 2.0, 2.0) - p), p + Vector3.UP * 0.1))
+		await get_tree().create_timer(3.0).timeout # let the picture settle
+		var mem0 := _memory()
+		_peak = 0.0
+		await get_tree().create_timer(2.0).timeout
+		print("CROSS %d %s -> %s %s before: worst frame %.1f ms, %s" % [i, from, _out.to, _m.vehicle.id, _peak, mem0])
+		_way = 1
+		while x.phase == 0:
+			await get_tree().process_frame
+		_peak = 0.0
+		var stage: int = x.phase
+		var n: int = x.count
+		while x.count == n:
+			if x.phase != stage:
+				print("CROSS %d %s: worst frame %.1f ms" % [i, ["-", "building", "opening", "warming", "ready", "failed"][stage], _peak])
+				if x.phase == 4:
+					print("CROSS %d loaded in %d ms, longest slice %.1f ms, %.0f m left, both worlds: %s" % [i, x.load_ms, x.worst_slice, _m.world.exit_distance(car.global_position), _memory()])
+				stage = x.phase
+				_peak = 0.0
+			await get_tree().process_frame
+		_way = -1
+		_out = _m.world.exit_by_id(id)
+		print("CROSS %d ready until the line: worst frame %.1f ms" % [i, _peak])
+		_peak = 0.0
+		await get_tree().create_timer(0.5).timeout
+		print("CROSS %d changed to %s at %.0f km/h: worst frame of the next 0.5 s %.1f ms" % [i, _m.world_id, car.linear_velocity.length() * 3.6, _peak])
+		_peak = 0.0
+		while x.busy():
+			await get_tree().process_frame
+		await get_tree().create_timer(1.0).timeout
+		print("CROSS %d old world gone: worst frame %.1f ms, %s" % [i, _peak, _memory()])
+		_peak = 0.0
+		while _m.world.exit_distance(car.global_position) < _m.world.Link.SWAP + 20.0:
+			await get_tree().process_frame
+		print("CROSS %d out in the open: worst frame %.1f ms" % [i, _peak])
+	_way = 0
+	print("TOUR DONE")
+	if not OS.has_feature("mobile"):
+		get_tree().quit()
 
 ## {"steps":[{"world":id,"paint":n,"time":n,"glow":bool,"msaa":n,"car":bool,"only":"name part","drive":bool}],"hold":s} walks through the
 ## menu like a player: switches world, then holds each state long enough for a picture.
@@ -87,6 +201,14 @@ func _tour(dt: float) -> void:
 func _physics_process(_dt: float) -> void:
 	if car == null or _auto.is_empty() or _auto.has("steps") or _m.state != 3:
 		return
+	if _auto.get("nitro", false):
+		var level: float = car.get("nitro_level")
+		_nitro = level > (0.02 if _nitro else 0.25)
+		car.set("nitro", _nitro)
+	if _auto.has("cross"):
+		if not _out.is_empty():
+			_drive_out()
+		return
 	# Same simple driver as tests/game_lap.gd.
 	var v: float = car.get("speed")
 	var s: float = _m._s
@@ -111,7 +233,12 @@ func mark(stage: String) -> void:
 func _process(dt: float) -> void:
 	if car == null:
 		return
-	if not _auto.is_empty() and not _auto.has("steps"):
+	var now := Time.get_ticks_usec()
+	_peak = maxf(_peak, (now - _peak_at) / 1000.0)
+	if now - _peak_at > 60000 and _peak_at > 0 and _m.state == 3:
+		print("SLOW %.0f ms at %s in %s, tunnel %.2f, crossing phase %d" % [(now - _peak_at) / 1000.0, car.global_position.snapped(Vector3.ONE), _m.world_id, 1.0 - _m._open, _m.crossing.phase])
+	_peak_at = now
+	if not _auto.is_empty() and not _auto.has("steps") and not _auto.has("cross"):
 		_tour(dt)
 	_sum += dt
 	_n += 1

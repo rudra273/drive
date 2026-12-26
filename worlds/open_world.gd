@@ -1,12 +1,13 @@
 class_name OpenWorld
 extends Node3D
 ## Free-roam world engine. Everything about a world comes from its baked data (worlds/build/); there is no code per world.
-## Same interface as World, plus is_open, nearest_road, road_transform, map_lines, map_bounds, places.
+## Same interface as World, plus is_open, nearest_road, road_transform, map_lines, map_bounds, places, and the exits to other worlds.
 signal built
 signal progress(p: float)
 
 const TEX := "res://world/tex/"
 const SH := "res://worlds/shaders/"
+const Link := preload("res://worlds/link_tunnel.gd")
 const HALF := 1536.0
 const CELL := 3.0
 const TILE := 128.0
@@ -14,6 +15,7 @@ const KC := 64.0 ## instance cell size
 const CAMERA_FAR := 12000.0
 const NO_SHADOW_SUN := 1.9
 const TIMES: PackedStringArray = ["Clear Day", "Golden Hour", "Dusk", "Overcast", "Night"]
+const SKY_EL := [47.9, 19.1, 7.0, 40.7] ## and its height
 const SKY_AZ := [214.243539663462, 216.123046875, 216.03515625, 241.700288923794] ## sun azimuth in each panorama (world/build/sky.py)
 ## lod0: terrain detail distance. near: static tile detail distance. far: how far static tiles are drawn. dens: scatter and ground cover density.
 const TIER := [
@@ -70,6 +72,12 @@ var _ext: Array[Node3D] = [] ## world extensions: nodes with setup, apply_tod, a
 var _last_pos := Vector3(1e9, 0, 0)
 var _tile_pos := Vector3(1e9, 0, 0)
 var _turn := 0
+var _dusty := false ## info.dust: the world's shaders draw their own low dust layer (shaders/ow_common.gdshaderinc, DUST)
+var _dust := Vector4.ZERO
+var _links: Array[Link] = [] ## tunnels to other worlds, in the order of exits()
+var _exits: Array[Dictionary] = []
+var _deep := 0.0 ## 1 = the camera is so far down a link tunnel that no daylight reaches it
+var _rays: MeshInstance3D ## soft shafts of light towards a low sun, High only
 # road network, 2 m samples of all edges in one row
 var _rp: PackedVector3Array
 var _rb: PackedFloat32Array
@@ -162,8 +170,95 @@ func places() -> Array[Dictionary]:
 		o.append({"name": q.name, "transform": _pose(at + Vector3.UP * 0.05, dir + Vector3.UP * a / 3.0, b / 2.0)})
 	return o
 
+# ---------------------------------------------------------------- exits to other worlds
+
+## Roads out of this world, one entry each, the same every call. Everything is in world space, on the centre line, -Z along the drive.
+## id: name of the exit in this world. to, to_exit: world and exit it leads to. name: that world's name for the player.
+## available: false when that world is not in this build; a barrier then closes the tunnel, and nothing else needs to be done.
+## approach: Vector3 on the road where loading may start, approach_distance: the value of exit_distance() there.
+## portal: tunnel mouth. dark: exit_distance() from which on the outside cannot be seen any more.
+## leave: the swap line, facing out of this world. arrive: the same place, facing into it. end: exit_distance() at the closed end, negative.
+func exits() -> Array[Dictionary]: return _exits
+
+## One entry of exits(), or {} when there is none of that name (then use spawn_transform()).
+func exit_by_id(id: String) -> Dictionary:
+	for e in _exits: if e.id == id: return e
+	return {}
+
+## Metres left to the swap line of the nearest exit: straight to the mouth plus the way inside; negative beyond the line. INF without exits.
+## Cheap enough for every tick: no allocation, one short search inside a tunnel.
+func exit_distance(p: Vector3) -> float:
+	var i := nearest_exit(p)
+	if i < 0: return INF
+	return Link.SWAP - _links[i].where(p).x if _links[i].holds(p) else p.distance_to(_links[i].position) + Link.SWAP
+
+## Index into exits() of the exit whose tunnel p is in, else of the one with the nearest mouth. -1 without exits.
+func nearest_exit(p: Vector3) -> int:
+	var best := -1; var bd := 1e18
+	for i in _links.size():
+		if _links[i].holds(p): return i
+		var d := p.distance_squared_to(_links[i].position)
+		if d < bd: bd = d; best = i
+	return best
+
+## Where something at t in the tunnel of exit `from` (old world) belongs in the tunnel of exit `into` (new world).
+## Turn velocities with the same change: carry(from, into, Transform3D.IDENTITY).basis * v.
+static func carry(from: Dictionary, into: Dictionary, t: Transform3D) -> Transform3D:
+	return (into.arrive as Transform3D) * (from.leave as Transform3D).affine_inverse() * t
+
+func _in_link(p: Vector3) -> Link:
+	for l in _links: if l.holds(p): return l
+	return null
+
+## The tunnels are built here and not baked: they are the same in every world, only their place and the names on the signs come from the data.
+func _build_links() -> void:
+	for l: Dictionary in _d.get("links", []):
+		var to := WorldRegistry.find(l.to)
+		var ok := not to.is_empty() and WorldRegistry.available().has(to)
+		var n := Link.new()
+		n.name = "Exit_" + str(l.id)
+		add_child(n)
+		if not _mats.has("link_sign"): _param(_mat("link_sign", "prop")); _mats.link_sign.set_shader_parameter("instanced", 0.0)
+		n.setup(l, "%s/%s" % [world_id, l.id] > "%s/%s" % [l.to, l.to_exit], ok, str(to.get("name", "Road closed")), _mats.link_sign)
+		_links.append(n)
+		var ed: Dictionary = _edges[int(l.edge)]
+		var q: PackedVector3Array = ed.p
+		var a := q[int(ed.cut0 / 2.0) + 1] # as soon as the car has turned into the exit road
+		var leave := n.pose(Link.SWAP)
+		_exits.append({"id": str(l.id), "name": str(to.get("name", "")), "to": str(l.to), "to_exit": str(l.to_exit), "available": ok, "edge": int(l.edge),
+			"approach": a, "approach_distance": a.distance_to(n.position) + Link.SWAP, "portal": n.transform, "dark": Link.SWAP - 270.0,
+			"leave": leave, "arrive": Transform3D(leave.basis.rotated(Vector3.UP, PI), leave.origin), "end": Link.SWAP - Link.LENGTH})
+
+## Far inside, the sun and sky of this world no longer reach the car: it looks the same on both sides of the swap line.
+func _dim(c: Vector3) -> void:
+	var k := 0.0
+	var inside := false
+	for l in _links:
+		if l.holds(c): k = smoothstep(280.0, 380.0, l.where(c).x); inside = true
+		l.visible = inside or l.position.distance_squared_to(c) < 810000.0
+	if absf(k - _deep) < 0.004 and (k == _deep or (k > 0.0 and k < 1.0)): return
+	_deep = k
+	_apply_dim()
+
+func _apply_dim() -> void:
+	var c := TOD[_tod]
+	sun.light_energy = _sun_e * (1.0 - _deep)
+	env.ambient_light_color = _amb_c.lerp(Color(0.80, 0.69, 0.50), _deep)
+	env.ambient_light_energy = lerpf(_amb_e, 0.85, _deep)
+	env.ambient_light_sky_contribution = _amb_s * (1.0 - _deep)
+	env.background_energy_multiplier = 1.0 - _deep
+	env.tonemap_exposure = lerpf(c.exp, 1.0, _deep)
+var _sun_e := 1.0
+var _amb_c := Color.WHITE
+var _amb_e := 1.0
+var _amb_s := 1.0
+
 ## Closest road of the whole network: {pos, dir, width, dist, edge, s, bank}. pos is on the centre line. Empty only without roads.
 func nearest_road(p: Vector3) -> Dictionary:
+	var ln := _in_link(p)
+	if ln != null:
+		var m := clampf(ln.where(p).x, 0.0, Link.LENGTH); var x := ln.pose(m)
+		return {"pos": x.origin, "dir": -x.basis.z, "width": Link.HALF_ROAD * 2.0, "dist": Vector2(p.x - x.origin.x, p.z - x.origin.z).length(), "edge": int(ln.link.edge), "s": float(_edges[int(ln.link.edge)].L) + m, "bank": 0.0}
 	var ci := int(floorf((p.x + HALF) / 64.0)); var cj := int(floorf((p.z + HALF) / 64.0))
 	var bd := 1e18; var best := -1
 	for ring in 48:
@@ -194,6 +289,11 @@ func nearest_road(p: Vector3) -> Dictionary:
 
 ## Safe reset pose on the closest road, in the right-hand lane for the direction the car was facing.
 func road_transform(p: Vector3, facing: Vector3) -> Transform3D:
+	var ln := _in_link(p)
+	if ln != null:
+		var x := ln.pose(clampf(ln.where(p).x, 2.0, Link.LENGTH - 12.0))
+		var d := -x.basis.z if -x.basis.z.dot(facing) >= 0.0 else x.basis.z
+		return _pose(x.origin + Vector3(-d.z, 0, d.x) * Link.HALF_ROAD * 0.5, d, 0.0)
 	var r := nearest_road(p)
 	if r.is_empty(): return Transform3D(Basis.IDENTITY, Vector3(p.x, terrain_height(p) + 0.2, p.z))
 	var ed: Dictionary = _edges[r.edge]
@@ -223,8 +323,8 @@ func set_quality(tier: int) -> void:
 
 ## Off the map, under the ground or in deep water: the game should call road_transform (or respawn_transform).
 func is_out_of_world(p: Vector3) -> bool:
+	if in_tunnel(p): return false # an exit tunnel may leave the map
 	if absf(p.x) > HALF - 30.0 or absf(p.z) > HALF - 30.0: return true
-	if in_tunnel(p): return false
 	var h := terrain_height(p)
 	for w in _water:
 		if p.y < w.level - 0.55 and h < w.level - 0.9 and (w.poly.is_empty() or Geometry2D.is_point_in_polygon(Vector2(p.x, p.z), w.poly)): return true
@@ -248,6 +348,7 @@ func terrain_height(p: Vector3) -> float:
 	return _h0 + h * 655.35
 
 func in_tunnel(p: Vector3) -> bool:
+	if _in_link(p) != null: return true
 	for t: Dictionary in _tubes:
 		var q := Vector2(p.x - t.o[0], p.z - t.o[2])
 		var al: float = q.x * t.u[0] + q.y * t.u[1]; var y: float = p.y - t.o[1] - t.g * al
@@ -268,6 +369,7 @@ func build() -> void:
 	for k: String in _d.info.tod:
 		var over: Dictionary = _d.info.tod[k]
 		for f: String in over: TOD[int(k)][f] = Color(over[f][0], over[f][1], over[f][2]) if over[f] is Array and over[f].size() == 3 else over[f]
+	_dusty = bool(_d.info.get("dust", false))
 	_index_roads()
 	await _step(0.2)
 	_make_env()
@@ -284,6 +386,8 @@ func build() -> void:
 	_build_kinds()
 	_build_covers()
 	_build_water()
+	_build_links()
+	if _dusty: _build_rays()
 	for e: Dictionary in _d.get("ext", []):
 		var n: Node3D = (load(e.script) as GDScript).new()
 		add_child(n)
@@ -448,7 +552,7 @@ func _tex(n: String) -> Texture: return load(n if n.begins_with("res://") else T
 
 func _mat(n: String, shader: String, tex := {}) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = load(SH + shader + ".gdshader")
+	m.shader = load(SH + shader + ("_dust" if _dusty and ResourceLoader.exists(SH + shader + "_dust.gdshader") else "") + ".gdshader")
 	for k: String in tex: m.set_shader_parameter(k, _tex(tex[k]))
 	_mats[n] = m
 	_lit.append(m)
@@ -526,6 +630,7 @@ func _build_terrain() -> void:
 	if _d.has("backdrop"):
 		var b := _inst(_d.backdrop, _mat_plain("backdrop", {"noise_tex": "noise"}))
 		b.extra_cull_margin = 1000.0
+		if _dusty: _lit.append(_mats.backdrop)
 
 func _mat_plain(shader: String, tex: Dictionary) -> ShaderMaterial:
 	var m := ShaderMaterial.new(); m.shader = load(SH + _sh(shader, -1) + ".gdshader")
@@ -665,6 +770,7 @@ func _build_kinds() -> void:
 				_kind_params(m, k.params)
 			elif mesh.get_surface_count() == 1 and mesh.surface_get_material(0) is ShaderMaterial and (mesh.surface_get_material(0) as ShaderMaterial).shader.get_shader_uniform_list().any(func(u: Dictionary) -> bool: return u.name == "lod_hi"):
 				m = mesh.surface_get_material(0).duplicate() # own copy per layer: it holds this layer's distance ring
+				if _dusty: _dust_shader(m)
 				_lit.append(m); _kind_params(m, k.params)
 			else:
 				for s in mesh.get_surface_count():
@@ -681,6 +787,11 @@ func _build_kinds() -> void:
 				n.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 				add_child(n); nodes.append(n)
 			_layers.append({"k": ki, "l": l, "nodes": nodes, "m": m, "at": Vector2(1e9, 1e9), "col": col, "stride": 20 if col else 16})
+
+## Kit materials (mat "keep") get the version with the low dust or mist layer, when their kit has one.
+func _dust_shader(m: ShaderMaterial) -> void:
+	var p := m.shader.resource_path.replace(".gdshader", "_dust.gdshader")
+	if ResourceLoader.exists(p): m.shader = load(p)
 
 func _kind_params(m: ShaderMaterial, params: Dictionary) -> void:
 	for p: String in params:
@@ -934,13 +1045,61 @@ func _apply_tod() -> void:
 	env.fog_sun_scatter = c.scatter
 	env.fog_aerial_perspective = 0.35 if pano >= 0 else 0.0
 	env.fog_sky_affect = 0.0
+	_sky_mat.set_shader_parameter("haze", Vector2.ZERO)
+	if _dusty: _apply_dust(c, dir)
 	for m in _lit:
 		m.set_shader_parameter("sun_sel", c.sel)
 		m.set_shader_parameter("lamps", c.lamps)
 	for w in _water:
 		w.m.set_shader_parameter("glint", c.glint); w.m.set_shader_parameter("shade", 0.5 if pano < 0 else 1.0)
+	_amb_c = env.ambient_light_color; _amb_e = env.ambient_light_energy; _amb_s = env.ambient_light_sky_contribution
 	_apply_shadow()
+	var lit: Color = (Color(f.r, f.g, f.b) * c.fe).lerp(c.sun, 0.3 * minf(c.e, 1.0)) * (0.14 if pano < 0 else 0.62)
+	for l in _links: l.mat.set_shader_parameter("day", Vector3(lit.r, lit.g, lit.b))
 	for n in _ext: n.apply_tod(_tod)
+
+func _build_rays() -> void:
+	var v := PackedVector3Array(); var uv := PackedVector2Array(); var k := PackedVector2Array(); var ix := PackedInt32Array()
+	for i in 6:
+		for q: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 1)]: v.append(Vector3(q.x, q.y, i)); uv.append(q); k.append(Vector2(i, 0))
+		ix.append_array([i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2])
+	var arr := []; arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v; arr[Mesh.ARRAY_TEX_UV] = uv; arr[Mesh.ARRAY_TEX_UV2] = k; arr[Mesh.ARRAY_INDEX] = ix
+	var mesh := ArrayMesh.new(); mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var m := _mat_plain("sun_rays", {"noise_tex": "noise"})
+	_lit.append(m); _param(m)
+	_rays = _inst(mesh, m)
+	_rays.custom_aabb = AABB(Vector3(-HALF, -500, -HALF), Vector3(HALF * 2.0, 2000, HALF * 2.0))
+	_rays.visible = false
+
+## Only drawn on High, with a sun that asks for them and roughly in front of the camera.
+func _update_rays(cam: Camera3D) -> void:
+	var k := float(TOD[_tod].get("rays", 0.0)) if _tier == 2 else 0.0
+	if k > 0.0: k *= smoothstep(0.35, 0.85, -cam.global_basis.z.dot(sun.global_basis.z))
+	_rays.visible = k > 0.002
+	if _rays.visible: _mats.sun_rays.set_shader_parameter("strength", k); _mats.sun_rays.set_shader_parameter("ground_y", _dust.z)
+
+## Dust layer. TOD fields, all optional: dust = [density per metre at the ground, height of the layer in m, density at any height, height of
+## the hazy band in the sky in degrees], dust_col and dust_sun = its colour away from and towards the sun, halo = glow round the sun (0..1), rays = strength of the light shafts on High.
+func _apply_dust(c: Dictionary, dir: Vector3) -> void:
+	var f: Color = c.fogc
+	var q: Array = c.get("dust", [0.0, 30.0, c.fog, 4.0])
+	var col: Color = c.get("dust_col", f * float(c.fe)); var lit: Color = c.get("dust_sun", (f * float(c.fe)).lerp(c.sun, 0.35 * float(c.gain)))
+	_dust = Vector4(q[0], 1.0 / float(q[1]), _dust.z, q[2])
+	_sky_mat.set_shader_parameter("haze", Vector2(1.0 / sin(deg_to_rad(float(q[3]))), float(c.get("halo", 0.0))))
+	var el := asin(dir.y)
+	_sky_mat.set_shader_parameter("lift", (deg_to_rad(SKY_EL[int(c.pano)]) - el) / (1.0 - el / (PI * 0.5)) if int(c.pano) >= 0 else 0.0)
+	for m: ShaderMaterial in _lit + [_sky_mat] as Array[ShaderMaterial]:
+		m.set_shader_parameter("dust_col", Vector3(col.r, col.g, col.b)); m.set_shader_parameter("dust_sun", Vector3(lit.r, lit.g, lit.b)); m.set_shader_parameter("to_sun", dir); m.set_shader_parameter("dust_layer", _dust)
+
+## The layer lies on the ground, so its floor follows the land under the camera, slowly. info.dust_floor: a fixed height instead, for mist that fills a valley.
+func _move_dust(c: Vector3, dt: float, jump: bool) -> void:
+	var ln := _in_link(c)
+	var y: float = _d.info.get("dust_floor", terrain_height(c) if ln == null else ln.position.y)
+	if not jump: y = lerpf(_dust.z, y, 1.0 - exp(-dt * 0.4))
+	if absf(y - _dust.z) < 0.02 and not jump: return
+	_dust.z = y
+	for m in _lit: m.set_shader_parameter("dust_layer", _dust)
 
 func _apply_shadow() -> void:
 	var sd: float = TIER[_tier].shadow
@@ -948,7 +1107,8 @@ func _apply_shadow() -> void:
 	if soft: sd = 0.0
 	sun.shadow_enabled = sd > 0.0
 	# a shadowed sun is added in its own pass after tone mapping and reads brighter than the single-pass sun
-	sun.light_energy = TOD[_tod].e * (NO_SHADOW_SUN if sd <= 0.0 and not soft else 1.0)
+	_sun_e = TOD[_tod].e * (NO_SHADOW_SUN if sd <= 0.0 and not soft else 1.0)
+	_apply_dim()
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if _tier < 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = maxf(sd, 10.0)
 	sun.directional_shadow_split_1 = 0.22
@@ -963,18 +1123,20 @@ func _apply_quality() -> void:
 		if l.m != null: l.m.set_shader_parameter("wind", TIER[_tier].wind)
 	for c in _covers: _setup_cover(c)
 	env.glow_enabled = _tier > 0
+	_sky_mat.set_shader_parameter("disc", 0.9 if _tier == 0 else 2.6) # without the HDR buffer a brighter sun turns violet
 	env.glow_intensity = 0.35
 	env.glow_strength = 0.9
 	env.glow_bloom = 0.0
 	env.glow_hdr_threshold = 1.1
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	for l in _links: l.mat.set_shader_parameter("gloss", 0.0 if _tier == 0 else 1.0)
 	_apply_shadow()
 	_last_pos = Vector3(1e9, 0, 0); _tile_pos = _last_pos
 	for n in _ext: n.apply_quality(_tier)
 
 # ---------------------------------------------------------------- per frame
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
 	if not is_built: return
 	var cam := get_viewport().get_camera_3d()
 	if cam == null: return
@@ -982,6 +1144,8 @@ func _process(_dt: float) -> void:
 	for m in _lit: m.set_shader_parameter("cam_pos", c)
 	for w in _water: if w.sea: w.n.position = Vector3(snappedf(c.x, 4.0), w.level, snappedf(c.z, 4.0))
 	var jump := c.distance_squared_to(_last_pos) > 3600.0
+	if not _links.is_empty(): _dim(c)
+	if _dusty: _move_dust(c, dt, jump); _update_rays(cam)
 	if c.distance_squared_to(_last_pos) > 9.0:
 		_last_pos = c
 		_update_terrain(c)

@@ -1,14 +1,17 @@
 shader_type spatial;
 // Satin-lacquered 2x2 twill carbon for sills, bumper, roof and mirrors. Weave is procedural and fades to its average.
 #include "res://car/shaders/ground.gdshaderinc"
+#include "res://car/shaders/dirt.gdshaderinc"
 uniform vec3 tint = vec3(0.050, 0.051, 0.054);
 varying vec3 opos;
 varying vec3 onrm;
 varying float ao_v;
+varying float lie;
 void vertex() {
 	opos = VERTEX;
 	onrm = NORMAL;
 	ao_v = COLOR.r;
+	lie = dirt_lie(VERTEX, NORMAL);
 }
 void fragment() {
 	vec3 a = abs(onrm);
@@ -27,6 +30,11 @@ void fragment() {
 	SPECULAR = 0.5 * open;
 	METALLIC = 0.3 * open;
 	ROUGHNESS = aa_rough(0.24, normalize(NORMAL));
+	vec2 dust = dirt_cover(lie, opos, 0.0);
+	ALBEDO = mix(ALBEDO, dirt_col * dust.y * mix(0.3, 1.0, open), dust.x);
+	ROUGHNESS = mix(ROUGHNESS, 0.95, min(1.0, dust.x * 1.5));
+	METALLIC *= 1.0 - dust.x;
+	SPECULAR *= 1.0 - 0.85 * dust.x;
 	AO = ao_v;
 	AO_LIGHT_AFFECT = 0.35;
 	EMISSION = vec3(0.0);

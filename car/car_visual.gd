@@ -5,6 +5,9 @@ extends Node3D
 
 enum Tier { LOW, MEDIUM, HIGH }
 
+## Tail pipes of car/src/prepare_car.py, body space: where nitro flames start.
+const EXHAUSTS: Array[Vector3] = [Vector3(-0.40, 0.205, 2.0), Vector3(-0.29, 0.205, 2.0), Vector3(0.29, 0.205, 2.0), Vector3(0.40, 0.205, 2.0)]
+const Flames := preload("res://game/fx/exhaust_flames.gd")
 const DIMS_PATH: String = "res://car/car_dims.json"
 const MODELS: Array[String] = ["res://car/car_low.glb", "res://car/car_medium.glb", "res://car/car_high.glb"]
 const STEER_RATIO: float = 7.5          # hand-wheel angle shown per road-wheel angle
@@ -36,6 +39,8 @@ var paint_index: int = 0
 var tier: int = -1
 var headlights: bool = false
 var cockpit_view: bool = false
+## 0 clean .. 1 filthy. Set with set_dirt().
+var dirt: float = 0.0
 
 var _body: MeshInstance3D
 var _interior: MeshInstance3D
@@ -56,6 +61,8 @@ var _steer_axis: Vector3 = Vector3(0.0, 0.369, 0.929)
 var _m_paint: ShaderMaterial
 var _m_carbon: ShaderMaterial
 var _m_trim: ShaderMaterial
+var _m_interior: ShaderMaterial ## the trim shader for what is behind the glass, where no dirt lands
+var _flames: Flames = Flames.new()
 var _m_cockpit: ShaderMaterial
 var _m_glass: ShaderMaterial
 var _m_lights: ShaderMaterial
@@ -63,6 +70,7 @@ var _m_display: ShaderMaterial
 var _m_flare: ShaderMaterial
 var _m_contact: ShaderMaterial
 var _m_wheels: Array[ShaderMaterial] = []
+var _m_dirty: Array[ShaderMaterial] = []
 var _brake_shown: float = -1.0
 var _reverse_shown: float = -1.0
 var _brake_level: float = 0.0
@@ -116,8 +124,25 @@ func set_paint(i: int) -> void:
 	_apply_palette(p.i, p.b)
 
 
+## 0 clean .. 1 filthy. Cheap to call every frame: small changes are held back until they show.
+func set_dirt(amount: float) -> void:
+	amount = clampf(amount, 0.0, 1.0)
+	if absf(amount - dirt) < 0.004 and (amount > 0.0 or dirt == 0.0):
+		return
+	dirt = amount
+	for m: ShaderMaterial in _m_dirty:
+		m.set_shader_parameter(&"dirt", dirt)
+
+
+## Colour of the local ground, as seen on the car.
+func set_dirt_color(c: Color) -> void:
+	for m: ShaderMaterial in _m_dirty:
+		m.set_shader_parameter(&"dirt_col", c)
+
+
 func set_quality(t: int) -> void:
 	t = clampi(t, 0, 2)
+	_flames.set_quality(t)
 	if _body == null or t == tier:
 		tier = t
 		return
@@ -194,6 +219,7 @@ func update_from(v: Vehicle, delta: float) -> void:
 	_brake_level = move_toward(_brake_level, 1.0 if v.brake > 0.03 else 0.0, delta * 14.0)
 	_set_rear_lamps(_brake_level, 1.0 if v.gear < 0 else 0.0)
 	_pose_contact(ws)
+	_flames.burn(v.nitro_active, delta)
 	if cockpit_view:
 		_display_timer -= delta
 		_m_display.set_shader_parameter(&"rev", clampf(v.rpm / maxf(v.redline * 1.06, 1.0), 0.0, 1.0))
@@ -203,8 +229,14 @@ func update_from(v: Vehicle, delta: float) -> void:
 			_m_display.set_shader_parameter(&"gear", v.gear)
 
 
+## Shows the nitro flames for a moment behind the loading screen, so their shader compiles there.
+func prewarm_flames(on: bool) -> void:
+	_flames.prewarm(on)
+
+
 ## Showroom helper: steers (+ = right) and rolls the wheels without a Vehicle.
 func pose_showroom(steer: float, spin: float, brake: float = 0.0) -> void:
+	_flames.put_out()
 	for i: int in 4:
 		_pose_wheel(i, steer if i < 2 else 0.0, spin)
 	_steering.basis = Basis(_steer_axis, -steer * STEER_RATIO)
@@ -229,18 +261,24 @@ func _process(delta: float) -> void:
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	if cam != null:
 		# Both as drawn this frame. The raw physics position is up to a tick away, which at speed is more than the radius.
-		var eye: Vector3 = cockpit_eye.get_global_transform_interpolated().origin
-		var seen: Vector3 = cam.get_global_transform_interpolated().origin
+		# From the body, like the camera itself: a point of its own would be a tick late after a jump to another place.
+		var body: Node3D = get_parent() as Node3D
+		var eye: Vector3 = cockpit_eye.global_position
+		if body != null:
+			eye = body.get_global_transform_interpolated() * body.to_local(eye)
+		var seen: Vector3 = cam.get_global_transform_interpolated().origin if cam.is_physics_interpolated() else cam.global_position
 		set_cockpit_view(eye.distance_to(seen) < (COCKPIT_LEAVE if cockpit_view else COCKPIT_RADIUS))
 
 
 ## The body reflects and is lit by the road under it. Estimates that light from the scene's sun and sky, only when they change.
 func _measure_ground_light() -> void:
-	if not is_instance_valid(_sun) or not _sun.is_inside_tree():
+	if not is_instance_valid(_sun) or not _sun.is_inside_tree() or _sun.get_world_3d() != get_world_3d(): # the next world may be loaded, with a sun of its own
 		_sun = null
 		var found: Array[Node] = get_tree().root.find_children("*", "DirectionalLight3D", true, false)
-		if not found.is_empty():
-			_sun = found[0]
+		for n in found:
+			if (n as DirectionalLight3D).get_world_3d() == get_world_3d():
+				_sun = n
+				break
 	var w: World3D = get_world_3d()
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	var e: Environment = cam.environment if cam != null and cam.environment != null else w.environment
@@ -290,7 +328,7 @@ func refresh_ground_light() -> void:
 ## light = what a white, upward-facing surface next to the car would look like (linear).
 func set_ground_light(light: Color) -> void:
 	var g: Vector3 = Vector3(light.r, light.g, light.b) * 0.17
-	for m: ShaderMaterial in [_m_paint, _m_carbon, _m_trim, _m_cockpit, _m_glass] + _m_wheels:
+	for m: ShaderMaterial in [_m_paint, _m_carbon, _m_trim, _m_interior, _m_cockpit, _m_glass] + _m_wheels:
 		m.set_shader_parameter(&"ground_light", g)
 
 
@@ -369,6 +407,7 @@ func _make_materials() -> void:
 	_m_paint = _mat("paint")
 	_m_carbon = _mat("carbon")
 	_m_trim = _mat("trim")
+	_m_interior = _mat("trim")
 	_m_cockpit = _mat("cockpit")
 	_m_glass = _mat("glass")
 	_m_lights = _mat("lights")
@@ -383,6 +422,13 @@ func _make_materials() -> void:
 		var m: ShaderMaterial = _mat("wheel")
 		m.set_shader_parameter(&"tyre_map", tyre)
 		_m_wheels.append(m)
+	_m_dirty = [_m_paint, _m_carbon, _m_trim, _m_glass]
+	_m_dirty.append_array(_m_wheels)
+	var mask: Texture2D = load("res://car/tex_dirt.res")
+	var half: float = float(dims.get("wheelbase", 2.7989)) * 0.5
+	for m: ShaderMaterial in _m_dirty:
+		m.set_shader_parameter(&"dirt_tex", mask)
+		m.set_shader_parameter(&"dirt_axles", Vector2(-half, half))
 
 
 func _apply_palette(accent: Color, caliper: Color) -> void:
@@ -395,8 +441,9 @@ func _apply_palette(accent: Color, caliper: Color) -> void:
 		Vector4(c.r, c.g, c.b, 0.28), Vector4(0.008, 0.008, 0.009, 0.9), Vector4(0.01, 0.01, 0.01, 0.7), Vector4(0.01, 0.01, 0.011, 0.4),
 		Vector4(0.55, 0.56, 0.58, 0.25), Vector4(0.02, 0.02, 0.022, 0.6), Vector4(0.022, 0.023, 0.025, 0.4), Vector4(0.02, 0.02, 0.02, 0.5)]
 	var metal: PackedFloat32Array = [0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 1.0, 1.0, 0.15, 0.0, 0.0, 0.0, 1.0, 0.0, 0.35, 0.0]
-	_m_trim.set_shader_parameter(&"pal", pal)
-	_m_trim.set_shader_parameter(&"pal_m", metal)
+	for m: ShaderMaterial in [_m_trim, _m_interior]:
+		m.set_shader_parameter(&"pal", pal)
+		m.set_shader_parameter(&"pal_m", metal)
 	# from the driver's seat the eye has adapted to the cabin: lighter, more clearly separated materials
 	pal[0] = Vector4(0.080, 0.081, 0.086, 0.55)
 	pal[1] = Vector4(0.020, 0.020, 0.022, 0.2)
@@ -446,6 +493,8 @@ func _make_nodes() -> void:
 	_flares.mesh = _flare_mesh()
 	_flares.material_override = _m_flare
 	_flares.custom_aabb = AABB(Vector3(-2.0, 0.0, -3.0), Vector3(4.0, 2.0, 6.0))
+	add_child(_flames)
+	_flames.setup(EXHAUSTS)
 	_glow = OmniLight3D.new()
 	_glow.name = "NightGlow"
 	_glow.position = Vector3(0.6, 3.0, 4.6)
@@ -482,7 +531,7 @@ func _dress(target: MeshInstance3D, root: Node, n: String, all: Material = null,
 				"paint": use = _m_paint
 				"accent": use = _m_carbon
 				"trim": use = _m_trim
-				"interior": use = _m_cockpit if cockpit else _m_trim
+				"interior": use = _m_cockpit if cockpit else _m_interior
 				"glass": use = _m_glass
 				"light": use = _m_lights
 				"display": use = _m_display

@@ -1,12 +1,12 @@
 # Drive Odyssey
 
-A realistic 3D driving simulator for Android, made with Godot 4.8. One rear-drive sports car, a 7 km coastal mountain circuit and five open worlds to roam freely: desert canyon, night city, snow mountains, tropical island and green countryside. Works offline.
+A realistic 3D driving simulator for Android, made with Godot 4.8. A rear-drive sports car, a touring coach and a motorcycle to choose from in the garage, a 7 km coastal mountain circuit and five open worlds to roam freely: desert canyon, night city, snow mountains, tropical island and green countryside. Works offline.
 
 ## Play
 Install `builds/drive-odyssey.apk` on an Android phone (32- or 64-bit ARM). To install from this Mac: `adb install -r --user 0 builds/drive-odyssey.apk`.
 
 - **Free Drive**: no clock. **Time Trial**: three sectors, saved best lap and a ghost.
-- **Steering**: on-screen wheel, left/right buttons, or tilt (Settings). Pedals respond to how far up you press.
+- **Steering**: on-screen wheel, `<` `>` arrows, or tilting the phone, on the right or left side (Settings, Controls). Pedals respond to how far up you press.
 - **Automatic gears**: hold the brake while stopped to select reverse. Manual paddles are in Settings.
 - ABS, traction control and stability control can be switched off for a harder drive.
 - **On a computer**: WASD or arrows, Space handbrake, Q/E gears, C camera, R reset, Esc pause.
@@ -14,7 +14,7 @@ Install `builds/drive-odyssey.apk` on an Android phone (32- or 64-bit ARM). To i
 Graphics quality is chosen automatically (Low, Medium, High) and resolution adapts to hold the frame rate.
 
 ## Layout
-`vehicle/` physics, `car/` model and paint, `world/` coast circuit, `worlds/` open worlds (see `worlds/README.md`), `game/` flow and cameras, `ui/` HUD and menus, `audio/` sounds, `tests/` checks. Interfaces are described in `docs/ARCHITECTURE.md`.
+`vehicle/` physics and the list of vehicles (`registry.gd`), `car/`, `bus/` and `bike/` models and paint, `world/` coast circuit, `worlds/` open worlds (see `worlds/README.md`), `game/` flow and cameras, `ui/` HUD and menus, `audio/` sounds, `tests/` checks. Interfaces are described in `docs/ARCHITECTURE.md`.
 
 ## Build and test
 Godot and Blender live in `.tools/`; `tools/heavy.sh` runs them one at a time and waits when memory is low.
@@ -23,6 +23,8 @@ Godot and Blender live in `.tools/`; `tools/heavy.sh` runs them one at a time an
 tools/phone_test.sh build          # export and install the debug APK
 tools/phone_test.sh tour out 0     # drive 8 spots on Low (0), Medium (1) or High (2) and log frame rate
 tools/heavy.sh godot --headless --fixed-fps 120 --script res://tests/vehicle_test.gd
+tools/heavy.sh godot --headless --fixed-fps 120 --script res://tests/bike_test.gd
+tools/heavy.sh godot --headless --fixed-fps 120 --script res://tests/coach_drive_test.gd
 tools/heavy.sh godot --headless -s tests/world_test.gd
 tools/heavy.sh godot --headless --fixed-fps 120 -s tests/open_world_test.gd -- id=city   # desert, city, snow, island, country
 tools/heavy.sh godot --headless --fixed-fps 60 -s tests/game_lap.gd

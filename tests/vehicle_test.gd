@@ -4,7 +4,7 @@ extends SceneTree
 ## Cases: see CASES. No argument runs them all. Exit code 1 when an assertion fails.
 
 const CASES: PackedStringArray = ["rest", "launch", "launch_notc", "brake", "topspeed", "skidpad", "slope", "autohold",
-	"oversteer", "slalom", "response", "highspeed", "signs", "autodir", "manual", "yank", "ice", "seams", "kerb", "wall", "drop", "locked", "perf"]
+	"oversteer", "slalom", "response", "highspeed", "signs", "autodir", "manual", "yank", "ice", "seams", "kerb", "wall", "drop", "locked", "nitro", "perf"]
 const DT := 1.0 / 120.0
 const Car := preload("res://vehicle/vehicle.gd") # by path: works before the project was ever imported
 
@@ -675,6 +675,85 @@ func _t_locked() -> void:
 	_input(1, 0, 0)
 	await _wait(2.0)
 	_check("released: km/h after 2 s", car.speed * 3.6, 35, 65)
+
+
+func _t_nitro() -> void:
+	var t0 := await _pull(false)
+	_true("unused: never lit, bottle still full", not car.nitro_active and car.nitro_level == 1.0)
+	var lit := [0]
+	car.nitro_changed.connect(func(on: bool) -> void: lit[0] += 1 if on else 0)
+	var t1 := await _pull(true)
+	print("  100-160 km/h: %.2f s without, %.2f s with nitro" % [t0, t1])
+	_check("100-160 km/h: share of the time without", t1 / t0, 0.5, 0.85)
+	_check("lit once", lit[0], 1, 1)
+	_check("straight while burning, m", absf(car.position.x), 0, 0.3)
+	# empty: goes out, and holding the button does not relight it
+	await _roll(100)
+	car.nitro_level = 1.0
+	car.nitro = true
+	car.throttle = 1.0
+	var burnt := 0
+	for i in int(6.0 / DT):
+		await _tick()
+		burnt += 1 if car.nitro_active else 0
+	_check("full bottle burns, s", burnt * DT, car.spec.nitro_burn - 0.1, car.spec.nitro_burn + 0.1)
+	_true("held on empty: out", not car.nitro_active)
+	car.nitro = false
+	var low := car.nitro_level
+	await _wait(3.0)
+	_check("clean driving refills, per s", (car.nitro_level - low) / 3.0, 0.02, 0.03)
+	# top speed stays sane
+	await _roll(280)
+	for i in int(20.0 / DT):
+		car.nitro_level = 1.0
+		car.nitro = true
+		car.throttle = 1.0
+		await _tick()
+	_check("top speed held on nitro km/h", car.speed * 3.6, 295, 345)
+	car.nitro = false
+	# a slide refills much faster
+	await _roll(90)
+	car.esc_on = false
+	car.nitro_level = 0.0
+	car.linear_velocity = car.linear_velocity.rotated(Vector3.UP, 0.6)
+	await _wait(0.6)
+	_check("0.6 s slide refills", car.nitro_level, 0.02, 0.1)
+	car.esc_on = true
+	# lockouts
+	await _roll(100)
+	car.nitro_level = 1.0
+	car.nitro_enabled = false
+	car.nitro = true
+	car.throttle = 1.0
+	await _wait(0.5)
+	_true("switched off: dead button, level untouched", not car.nitro_active and car.nitro_level == 1.0)
+	car.nitro_enabled = true
+	await _wait(0.1)
+	_true("back on", car.nitro_active)
+	car.brake = 1.0
+	await _wait(0.05)
+	_true("brakes put it out", not car.nitro_active)
+	await _place(Transform3D.IDENTITY)
+	car.controls_locked = true
+	car.throttle = 1.0
+	await _wait(0.5)
+	_true("not on the start line", not car.nitro_active)
+	car.controls_locked = false
+	car.nitro = false
+
+
+## Seconds from 100 to 160 km/h at full throttle.
+func _pull(boost: bool) -> float:
+	await _roll(100)
+	car.nitro_level = 1.0
+	car.throttle = 1.0
+	car.nitro = boost
+	var t := 0.0
+	while car.speed * 3.6 < 160.0 and t < 15.0:
+		await _tick()
+		t += DT
+	car.nitro = false
+	return t
 
 
 func _t_perf() -> void:

@@ -5,12 +5,11 @@ signal state_changed(state: int)
 
 enum State { LOADING, MENU, COUNTDOWN, DRIVING, PAUSED, RESULTS }
 
-const CAR := "res://vehicle/vehicle.tscn"
-const VISUAL := "res://car/car_visual.tscn"
 const LapTimer := preload("res://game/lap_timer.gd")
 const Ghost := preload("res://game/ghost.gd")
 const CameraRig := preload("res://game/camera_rig.gd")
 const DriveInput := preload("res://game/drive_input.gd")
+const CarDirt := preload("res://game/car_dirt.gd")
 const Effects := preload("res://game/effects.gd")
 const Quality := preload("res://game/quality.gd")
 const CarAudio := preload("res://audio/car_audio.gd")
@@ -18,10 +17,18 @@ const Hud := preload("res://ui/hud.gd")
 const Touch := preload("res://ui/touch_controls.gd")
 const Screens := preload("res://ui/screens.gd")
 const Worlds := preload("res://game/worlds.gd")
-const RoadMap := preload("res://ui/road_map.gd")
+const Vehicles := preload("res://vehicle/registry.gd")
+const Stage := preload("res://game/world_stage.gd")
+const ShaderWarmup := preload("res://game/shader_warmup.gd")
+const Crossing := preload("res://game/crossing.gd")
 ## A world that reports no progress for this long, over this many frames, has failed.
 const STALL_MS := 15000
 const STALL_FRAMES := 300
+## A fallen rider gets up once the slide is over, at the earliest and at the latest after this many seconds.
+const FALL_MIN := 1.6
+const FALL_MAX := 3.5
+## The dirt on the car takes on the colour of the new ground over this many seconds after driving into another world.
+const TINT_TIME := 25.0
 
 var state := State.LOADING
 var trial := false
@@ -29,6 +36,8 @@ var trial := false
 var roam := false
 var world_id := ""
 var world: Node3D
+## The vehicle in use, whatever it is: its entry in vehicle/registry.gd, its body and its looks.
+var vehicle := {}
 var car: RigidBody3D
 var visual: Node3D
 var timer := LapTimer.new()
@@ -36,7 +45,10 @@ var ghost: Node3D = Ghost.new()
 var camera: Camera3D = CameraRig.new()
 var input: Node = DriveInput.new()
 var effects: Node3D = Effects.new()
+var dirt := CarDirt.new()
 var quality: Node = Quality.new()
+## Drives from one world into the next.
+var crossing: Node = Crossing.new()
 var audio: Node = CarAudio.new()
 var hud: Control = Hud.new()
 var touch: Control = Touch.new()
@@ -45,7 +57,18 @@ var screens: Control = Screens.new()
 var force_touch := false
 
 var _sim := Node3D.new()
+var _stage: Stage ## the room `world` is in
+var _map := {} ## what the maps show of it, see Crossing.describe()
+var _chores: Array[Callable] = [] ## left over from the last crossing, one per frame
+var _tint_from := Color.WHITE
+var _tint_to := Color.WHITE
+var _tint_t := 0.0
 var _kept: Array[Resource] = []
+var _wanted := "" ## vehicle picked last in the garage
+var _swapping := false
+var _time_i := 0
+var _can_fall := false
+var _down_t := 0.0
 var _s := 0.0
 var _count_t := 0.0
 var _lights := -1
@@ -98,7 +121,14 @@ func _load() -> void:
 	add_child(quality)
 	_sim.process_mode = PROCESS_MODE_PAUSABLE
 	add_child(_sim)
-	if not await _fetch([CAR, VISUAL], 0.0, 0.3, "Loading the car"):
+	crossing.setup(self)
+	add_child(crossing)
+	vehicle = Vehicles.find(Settings.values["vehicle"])
+	var got := await _fetch([vehicle.scene, vehicle.visual], 0.0, 0.3, "Loading the " + str(vehicle.name).to_lower())
+	if not got and vehicle.id != "car":
+		vehicle = Vehicles.find("car")
+		got = await _fetch([vehicle.scene, vehicle.visual], 0.0, 0.3, "Loading the car")
+	if not got:
 		screens.set_progress(0.0, "Something is missing from this install. Reinstall the game.")
 		return
 	_mark("resources")
@@ -112,16 +142,16 @@ func _load() -> void:
 	if world == null:
 		return
 	quality.start()
-	# Held so that dropping a tier or entering the cockpit never reads from storage mid-drive.
-	for i in Settings.tier + 1:
-		_kept.append(load(visual.MODELS[i]))
-	_kept.append(load("res://car/car_cockpit.glb"))
+	_keep_models()
 	await _warm_up()
 	if _dev:
 		_dev.car = car
 	print("Loaded in %d ms, tier %d, %s" % [Time.get_ticks_msec() - t0, Settings.tier, RenderingServer.get_video_adapter_name()])
 	to_menu()
 	screens.notice(notice)
+
+func _exit_tree() -> void:
+	Stage.show_nothing(get_tree().root)
 
 func _mark(stage: String) -> void:
 	if _dev:
@@ -151,50 +181,143 @@ func _fetch(paths: Array[String], from: float, to: float, text: String) -> bool:
 		await get_tree().process_frame
 	return true
 
-## Everything that is built once and then kept for every world.
-func _make_car() -> void:
-	car = (ResourceLoader.load_threaded_get(CAR) as PackedScene).instantiate() as RigidBody3D
-	_sim.add_child(car)
-	visual = (ResourceLoader.load_threaded_get(VISUAL) as PackedScene).instantiate()
-	car.add_child(visual)
-	car.controls_locked = true
+## Everything that is built once and then kept for every world and every vehicle.
+func _make_rest() -> void:
 	_sim.add_child(effects)
-	effects.setup(car)
 	_sim.add_child(ghost)
 	_sim.add_child(input)
 	_sim.add_child(camera)
-	camera.setup(car, visual)
 	camera.make_current()
 	add_child(audio)
-	audio.setup(car, effects)
-	input.car = car
 	input.touch = touch
-	hud.setup(car, timer)
-	_wire()
+	hud.setup(timer)
+	screens.build(Worlds.list(), Vehicles.list())
+
+# --- vehicles --------------------------------------------------------------------------------------------
+
+## Puts the vehicle of `entry` in place of the present one, if any, and tells everybody. Its files must be loaded.
+func _put_vehicle(entry: Dictionary) -> void:
+	vehicle = entry
+	var old := car
+	if old:
+		_sim.remove_child(old)
+	car = Vehicles.make(entry)
+	_sim.add_child(car)
+	visual = (load(entry.visual) as PackedScene).instantiate()
+	visual.tier = Settings.tier
+	car.add_child(visual)
+	car.controls_locked = true
+	effects.setup(car, entry.fx)
+	camera.setup(car, visual, entry.camera)
+	audio.setup(car, effects, entry.sound)
+	input.car = car
+	hud.set_car(car)
+	ghost.set_model(Vehicles.model_files(entry, 0)[0], entry.ghost, float(visual.dims.get("length", 4.4)))
+	if _dev:
+		_dev.car = car
+	car.connect("impact", func(strength: float, _at: Vector3) -> void:
+		if strength > 0.7:
+			camera.kick(clampf(strength / 9.0, 0.1, 0.9)))
+	_can_fall = car.has_signal("fell")
+	_down_t = 0.0
+	if _can_fall:
+		car.connect("fell", _on_fell)
+	visual.set_paint(clampi(Settings.paint_of(entry.id), 0, visual.paint_names().size() - 1))
+	_tell_screens()
+	if old:
+		old.queue_free()
+
+func _tell_screens() -> void:
+	var names: PackedStringArray = visual.paint_names()
 	var colors: Array[Color] = []
-	for i in visual.paint_names().size():
+	for i in names.size():
 		colors.append(visual.paint_color(i))
-	screens.build(visual.paint_names(), colors, Worlds.list())
-	visual.set_paint(clampi(Settings.values["paint"], 0, visual.paint_names().size() - 1))
-	_apply_options()
+	screens.set_vehicle(vehicle, names, colors)
+
+## Held so that dropping a tier or entering the cockpit never reads from storage mid-drive.
+func _keep_models() -> void:
+	_kept.clear()
+	for f in Vehicles.model_files(vehicle, Settings.tier):
+		_kept.append(load(f))
+
+## From the garage. Picks made while one is still loading are not lost: the last one counts.
+func select_vehicle(id: String) -> void:
+	if state != State.MENU:
+		return
+	_wanted = Vehicles.find(id).id
+	if _swapping:
+		return
+	_swapping = true
+	while _wanted != vehicle.id:
+		var entry := Vehicles.find(_wanted)
+		await screens.garage().cover(true)
+		var files: Array[String] = [entry.scene, entry.visual]
+		files.append_array(Vehicles.model_files(entry, Settings.tier))
+		if not await _fetch(files, 0.0, 1.0, ""):
+			_wanted = vehicle.id
+			screens.notice("The %s could not be loaded." % entry.name)
+			_tell_screens()
+			break
+		# The new models first, so that nothing the two share is read twice; the old ones go with the last reference.
+		var held: Array[Resource] = []
+		for f in files:
+			held.append(ResourceLoader.load_threaded_get(f))
+		_put_vehicle(entry)
+		_keep_models()
+		held.clear()
+		Settings.set_value("vehicle", entry.id)
+		_apply_options()
+		_move_car(world.spawn_transform())
+		_suit_world()
+		_load_best()
+		await _warm_vehicle()
+	screens.garage().cover(false)
+	_swapping = false
+
+## Waits for a vehicle that is on its way. False when the player went somewhere else meanwhile.
+func _settled() -> bool:
+	if not _swapping:
+		return true
+	while _swapping:
+		await get_tree().process_frame
+	return state == State.MENU
+
+## What a vehicle has to know about the world it stands in.
+func _suit_world() -> void:
+	_tint_t = 0.0
+	_tint_to = CarDirt.color_of(str(Worlds.find(world_id).get("dust", "")))
+	visual.set_dirt_color(_tint_to)
+	if visual.has_method("set_destination_world"):
+		visual.set_destination_world(world_id)
+	_wash()
+	visual.set_headlights(world.is_dark())
+	visual.set_night(world.get("sun") != null and (world.time_names()[_time_i] as String) == "Night")
+	visual.refresh_ground_light()
 
 ## Draws everything once behind the loading screen, so no shader compiles mid-corner.
 func _warm_up() -> void:
 	screens.set_progress(0.95, "Warming up")
 	_mark("car+ui")
 	camera.showroom = true
+	effects.prewarm(car.global_position + Vector3.UP)
+	await _warm_vehicle()
+	effects.clear()
+	await _prepare_shaders()
+	screens.set_progress(1.0, "Ready")
+	_mark("warmup")
+
+## The same for what belongs to the vehicle.
+func _warm_vehicle() -> void:
 	ghost.global_transform = car.global_transform
 	ghost.visible = true
-	effects.prewarm(car.global_position + Vector3.UP)
+	visual.prewarm_flames(bool(vehicle.nitro))
 	visual.auto_cockpit = false
 	for i in 6:
 		visual.set_cockpit_view(i < 3)
 		await get_tree().process_frame
 	visual.auto_cockpit = true
 	ghost.visible = false
-	effects.clear()
-	screens.set_progress(1.0, "Ready")
-	_mark("warmup")
+	visual.prewarm_flames(false)
 
 # --- worlds ----------------------------------------------------------------------------------------------
 
@@ -204,6 +327,8 @@ func switch_world(id: String) -> void:
 		return
 	if id == world_id:
 		screens.open("menu")
+		return
+	if not await _settled():
 		return
 	_set_state(State.LOADING)
 	screens.set_progress(0.0, "Loading")
@@ -221,6 +346,7 @@ func switch_world(id: String) -> void:
 
 ## Frees the current world and opens another, or the coast when that fails. Returns a message for the player, or "".
 func _open_world(id: String) -> String:
+	await crossing.settle()
 	await _free_world()
 	var entry := Worlds.find(id)
 	var notice := ""
@@ -251,8 +377,10 @@ func _free_world() -> void:
 	car.process_mode = PROCESS_MODE_DISABLED
 	hud.set_world(PackedVector2Array())
 	screens.world_map().set_world(null, null, Rect2(), PackedVector2Array())
-	_sim.remove_child(old)
-	old.queue_free()
+	_map = {}
+	_sim.remove_child(_stage)
+	_stage.queue_free()
+	_stage = null
 	# Its memory must be back before the next world asks for some.
 	old = null
 	for i in 3:
@@ -280,7 +408,9 @@ func _build_world(entry: Dictionary) -> Node3D:
 		idle[0] = 0
 		screens.set_progress(0.4 + 0.5 * p, "Building " + str(entry.name))
 		_mark("world %.2f" % p))
-	_sim.add_child(w)
+	var room := Stage.new()
+	_sim.add_child(room)
+	room.add_child(w)
 	if w.has_method("set_quality"):
 		w.call("set_quality", Settings.tier)
 	# Not awaited: a script error inside build() would never come back.
@@ -292,19 +422,24 @@ func _build_world(entry: Dictionary) -> Node3D:
 			_failed = true
 	if _failed or w.get("track_length") == null or float(w.get("track_length")) < 100.0:
 		push_error("World %s did not build" % entry.id)
-		_sim.remove_child(w)
-		w.queue_free()
+		_sim.remove_child(room)
+		room.queue_free()
 		await get_tree().process_frame
 		return null
 	held = null
+	_stage = room
 	return w
 
 func _enter_world(w: Node3D, entry: Dictionary) -> void:
 	world = w
 	world_id = entry.id
 	_is_open = world.has_method("is_open") and world.is_open()
+	_stage.show_on(get_tree().root)
 	if car == null:
-		_make_car()
+		_make_rest()
+		_put_vehicle(vehicle)
+		_wire()
+		_apply_options()
 	car.process_mode = PROCESS_MODE_INHERIT
 	car.controls_locked = true
 	_move_car(world.spawn_transform())
@@ -314,32 +449,73 @@ func _enter_world(w: Node3D, entry: Dictionary) -> void:
 	camera.far = float(far) if far != null else 12000.0
 	timer.setup(world.track_length)
 	_load_best()
-	var names: PackedStringArray = world.time_names()
-	var place_names := PackedStringArray()
 	if _is_open:
-		_places.assign(world.places())
-		var spots := PackedVector2Array()
-		for p in _places:
-			place_names.append(str(p.name))
-			var at: Vector3 = (p.transform as Transform3D).origin
-			spots.append(Vector2(at.x, at.z))
-		var lines: Array[PackedVector2Array] = []
-		lines.assign(world.map_lines())
-		var loop: PackedVector2Array = world.minimap_points()
-		if loop.size() > 2:
-			loop.append(loop[0])
-		var ui := Screens.UI
-		var route := RoadMap.build([loop], ui.ACCENT, ui.INK)
-		hud.set_world(loop, RoadMap.build(lines, ui.TEXT, ui.INK, spots, ui.ACCENT), route)
-		var box := Rect2()
-		for l in lines:
-			for q in l:
-				box = box.expand(q) if box.has_area() else Rect2(q, Vector2.ONE)
-		screens.world_map().set_world(RoadMap.build(lines, ui.TEXT, ui.INK), route, box if box.has_area() else world.map_bounds(), spots)
+		_map = Crossing.describe(world)
+		_places = _map.places
+		_show_hud_map()
 	else:
+		_map = {}
 		hud.set_world(world.minimap_points())
-	screens.set_world(entry, names, _is_open, place_names)
+	_show_menus(entry)
+	var names: PackedStringArray = world.time_names()
 	_set_time(clampi(Settings.time_of(world_id, Worlds.default_time(entry, names)), 0, names.size() - 1))
+
+func _show_hud_map() -> void:
+	hud.set_world(_map.loop, _map.near, _map.route)
+
+func _show_menus(entry: Dictionary) -> void:
+	if _is_open:
+		screens.world_map().set_world(_map.far, _map.route, _map.box, _map.spots)
+	screens.set_world(entry, world.time_names(), _is_open, _map.get("names", PackedStringArray()))
+
+## The car drives into another world, which stands ready in its own room. change: from the old world's coordinates to the new one's.
+## Everything that moves is carried over at once. What only menus show follows in the next frames.
+func cross(room: Stage, w: Node3D, entry: Dictionary, map: Dictionary, time: int, change: Transform3D) -> void:
+	var was_dark: bool = world.is_dark()
+	_flush_chores()
+	_stage = room
+	world = w
+	world_id = entry.id
+	_map = map
+	_places = map.places
+	room.eye.global_transform = change * camera.global_transform
+	room.show_on(get_tree().root)
+	car.carry(change)
+	camera.carry(change)
+	effects.carry(change)
+	effects.set_ground(str(entry.get("dust", "")))
+	_time_i = time
+	_light_effects()
+	_tint_from = _tint_to if _tint_t <= 0.0 else _tint()
+	_tint_to = CarDirt.color_of(str(entry.get("dust", "")))
+	_tint_t = TINT_TIME
+	if world.is_dark() != was_dark:
+		visual.set_headlights(world.is_dark())
+	visual.set_night((world.time_names()[_time_i] as String) == "Night")
+	if visual.has_method("set_destination_world"):
+		visual.set_destination_world(world_id)
+	_held_at = change * _held_at
+	_facing = change.basis * _facing
+	_road = {}
+	_road_tick = 0
+	_chores = [
+		func() -> void:
+			_show_hud_map()
+			hud.message("Entering " + str(entry.name), 2.6),
+		func() -> void: _show_menus(entry),
+		func() -> void:
+			timer.setup(world.track_length)
+			_load_best(),
+		func() -> void:
+			Settings.set_time_of(world_id, _time_i)
+			Settings.set_value("world", world_id)]
+
+func _flush_chores() -> void:
+	while not _chores.is_empty():
+		(_chores.pop_front() as Callable).call()
+
+func _tint() -> Color:
+	return _tint_to.lerp(_tint_from, clampf(_tint_t / TINT_TIME, 0.0, 1.0))
 
 func _wire() -> void:
 	screens.start_requested.connect(start_drive)
@@ -353,6 +529,7 @@ func _wire() -> void:
 	screens.paint_changed.connect(func(i: int) -> void: visual.set_paint(i))
 	screens.time_changed.connect(_set_time)
 	screens.world_picked.connect(switch_world)
+	screens.vehicle_picked.connect(select_vehicle)
 	screens.travel_requested.connect(travel)
 	screens.map_opened.connect(_show_on_map)
 	screens.click.connect(func() -> void: audio.ui("ui_tick"))
@@ -369,25 +546,32 @@ func _wire() -> void:
 			audio.ui("ui_ok"))
 	quality.tier_changed.connect(_on_tier)
 	Settings.changed.connect(func(_k: String) -> void: _apply_options())
-	car.connect("impact", func(strength: float, _at: Vector3) -> void:
-		if strength > 0.7:
-			camera.kick(clampf(strength / 9.0, 0.1, 0.9)))
 
 func _on_tier(t: int) -> void:
 	if world:
 		world.set_quality(t)
 	visual.set_quality(t)
 	effects.set_tier(t)
+	if not _kept.is_empty(): # not while the first world still loads
+		_keep_models()
+		_prepare_shaders()
+
+func _prepare_shaders() -> void:
+	var shaders := ShaderWarmup.new()
+	_sim.add_child(shaders)
+	await shaders.run(world, camera, Settings.tier)
 
 func _set_time(i: int) -> void:
+	_time_i = i
 	world.set_time_of_day(i)
-	visual.set_headlights(world.is_dark())
-	visual.set_night(world.get("sun") != null and (world.time_names()[i] as String) == "Night")
-	visual.refresh_ground_light()
+	_suit_world()
+	_light_effects()
+
+func _light_effects() -> void:
 	# TOD is a constant on the coast and may be a variable on an open world; get() reads both.
 	var tod: Variant = world.get("TOD")
-	if tod is Array and i < (tod as Array).size():
-		effects.set_light(tod[i], world.sun.global_basis.z)
+	if tod is Array and _time_i < (tod as Array).size():
+		effects.set_light(tod[_time_i], world.sun.global_basis.z)
 
 func _apply_options() -> void:
 	car.auto_gears = Settings.values["auto_gears"]
@@ -400,6 +584,7 @@ func _apply_options() -> void:
 		touch.layout()
 
 func _set_state(s: State) -> void:
+	_flush_chores()
 	state = s
 	get_tree().paused = s == State.PAUSED or s == State.RESULTS
 	var on_road := s == State.COUNTDOWN or s == State.DRIVING
@@ -416,25 +601,38 @@ func _set_state(s: State) -> void:
 	state_changed.emit(s)
 
 func to_menu() -> void:
+	crossing.cancel()
 	audio.stop_engine()
 	car.controls_locked = true
 	ghost.visible = false
 	hud.set_rival(Vector3.ZERO, false)
 	effects.clear()
+	_wash()
 	_move_car(world.spawn_transform())
 	screens.open("menu")
 	_set_state(State.MENU)
 
 func start_drive(mode: String) -> void:
+	if not await _settled():
+		return
 	if world == null or state == State.LOADING:
 		return
-	trial = mode == "trial"
+	crossing.cancel()
+	trial = mode == "trial" and vehicle.trial
 	roam = _is_open and not trial
 	screens.set_trial(trial)
 	timer.restart()
 	ghost.begin()
 	ghost.visible = false
 	effects.clear()
+	_wash()
+	if trial:
+		_load_best() # laps driven for fun, with nitro, are not the time to beat
+	var nitro: bool = vehicle.nitro and not trial
+	car.nitro_enabled = nitro
+	car.nitro_level = 1.0
+	touch.set_nitro_on(nitro)
+	hud.set_nitro_on(nitro)
 	car.controls_locked = true
 	_move_car(world.spawn_transform())
 	_s = world.track_position(car.global_position).s
@@ -508,6 +706,11 @@ func _put_car(t: Transform3D) -> void:
 	_stuck = 0.0
 	_forget_held()
 
+## Spotless again: a new drive, the menu or another world.
+func _wash() -> void:
+	dirt.clean()
+	visual.set_dirt(0.0)
+
 func _forget_held() -> void:
 	_held_at = car.global_position
 	_facing = -car.global_basis.z
@@ -532,7 +735,7 @@ func _next_camera() -> void:
 	if state == State.DRIVING or state == State.COUNTDOWN:
 		Settings.set_value("camera", (int(Settings.values["camera"]) + 1) % 4)
 		camera.snap()
-		hud.message(CameraRig.NAMES[camera.view], 1.0)
+		hud.message(camera.names[camera.view], 1.0)
 		audio.ui("ui_tick")
 
 func _notification(what: int) -> void:
@@ -564,14 +767,24 @@ func go_back() -> void:
 			get_tree().quit()
 
 func _process(dt: float) -> void:
+	if _stage and camera.is_inside_tree():
+		_stage.eye.global_transform = camera.global_transform
 	if car == null or state == State.LOADING:
 		return
+	if not _chores.is_empty():
+		(_chores.pop_front() as Callable).call()
 	if state == State.MENU:
 		visual.pose_showroom(-0.30, 0.4)
 	else:
 		visual.update_from(car, dt)
+		visual.set_dirt(0.0 if Settings.values["keep_clean"] else dirt.value)
+		if _tint_t > 0.0 and state != State.PAUSED:
+			_tint_t -= dt
+			visual.set_dirt_color(_tint())
 	audio.inside = move_toward(audio.inside, 1.0 if camera.view == 3 and state != State.MENU else 0.0, dt * 4.0)
 	camera.set_roughness(effects.roughness)
+	camera.boost = car.nitro_active
+	camera.fallen = _can_fall and car.fallen
 	if state == State.COUNTDOWN:
 		_countdown(dt)
 	elif state == State.DRIVING:
@@ -606,6 +819,9 @@ func _countdown(dt: float) -> void:
 func _physics_process(dt: float) -> void:
 	if state != State.DRIVING or get_tree().paused:
 		return
+	dirt.step(car, dt)
+	if _can_fall and _get_up(dt):
+		return
 	if roam:
 		_roam_step(dt)
 		return
@@ -620,6 +836,7 @@ func _physics_process(dt: float) -> void:
 	effects.road_half = at.width * 0.5
 	_open = move_toward(_open, 0.0 if world.in_tunnel(car.global_position) else 1.0, dt * 2.0)
 	effects.set_open(_open)
+	audio.echo = 1.0 - _open
 	var off := true
 	for w: RefCounted in car.wheels:
 		if not w.grounded or w.surface <= 1:
@@ -636,7 +853,7 @@ func _physics_process(dt: float) -> void:
 	timer.step(_s, car.speed, off, dt)
 	if trial and timer.running:
 		ghost.record(timer.lap_time, car.global_transform)
-	if timer.wrong_way:
+	if timer.wrong_way and _down_t <= 0.0:
 		hud.message("Wrong way", 0.4, Color("ff5245"))
 	# Stranded: on its roof, below the world, or beached with the throttle open.
 	var flipped: bool = car.global_basis.y.y < 0.35 and car.speed < 3.0
@@ -645,8 +862,26 @@ func _physics_process(dt: float) -> void:
 	if _stuck > 2.2 or _lost(at):
 		reset_to_road()
 
+func _on_fell() -> void:
+	_down_t = 0.0
+	if state == State.DRIVING:
+		hud.message("You came off", 1.6, Screens.UI.ACCENT)
+
+## Back on the wheels by itself a moment after a fall. True when that has just happened.
+func _get_up(dt: float) -> bool:
+	if not car.fallen:
+		_down_t = 0.0
+		return false
+	_stuck = 0.0
+	_down_t += dt
+	if _down_t < FALL_MIN or (car.speed > 1.0 and _down_t < FALL_MAX):
+		return false
+	reset_to_road()
+	return true
+
 ## Free Roam. Being off the road is normal here: only a car that really cannot go on is put back.
 func _roam_step(dt: float) -> void:
+	crossing.step(dt, _road)
 	var p := car.global_position
 	var b := car.global_basis
 	if b.y.y > 0.5:
@@ -665,6 +900,7 @@ func _roam_step(dt: float) -> void:
 		effects.road_half = float(_road.width) * 0.5
 	_open = move_toward(_open, 0.0 if world.in_tunnel(p) else 1.0, dt * 2.0)
 	effects.set_open(_open)
+	audio.echo = 1.0 - _open
 	_stuck = _stuck + dt if b.y.y < 0.35 and car.speed < 3.0 else 0.0
 	if _stuck > 2.2 or world.is_out_of_world(p):
 		reset_to_road()
@@ -704,18 +940,18 @@ func _on_lap(lap: Dictionary) -> void:
 		hud.message(Screens.UI.lap_text(lap.time) + "  " + Screens.UI.delta_text(lap.diff), 3.0)
 
 func _save_best() -> void:
-	Settings.set_best_of(world_id, timer.best_time)
-	var f := FileAccess.open(Settings.lap_file(world_id), FileAccess.WRITE)
+	Settings.set_best_of(world_id, timer.best_time, vehicle.id)
+	var f := FileAccess.open(Settings.lap_file(world_id, vehicle.id), FileAccess.WRITE)
 	if f:
 		f.store_var({"v": 1, "length": world.track_length, "time": timer.best_time, "splits": timer.best_splits, "trace": timer.best_trace, "ghost": ghost.playback})
 
 func _load_best() -> void:
 	timer.set_best(0.0, PackedFloat32Array([0, 0, 0]), PackedFloat32Array())
 	ghost.playback = PackedFloat32Array()
-	var f := FileAccess.open(Settings.lap_file(world_id), FileAccess.READ)
+	var f := FileAccess.open(Settings.lap_file(world_id, vehicle.id), FileAccess.READ)
 	var d: Variant = f.get_var() if f else null
 	if d is Dictionary and d.get("v") == 1 and absf(float(d.length) - world.track_length) < 1.0:
 		timer.set_best(d.time, d.splits, d.trace)
 		ghost.playback = d.ghost
-	elif Settings.best_of(world_id) > 0.0:
-		Settings.set_best_of(world_id, 0.0) # the circuit changed or the lap file is gone
+	elif Settings.best_of(world_id, vehicle.id) > 0.0:
+		Settings.set_best_of(world_id, 0.0, vehicle.id) # the circuit changed or the lap file is gone

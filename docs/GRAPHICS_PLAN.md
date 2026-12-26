@@ -25,7 +25,7 @@ Limits per graphics level:
 | Draw calls | 90 | 140 | 200 |
 | Real-time shadows | none | 55 m | 85 m |
 
-Do not use screen-texture reads, SSR, SSAO or volumetrics. Keep the upload bundle under 150 MB (now 116 MB).
+Do not use screen-texture reads, SSR, SSAO or volumetrics. Keep the download to one phone under 200 MB (raised from 150 on 2026-12-26).
 
 ### Renderer traps
 - World shaders work in **display (sRGB) space**, not linear. See the note in `world/shaders/common.gdshaderinc`.

@@ -4,11 +4,12 @@ signal changed(key: String)
 const PATH := "user://settings.cfg"
 ## quality: -1 auto, 0 low, 1 medium, 2 high
 var values := {
-	"quality": -1, "control": "wheel", "steer_sens": 1.0, "auto_gears": true,
+	"quality": -1, "control": "wheel", "steer_side": "right", "steer_sens": 1.0, "auto_gears": true,
 	"abs": true, "tc": true, "esc": true, "camera": 0, "paint": 0, "time": 0,
 	"master_vol": 0.9, "haptics": true, "units_kmh": true, "show_fps": false, "best_lap": 0.0,
 	"mode": "free", "fps30": false, "engine_vol": 1.0, "tilt_zero": 0.0, "tilt_invert": false,
-	"auto_tier": -1, "seen_help": false, "camera_shake": true,
+	"auto_tier": -1, "seen_help": false, "camera_shake": true, "keep_clean": false,
+	"vehicle": "car", "vehicle_paint": {},
 	"world": "coast", "world_time": {}, "world_best": {}, "world_loading": "",
 }
 var _defaults := values.duplicate(true)
@@ -31,7 +32,7 @@ func use_profile(p: String) -> void:
 func save_path(base: String) -> String:
 	return "user://%s%s.dat" % [base, "" if profile.is_empty() else "_" + profile]
 
-# Per world. The coast keeps the keys and the lap file it had before there were other worlds.
+# Per world and per vehicle. The coast and the car keep the keys and the lap files they had before there were others.
 
 ## Chosen time of day, or `fallback` when this world was never opened.
 func time_of(world: String, fallback: int = 0) -> int:
@@ -40,14 +41,31 @@ func time_of(world: String, fallback: int = 0) -> int:
 func set_time_of(world: String, i: int) -> void:
 	_set_of("time", "world_time", world, i)
 
-func best_of(world: String) -> float:
-	return float(values["best_lap"]) if world == "coast" else float((values["world_best"] as Dictionary).get(world, 0.0))
+func best_of(world: String, vehicle: String = "car") -> float:
+	var k := _record(world, vehicle)
+	return float(values["best_lap"]) if k == "coast" else float((values["world_best"] as Dictionary).get(k, 0.0))
 
-func set_best_of(world: String, t: float) -> void:
-	_set_of("best_lap", "world_best", world, t)
+func set_best_of(world: String, t: float, vehicle: String = "car") -> void:
+	_set_of("best_lap", "world_best", _record(world, vehicle), t)
 
-func lap_file(world: String) -> String:
-	return save_path("best_lap" if world == "coast" else "best_lap_" + world)
+func lap_file(world: String, vehicle: String = "car") -> String:
+	var k := _record(world, vehicle)
+	return save_path("best_lap" if k == "coast" else "best_lap_" + k)
+
+## Name of a record: just the world for the car, as in saves from before there were other vehicles.
+static func _record(world: String, vehicle: String) -> String:
+	return world if vehicle == "car" else "%s@%s" % [vehicle, world]
+
+func paint_of(vehicle: String) -> int:
+	return int(values["paint"]) if vehicle == "car" else int((values["vehicle_paint"] as Dictionary).get(vehicle, 0))
+
+func set_paint_of(vehicle: String, i: int) -> void:
+	if vehicle == "car":
+		set_value("paint", i)
+		return
+	var d := (values["vehicle_paint"] as Dictionary).duplicate()
+	d[vehicle] = i
+	set_value("vehicle_paint", d)
 
 func _set_of(coast_key: String, key: String, world: String, v: Variant) -> void:
 	if world == "coast":
@@ -72,8 +90,21 @@ func set_value(k: String, v: Variant) -> void:
 	if values.get(k) == v:
 		return
 	values[k] = v
+	_write()
+	changed.emit(k)
+
+## Several at once, written to storage once.
+func set_values(all: Dictionary) -> void:
+	var new: Array = all.keys().filter(func(k: String) -> bool: return values.get(k) != all[k])
+	if new.is_empty():
+		return
+	values.merge(all, true)
+	_write()
+	for k: String in new:
+		changed.emit(k)
+
+func _write() -> void:
 	var c := ConfigFile.new()
 	for q in values:
 		c.set_value("s", q, values[q])
 	c.save(_path)
-	changed.emit(k)

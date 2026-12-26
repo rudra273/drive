@@ -39,6 +39,8 @@ var _gear := -99
 var _kmh := -1
 var _rpm := 0.0
 var _bar_vals := Vector3(-9, -9, -9)
+var _nitro := 1.0
+var _nitro_on := true
 var _lamp_bits := -1
 var _lap_tick := 0.0
 var _slow := 0.0
@@ -50,6 +52,7 @@ var _map_pts := PackedVector2Array()
 var _map_scale := 1.0
 var _map_off := Vector2.ZERO
 var _top_rpm := 8000.0
+var _rpm_step := 1000.0
 ## Open worlds: one ready-made road mesh inside a clipping frame. Driving only moves, turns and scales it.
 var _open := false
 var _frame := Control.new()
@@ -109,11 +112,18 @@ func _ready() -> void:
 	get_tree().root.size_changed.connect(layout)
 	layout()
 
-func setup(c: RigidBody3D, t: RefCounted) -> void:
+## The vehicle to show, and again whenever another one is chosen.
+func set_car(c: RigidBody3D) -> void:
 	car = c
-	# The scale ends on the first whole thousand past the limiter.
-	_top_rpm = ceilf(maxf(car.redline, 1000.0) * 1.02 / 1000.0) * 1000.0
+	# The scale ends on the first whole step past the limiter: thousands, or five hundreds for a diesel.
+	_rpm_step = 1000.0 if car.redline > 4000.0 else 500.0
+	_top_rpm = ceilf(maxf(car.redline, 1000.0) * 1.02 / _rpm_step) * _rpm_step
 	_ring_mat.set_shader_parameter("red_from", car.redline * 0.945 / _top_rpm)
+	_rpm = car.rpm
+	_gear = -99
+	_dial.queue_redraw()
+
+func setup(t: RefCounted) -> void:
 	timer = t
 	timer.sector_done.connect(func(i: int, time: float, diff: float) -> void:
 		_split_text = "S%d  %.2f" % [i + 1, time] + ("  " + UI.delta_text(diff) if diff != 0.0 else "")
@@ -143,6 +153,11 @@ func set_timing(on: bool) -> void:
 	_delta.visible = on
 	_split_t = 0.0
 	layout()
+
+## Without touch controls the level is a bar under the pedals; with them it is on the button itself.
+func set_nitro_on(on: bool) -> void:
+	_nitro_on = on
+	_bars.queue_redraw()
 
 func layout() -> void:
 	var s := UI.safe_rect(get_tree())
@@ -205,6 +220,10 @@ func _process(dt: float) -> void:
 	if (b - _bar_vals).abs().x > 0.02 or absf(b.y - _bar_vals.y) > 0.02 or absf(b.z - _bar_vals.z) > 0.02:
 		_bar_vals = b
 		_bars.queue_redraw()
+	if absf(car.nitro_level - _nitro) > 0.01 or (car.nitro_level != _nitro and (car.nitro_level == 0.0 or car.nitro_level == 1.0)):
+		_nitro = car.nitro_level
+		if not touch:
+			_bars.queue_redraw()
 	# Assist lamps blink while working; steady dim ring when switched off.
 	var on := fmod(_t, 0.2) < 0.13
 	var bits := (1 if car.abs_active and on else 0) | (2 if car.tc_active and on else 0) | (4 if car.esc_active and on else 0) \
@@ -257,15 +276,17 @@ static func _glass() -> StyleBoxFlat:
 	b.border_color = Color(UI.TEXT, 0.35)
 	return b
 
-## Thousands of rpm around the inside of the ring. Drawn once.
+## Thousands (or hundreds) of rpm around the inside of the ring. Drawn once.
 func _draw_dial(n: Node2D) -> void:
 	var f := UI.font(700)
-	var last := int(_top_rpm / 1000.0)
-	var red: float = (car.redline if car != null else 7400.0) * 0.945 / 1000.0
+	var last := int(_top_rpm / _rpm_step)
+	var red: float = (car.redline if car != null else 7400.0) * 0.945 / _rpm_step
 	for i in last + 1:
 		var a := deg_to_rad(-RING_REACH + 2.0 * RING_REACH * i / last)
 		var c := Vector2(sin(a), -cos(a)) * (RING_R - 25.0)
-		n.draw_string(f, c + Vector2(-20, 6), str(i), HORIZONTAL_ALIGNMENT_CENTER, 40, 17, Color("ff8a80") if i >= red else UI.TEXT)
+		n.draw_string(f, c + Vector2(-20, 6), str(i if _rpm_step == 1000.0 else i * 5), HORIZONTAL_ALIGNMENT_CENTER, 40, 17, Color("ff8a80") if i >= red else UI.TEXT)
+	if _rpm_step < 1000.0:
+		n.draw_string(UI.font(600), Vector2(-40, -58), "x100 rpm", HORIZONTAL_ALIGNMENT_CENTER, 80, 16, UI.MUTED)
 
 func _draw_speed(n: Node2D) -> void:
 	var f := UI.font(700)
@@ -285,6 +306,9 @@ func _draw_bars(n: Node2D) -> void:
 	n.draw_rect(Rect2(2, y, w * _bar_vals.x, 8), UI.GOOD)
 	n.draw_rect(Rect2(-w - 2, y + 11, w * 2 + 4, 6), Color(UI.INK, 0.75))
 	n.draw_rect(Rect2(clampf(_bar_vals.z, -1, 1) * (w - 10) - 10, y + 9, 20, 10), UI.TEXT)
+	if _nitro_on:
+		n.draw_rect(Rect2(-w - 2, y + 23, w * 2 + 4, 9), Color(UI.INK, 0.75))
+		n.draw_rect(Rect2(-w - 2, y + 23, (w * 2 + 4) * _nitro, 9), Color("4db8ff") if _nitro > 0.10 else UI.ACCENT)
 
 func _draw_lamps(n: Node2D) -> void:
 	var names := ["ABS", "TC", "ESC"]

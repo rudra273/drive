@@ -9,7 +9,7 @@ signal reset_pressed
 signal pause_pressed
 
 const UI := preload("res://ui/apex_ui.gd")
-enum Role { NONE, WHEEL, STEER_BTN, PEDAL, HAND, UP, DOWN, CAMERA, RESET, PAUSE }
+enum Role { NONE, WHEEL, STEER_BTN, PEDAL, HAND, UP, DOWN, CAMERA, RESET, PAUSE, NITRO }
 const WHEEL_LOCK := 2.1
 const SHEET := preload("res://ui/art/controls.png")
 ## Regions printed by tools/make_controls.py, without the shadow or glow around each part.
@@ -31,6 +31,11 @@ const CUT := {
 }
 ## Rubber studs on each pedal: columns, rows, and the inward slant of its sides (as in make_controls.py).
 const STUDS := {"gas": [3, 6, 8.0, Vector2(146, 294)], "brake": [4, 3, 14.0, Vector2(196, 194)]}
+## ui/src/make_nitro.py: three faces side by side; sizes in its pixels.
+const NITRO := preload("res://ui/art/nitro.png")
+const NITRO_FACE := 216.0
+const NITRO_BODY := 180.0
+const NITRO_RING := 75.5
 const SOFT := 36.0
 const THIN := 6.0
 
@@ -39,8 +44,14 @@ var steer := 0.0
 var throttle := 0.0
 var brake := 0.0
 var handbrake := 0.0
+## Held. The button also shows the level, set each tick by game/drive_input.gd.
+var nitro := false
+var nitro_level := 1.0
+var nitro_burning := false
 var manual := false
 var mode := "wheel"
+## Steering under the right thumb and pedals under the left.
+var right_side := true
 
 var _u := 1.75
 var _fingers := {}
@@ -58,6 +69,8 @@ var _right_r := Rect2()
 var _cam_r := Rect2()
 var _reset_r := Rect2()
 var _pause_r := Rect2()
+var _nitro_r := Rect2()
+var _nitro_on := true
 var _cam_t := -1.0
 var _looking := false
 var _tilt := 0.0
@@ -81,6 +94,8 @@ var _p_hand := Part.new()
 var _p_up := Part.new()
 var _p_down := Part.new()
 var _p_top := Part.new()
+var _p_nitro := Part.new()
+var _p_bottle := Part.new()
 var _p_tilt := Part.new()
 
 func _ready() -> void:
@@ -96,21 +111,28 @@ func _ready() -> void:
 	_p_down.painter = func(n: Node2D, v: float) -> void: _draw_paddle(n, _down_r, v, false)
 	_p_top.painter = _draw_top
 	_p_tilt.painter = _draw_tilt
-	for p: Part in [_p_wheel, _p_left, _p_right, _p_throttle, _p_brake, _p_hand, _p_up, _p_down, _p_top, _p_tilt]:
+	_p_nitro.painter = _draw_nitro
+	_p_bottle.painter = _draw_level
+	for p: Part in [_p_wheel, _p_left, _p_right, _p_throttle, _p_brake, _p_hand, _p_up, _p_down, _p_top, _p_tilt, _p_nitro, _p_bottle]:
 		p.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		add_child(p)
 	get_tree().root.size_changed.connect(layout)
 	visibility_changed.connect(release_all)
+	Settings.changed.connect(func(k: String) -> void:
+		if k == "steer_side":
+			layout())
 	layout()
 
 func steer_is_digital() -> bool:
 	return mode == "buttons"
 
-func layout() -> void:
-	_u = UI.dp(get_tree())
+## dp: canvas units per dp, or 0 for this screen's own (tests try others).
+func layout(dp: float = 0.0) -> void:
+	_u = dp if dp > 0.0 else UI.dp(get_tree())
 	var s := UI.safe_rect(get_tree())
 	mode = Settings.values["control"]
 	manual = not Settings.values["auto_gears"]
+	right_side = Settings.values["steer_side"] == "right"
 	var b := s.end.y
 	_wheel_r = minf(88.0 * _u, s.size.y * 0.215)
 	_wheel_c = Vector2(s.position.x + _wheel_r + 14.0 * _u, b - _wheel_r - 6.0 * _u)
@@ -124,11 +146,24 @@ func layout() -> void:
 	_hand_r = Rect2(_brake_r.position.x - hs - 12.0 * _u, b - hs, hs, hs)
 	var pad := Vector2(78.0, 52.0) * _u # 3:2, like the picture
 	_up_r = Rect2(s.end.x - pad.x, _throttle_r.position.y - pad.y - 10.0 * _u, pad.x, pad.y)
+	# Above the brake, left of the gear paddle: a short move of the thumb that holds the throttle.
+	var ns := 72.0 * _u
+	var free := (_up_r.position.x if manual else _throttle_r.position.x) - 14.0 * _u
+	_nitro_r = Rect2(minf(free, _brake_r.get_center().x + ns * 0.5) - ns, _brake_r.position.y - ns - 16.0 * _u, ns, ns)
+	_p_nitro.visible = _nitro_on
+	_p_bottle.visible = _nitro_on
 	var bs := Vector2(204.0, 249.0) / 249.0 * 104.0 * _u
 	_left_r = Rect2(s.position.x, b - bs.y, bs.x, bs.y)
 	_right_r = Rect2(s.position.x + bs.x + 10.0 * _u, b - bs.y, bs.x, bs.y)
 	var left_top := _wheel_c.y - _wheel_r if mode == "wheel" else _left_r.position.y if mode == "buttons" else b - 60.0 * _u
 	_down_r = Rect2(s.position.x, left_top - pad.y - 12.0 * _u, pad.x, pad.y)
+	if right_side:
+		if mode == "wheel":
+			# The rev ring hangs above the wheel here, so the paddle moves in beside it.
+			_down_r.position = Vector2(_wheel_c.x + _wheel_r + 10.0 * _u, _wheel_c.y - _wheel_r)
+		_mirror(s)
+	_p_nitro.position = _nitro_r.get_center()
+	_p_bottle.position = _p_nitro.position
 	var t := 50.0 * _u
 	# The corner belongs to the rev ring; the buttons sit beside it.
 	_pause_r = Rect2(s.end.x - UI.GAUGE.x - t - 4.0 * _u, s.position.y, t, t)
@@ -141,9 +176,44 @@ func layout() -> void:
 	_p_tilt.visible = mode == "tilt"
 	_p_up.visible = manual
 	_p_down.visible = manual
-	for p: Part in [_p_wheel, _p_left, _p_right, _p_throttle, _p_brake, _p_hand, _p_up, _p_down, _p_top, _p_tilt]:
+	for p: Part in [_p_wheel, _p_left, _p_right, _p_throttle, _p_brake, _p_hand, _p_up, _p_down, _p_top, _p_tilt, _p_nitro, _p_bottle]:
 		p.queue_redraw()
 	release_all()
+
+## Trades sides: everything above was placed for steering on the left.
+func _mirror(s: Rect2) -> void:
+	var sum := s.position.x + s.end.x
+	var flip := func(r: Rect2) -> Rect2: return Rect2(sum - r.end.x, r.position.y, r.size.x, r.size.y)
+	_wheel_c.x = sum - _wheel_c.x
+	_throttle_r = flip.call(_throttle_r)
+	_brake_r = flip.call(_brake_r)
+	_hand_r = flip.call(_hand_r)
+	_nitro_r = flip.call(_nitro_r)
+	_up_r = flip.call(_up_r)
+	_down_r = flip.call(_down_r)
+	var l := _left_r
+	_left_r = flip.call(_right_r)
+	_right_r = flip.call(l)
+
+## Time Trial has no nitro, and so no button.
+func set_nitro_on(on: bool) -> void:
+	_nitro_on = on
+	layout()
+
+## Canvas rectangles of every control in use, for tests.
+func rects() -> Dictionary:
+	var o := {"gas": _throttle_r, "brake": _brake_r, "handbrake": _hand_r, "pause": _pause_r, "camera": _cam_r, "reset": _reset_r}
+	if _nitro_on:
+		o["nitro"] = _nitro_r
+	if manual:
+		o["up"] = _up_r
+		o["down"] = _down_r
+	if mode == "wheel":
+		o["wheel"] = Rect2(_wheel_c - Vector2.ONE * _wheel_r, Vector2.ONE * _wheel_r * 2.0)
+	elif mode == "buttons":
+		o["left"] = _left_r
+		o["right"] = _right_r
+	return o
 
 ## Canvas point of a named control: used by tests to touch what the player sees.
 func point_of(what: String) -> Vector2:
@@ -156,6 +226,7 @@ func point_of(what: String) -> Vector2:
 		"left": return _left_r.get_center()
 		"right": return _right_r.get_center()
 		"handbrake": return _hand_r.get_center()
+		"nitro": return _nitro_r.get_center()
 		"up": return _up_r.get_center()
 		"down": return _down_r.get_center()
 		"camera": return _cam_r.get_center()
@@ -167,6 +238,7 @@ func release_all() -> void:
 	throttle = 0.0
 	brake = 0.0
 	handbrake = 0.0
+	nitro = false
 	if mode != "tilt":
 		steer = 0.0
 	if _looking:
@@ -214,6 +286,7 @@ func _role_at(p: Vector2) -> Role:
 	if _reset_r.grow(3.0 * _u).has_point(p): return Role.RESET
 	if manual and _up_r.grow(5.0 * _u).has_point(p): return Role.UP
 	if manual and _down_r.grow(5.0 * _u).has_point(p): return Role.DOWN
+	if _nitro_on and p.distance_to(_nitro_r.get_center()) < _nitro_r.size.x * 0.5 + 6.0 * _u: return Role.NITRO
 	if _throttle_r.grow(g).has_point(p) or _brake_r.grow(g).has_point(p): return Role.PEDAL
 	if _hand_r.grow(5.0 * _u).has_point(p): return Role.HAND
 	if mode == "wheel" and p.distance_to(_wheel_c) < _wheel_r * 1.4: return Role.WHEEL
@@ -252,6 +325,7 @@ func _process(dt: float) -> void:
 	var gas := 0.0
 	var stop := 0.0
 	var hand := 0.0
+	var gas_plus := false
 	var side := 0.0
 	var holding := false
 	var up := 0.0
@@ -262,12 +336,14 @@ func _process(dt: float) -> void:
 		match f.role:
 			Role.PEDAL:
 				# Sliding across changes pedal; height within the pedal sets how hard it is pressed.
-				if p.x > (_throttle_r.position.x + _brake_r.end.x) * 0.5:
+				if absf(p.x - _throttle_r.get_center().x) / _throttle_r.size.x < absf(p.x - _brake_r.get_center().x) / _brake_r.size.x:
 					gas = maxf(gas, _pressure(_throttle_r, p))
 				else:
 					stop = maxf(stop, _pressure(_brake_r, p))
 			Role.HAND:
 				hand = 1.0
+			Role.NITRO:
+				gas_plus = true
 			Role.STEER_BTN:
 				side = -1.0 if p.x < (_left_r.end.x + _right_r.position.x) * 0.5 else 1.0
 			Role.WHEEL:
@@ -275,6 +351,7 @@ func _process(dt: float) -> void:
 	throttle = gas
 	brake = stop
 	handbrake = hand
+	nitro = gas_plus
 	if _cam_t >= 0.0 and not _looking:
 		_cam_t += dt
 		if _cam_t > 0.35:
@@ -301,6 +378,8 @@ func _process(dt: float) -> void:
 	_p_throttle.put(throttle)
 	_p_brake.put(brake)
 	_p_hand.put(handbrake)
+	_p_nitro.put(1.0 if nitro_burning else 0.5 if nitro else 0.0)
+	_p_bottle.put(nitro_level)
 	for id: int in _fingers:
 		if _fingers[id].role == Role.UP: up = 1.0
 		elif _fingers[id].role == Role.DOWN: down = 1.0
@@ -381,6 +460,18 @@ func _draw_paddle(n: Node2D, r: Rect2, v: float, up: bool) -> void:
 func _draw_hand(n: Node2D, v: float) -> void:
 	_cut(n, "hand_on" if v > 0.5 else "hand", _hand_r)
 
+## The face: 0 ready, 0.5 pressed with nothing to burn, 1 burning.
+func _draw_nitro(n: Node2D, v: float) -> void:
+	var k := _nitro_r.size.x / NITRO_BODY
+	var i := 2.0 if v > 0.75 else 1.0 if v > 0.25 else 0.0
+	n.draw_texture_rect_region(NITRO, Rect2(Vector2.ONE * NITRO_FACE * -0.5 * k, Vector2.ONE * NITRO_FACE * k), Rect2(NITRO_FACE * i, 0.0, NITRO_FACE, NITRO_FACE))
+
+## What is left, as a ring round the face. Amber while there is too little to light it.
+func _draw_level(n: Node2D, v: float) -> void:
+	var k := _nitro_r.size.x / NITRO_BODY
+	if v > 0.005:
+		n.draw_arc(Vector2.ZERO, NITRO_RING * k, -PI * 0.5, -PI * 0.5 + TAU * v, maxi(4, int(48.0 * v)), Color("4db8ff") if v > 0.10 else UI.ACCENT, 9.0 * k, true)
+
 func _draw_top(n: Node2D, _v: float) -> void:
 	_cut(n, "pause", _pause_r, THIN)
 	_cut(n, "camera", _cam_r, THIN)
@@ -388,7 +479,8 @@ func _draw_top(n: Node2D, _v: float) -> void:
 
 func _draw_tilt(n: Node2D, v: float) -> void:
 	var s := UI.safe_rect(get_tree())
-	var r := Rect2(s.position.x, s.end.y - 30.0 * _u, 190.0 * _u, 26.0 * _u)
+	var w := 190.0 * _u
+	var r := Rect2(s.end.x - w if right_side else s.position.x, s.end.y - 30.0 * _u, w, 26.0 * _u)
 	var plate := UI.box(Color(UI.INK, 0.72), int(13.0 * _u))
 	plate.set_border_width_all(2)
 	plate.border_color = Color(UI.TEXT, 0.45)

@@ -1,8 +1,14 @@
 extends SceneTree
 ## Pictures and draw statistics of an open world.
 ## tools/heavy.sh godot --resolution 1600x720 -s res://tests/open_world_shots.gd -- id=desert q=2 time=1 out=/dir [only=0,3,aerial] [at=x/z/yaw[/height[/pitch]]] [car=1] [brk=1]
+## fix=1: the fixed comparison views in FIXED (on the road, in the lane, chase camera), for before and after pictures.
+## exit=-60,-15,40,250,530,40r: on the drive out of the first exit, metres from the tunnel mouth, r = coming back in.
 ## Views: every places() entry from chase-camera height, then `aerial`. only= picks by index or name part. q= and time= take lists. yaw 0 = north (-Z), 90 = east.
-var a := {"id": "desert", "q": "2", "time": "", "only": "", "at": "", "out": "user://shots", "car": "1", "brk": "0"}
+var a := {"id": "desert", "q": "2", "time": "", "only": "", "at": "", "out": "user://shots", "car": "1", "brk": "0", "fix": "0", "tm": "", "exit": ""}
+## name, x, z, heading (degrees, 0 = north, 90 = east), optional "off" = stand on the ground there, not on the road
+const FIXED := {"desert": [
+	["reel", 455.0, 42.0, 72.0], ["straight_east", -150.0, 693.0, 87.0], ["straight_west", 180.0, 668.0, 267.0], ["canyon_north", 445.0, 190.0, 5.0],
+	["canyon_mid", 405.0, -60.0, 350.0], ["canyon_south", 355.0, -270.0, 160.0], ["arch", 690.0, 640.0, 95.0], ["lake", -960.0, -640.0, 75.0, "off"], ["rim_west", 60.0, -1140.0, 262.0], ["dirt", -80.0, 1090.0, 105.0]]}
 
 func _initialize() -> void:
 	for s in OS.get_cmdline_user_args():
@@ -30,7 +36,25 @@ func _run() -> void:
 		car = (load("res://car/car_visual.tscn") as PackedScene).instantiate()
 		root.add_child(car); car.set_paint(1)
 	var views := []
-	if a.at != "":
+	if a.fix == "1":
+		var names := (a.only as String).split(",", false)
+		for q: Array in FIXED.get(a.id, []):
+			if not names.is_empty() and not q[0] in names: continue
+			var yaw := deg_to_rad(q[3]); var fw := Vector3(sin(yaw), 0, -cos(yaw)); var at := Vector3(q[1], 0, q[2]); at.y = w.terrain_height(at)
+			var x := w.road_transform(at, fw) if q.size() < 5 else Transform3D(Basis.looking_at(fw), at + Vector3.UP * 0.05)
+			var pos := x * Vector3(0, 2.1, 6.2)
+			views.append([q[0], Transform3D(Basis.looking_at((x * Vector3(0, 1.25, -2) - pos).normalized()), pos), x])
+	elif a.exit != "": # chase camera behind the car, metres from the mouth of the first exit; r = driving back in
+		var e := w.exits()[0]; var pts: PackedVector3Array = w._d.edges[e.edge].p
+		for q: String in a.exit.split(","):
+			var s := q.trim_suffix("r").to_float(); var x: Transform3D
+			if s >= 0.0: x = (e.portal as Transform3D) * w.Link.at(s)
+			else: # the road points are 2 m apart
+				var i := maxi(pts.size() - 1 + int(s / 2.0), 1); x = Transform3D(Basis.looking_at(pts[mini(i + 1, pts.size() - 1)] - pts[i - 1]), pts[i])
+			if q.ends_with("r"): x.basis = x.basis.rotated(Vector3.UP, PI)
+			x = x.translated_local(Vector3(2, 0.03, 0)); var pos := x * Vector3(0, 2.1, 6.2)
+			views.append(["exit_" + q, Transform3D(Basis.looking_at((x * Vector3(0, 1.25, -2) - pos).normalized()), pos), x])
+	elif a.at != "":
 		for q: String in a.at.split(","):
 			var f := q.split_floats("/")
 			var pos := Vector3(f[0], 0, f[1]); pos.y = w.terrain_height(pos) + (f[3] if f.size() > 3 else 2.2)
@@ -46,6 +70,8 @@ func _run() -> void:
 			var pos := x * Vector3(0, 2.1, 6.2)
 			views.append(["%d_%s" % [i, String(pl[i].name).to_snake_case()], Transform3D(Basis.looking_at((x * Vector3(0, 0.95, -2) - pos).normalized()), pos), x])
 		if pick.is_empty() or "aerial" in pick: views.append(["aerial", Transform3D(Basis.looking_at(Vector3(0.25, -0.42, -1).normalized()), Vector3(-250, 520, 1250)), null])
+	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(), true)
+	if a.tm != "": w.env.tonemap_mode = (a.tm as String).to_int() as Environment.ToneMapper ## 2 filmic, 3 ACES, 4 AgX
 	for i in 4: await _frame()
 	for q: int in tiers:
 		w.set_quality(q)
@@ -60,7 +86,9 @@ func _run() -> void:
 				cam.global_transform = v[1]
 				for i in 14: await _frame()
 				var rs := RenderingServer
-				print("q%d t%d %-28s draws %3d  tris %4dk" % [q, t, v[0], rs.get_rendering_info(rs.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), rs.get_rendering_info(rs.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000])
+				var gpu := 0.0
+				for i in 30: await _frame(); gpu += RenderingServer.viewport_get_measured_render_time_gpu(root.get_viewport_rid()) / 30.0
+				print("q%d t%d %-28s gpu %5.2f ms  draws %3d  tris %4dk" % [q, t, v[0], gpu, rs.get_rendering_info(rs.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), rs.get_rendering_info(rs.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000])
 				if a.brk == "1": await _breakdown(w)
 				root.get_texture().get_image().save_png("%s/%s_q%d_t%d_%s.png" % [a.out, a.id, q, t, v[0]])
 	print("VRAM tex MB ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) / 1e6, " buf MB ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_BUFFER_MEM_USED) / 1e6)

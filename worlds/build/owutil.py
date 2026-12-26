@@ -116,6 +116,11 @@ def smooth_open(a, sig):
     b = np.vstack([2 * f[0] - f[r:0:-1], f, 2 * f[-1] - f[-2:-r - 2:-1]]); o = np.stack([np.convolve(b[:, c], k, "valid") for c in range(f.shape[1])], -1)
     return o.reshape(a.shape)
 
+LINK_IN = 5.0      # half width of the exit tunnel inside, as in worlds/link_tunnel.gd
+def link_path(p, d, L=870., R=600., S0=30., C=60., M=530.):
+    """centre line of the exit tunnel in the map, 1 m steps. Same numbers as in worlds/link_tunnel.gd (tests/open_world_test.gd compares them)"""
+    s = np.arange(0., L) + .5; k = np.interp(s, [0, S0, S0 + C, M - C, M + C, 2 * M - S0 - C, 2 * M - S0], [0, 0, 1 / R, 1 / R, -1 / R, -1 / R, 0]); a = np.arctan2(d[0], -d[1]) + np.cumsum(k) - k / 2; q = np.stack([np.sin(a), -np.cos(a)], -1); return np.vstack([[p], np.asarray(p) + np.cumsum(q, 0)])
+
 class MB:
     """mesh builder: positions, normals, uv, uv2, colour, indices. Godot winding (clockwise seen from the front)."""
     def __init__(s): s.v = []; s.n = []; s.uv = []; s.uv2 = []; s.c = []; s.i = []; s.k = 0

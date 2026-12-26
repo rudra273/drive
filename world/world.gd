@@ -130,6 +130,12 @@ func set_quality(tier: int) -> void:
 	_tier = clampi(tier, 0, 2)
 	if is_built: _apply_quality()
 
+## Same as in OpenWorld: this world has no road to another one.
+func exits() -> Array[Dictionary]: return []
+func exit_by_id(_id: String) -> Dictionary: return {}
+func exit_distance(_p: Vector3) -> float: return INF
+func nearest_exit(_p: Vector3) -> int: return -1
+
 ## True when p is off the map, under the terrain or in the sea: the game should respawn at the last s.
 func is_out_of_world(p: Vector3) -> bool:
 	if in_tunnel(p): return false
@@ -442,6 +448,17 @@ func _apply_shadow() -> void:
 	sun.directional_shadow_fade_start = 0.75
 	_last_pos = Vector3(1e9, 0, 0) # the range decides which casters are drawn
 	for m in _lit: m.set_shader_parameter("rt_shadow", sd)
+	_atlas(_tod == 2 and _tier == 2)
+
+## At sunset the sun is 6 degrees high and stretches every texel of the 2048 shadow map into a tooth, so High gets a finer map then.
+## The size is global and otherwise set by game/quality.gd, so it goes back to that value as soon as it is not needed, and when this world goes.
+func _atlas(fine: bool) -> void:
+	if fine: RenderingServer.directional_shadow_atlas_set_size(4096, true) # every time: quality.gd may just have set its own
+	elif _fine_atlas: RenderingServer.directional_shadow_atlas_set_size(1024 if _tier == 0 else 2048, true)
+	_fine_atlas = fine
+var _fine_atlas := false
+
+func _exit_tree() -> void: _atlas(false)
 
 func _apply_quality() -> void:
 	var q: Dictionary = TIER[_tier]

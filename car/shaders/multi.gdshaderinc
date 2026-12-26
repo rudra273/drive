@@ -1,5 +1,9 @@
 // One material for every small part: the palette index in UV.x picks colour, roughness and metalness.
 #include "res://car/shaders/ground.gdshaderinc"
+#ifndef GRAIN
+#include "res://car/shaders/dirt.gdshaderinc"
+varying float lie;
+#endif
 uniform vec4 pal[16];     // rgb (linear), roughness
 uniform float pal_m[16];
 uniform float cabin = 8.0;
@@ -17,6 +21,9 @@ void vertex() {
 	opos = VERTEX;
 	onrm = NORMAL;
 	ao_v = COLOR.r;
+#ifndef GRAIN
+	lie = dirt_lie(VERTEX, NORMAL);
+#endif
 }
 
 void fragment() {
@@ -45,6 +52,11 @@ void fragment() {
 	METALLIC = pm.x;
 #ifndef GRAIN
 	SPECULAR = 0.5 * smoothstep(0.05, 0.5, ao_v);
+	vec2 dust = dirt_cover(lie, opos, 0.0);
+	ALBEDO = mix(ALBEDO, dirt_col * dust.y, dust.x);
+	ROUGHNESS = mix(ROUGHNESS, 0.95, min(1.0, dust.x * 1.5));
+	METALLIC *= 1.0 - dust.x;
+	SPECULAR *= 1.0 - 0.85 * dust.x;
 #endif
 	AO = ao_v * ao_v;
 	AO_LIGHT_AFFECT = 0.4;

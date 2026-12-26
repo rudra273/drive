@@ -3,6 +3,7 @@ extends Node3D
 
 const PUFF_SHADER := preload("res://game/fx/puff.gdshader")
 const PUFF_SHEET := preload("res://game/fx/puffs.res")
+const SandDrift := preload("res://game/fx/sand_drift.gd")
 const BITS_SHADER := preload("res://game/fx/bits.gdshader")
 const SKID_SHADER := """
 shader_type spatial;
@@ -29,6 +30,13 @@ const ROUGH := [0.0, 0.9, 0.7, 0.5, 0.45, 0.0]
 ## Largest puff width as a share of its distance: caps how much of the screen one puff can fill.
 const MAX_VIEW := [0.55, 0.7, 0.8]
 ## Few puffs on Low: start them wider so the trail has no gaps, and end them sooner to pay for it.
+## Loose ground: dust hangs longer and spreads wider than tyre smoke, so its life and growth are stretched per tier.
+const HANG: Array[float] = [1.5, 1.75, 2.0]
+const SPREAD := 1.55
+## Fine dust in the air is brighter than the ground it came from.
+const AIRY := 1.28
+## Share of the pool that steady dust may hold. More puffs than that would push out old ones in plain sight.
+const POOL_SHARE := 0.92
 const WIDER := [1.75, 1.2, 1.0]
 const LASTS := [0.72, 0.9, 1.0]
 const MIN_SHARE := 0.40
@@ -53,6 +61,10 @@ var on_kerb := false
 var road_lateral := 0.0
 var road_half := 0.0
 
+## Of the present vehicle: half the width of its skid marks, and the size of its smoke and dust.
+var _tread := 0.125
+var _bulk := 1.0
+
 var _puff_n := 72
 var _share := 0.6
 var _wider := 1.2
@@ -73,7 +85,12 @@ var _shape := PackedFloat32Array()
 var _ground := PackedFloat32Array()
 var _next := 0
 var _alive := 0
-var _owed := PackedFloat32Array([0, 0, 0, 0])
+var _owed := PackedFloat32Array()
+var _loose_n := 0
+var _hang := 1.75
+var _drift := SandDrift.new()
+var _sandy := false
+var _glow := 0.0
 var _puff_mat := ShaderMaterial.new()
 
 ## Rough brightness of a lit surface, for the unlit stones and grass bits.
@@ -90,20 +107,27 @@ var _svel := PackedVector3Array()
 var _sage := PackedFloat32Array()
 var _slife := PackedFloat32Array()
 var _scol := PackedColorArray()
+var _sground := PackedFloat32Array()
+## High: stones are bigger, sand throws them too, and they bounce once.
+var _stones := false
 var _snext := 0
 var _slive := 0
 
 var _skid_n := 768
 var _skid := ArrayMesh.new()
 var _skid_i := 0
-var _last := PackedVector3Array([Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO])
-var _last_half := PackedVector3Array([Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO])
-var _last_a := PackedFloat32Array([0, 0, 0, 0])
-var _drawing := PackedByteArray([0, 0, 0, 0])
+var _last := PackedVector3Array()
+var _last_half := PackedVector3Array()
+var _last_a := PackedFloat32Array()
+var _drawing := PackedByteArray()
 var _attr_stride := 0
 var _vb := PackedByteArray()
 var _ab := PackedByteArray()
 var _skid_node := MeshInstance3D.new()
+## Marks made before the car was carried to another world. They move as a whole, and new ones start on a fresh strip.
+var _old_skids := MeshInstance3D.new()
+var _spare := ArrayMesh.new()
+var _spare_n := 0
 
 func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -119,6 +143,11 @@ func _ready() -> void:
 	_skid_node.mesh = _skid
 	_skid_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_skid_node)
+	_old_skids.material_override = _skid_node.material_override
+	_old_skids.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_old_skids.visible = false
+	add_child(_old_skids)
+	add_child(_drift)
 	set_tier(1)
 
 func _material(sh: Shader, priority: int) -> ShaderMaterial:
@@ -159,8 +188,20 @@ func _add_pool(mm: MultiMesh, mat: Material, mesh: Mesh) -> void:
 	n.custom_aabb = AABB(Vector3.ONE * -10000.0, Vector3.ONE * 20000.0)
 	add_child(n)
 
-func setup(c: RigidBody3D) -> void:
+## Called again for every vehicle that is chosen. cfg: "fx" of its entry in vehicle/registry.gd.
+func setup(c: RigidBody3D, cfg: Dictionary) -> void:
 	car = c
+	_tread = cfg.tread
+	_bulk = cfg.puff
+	var n: int = car.wheels.size()
+	_owed.resize(n)
+	_last.resize(n)
+	_last_half.resize(n)
+	_last_a.resize(n)
+	_drawing.resize(n)
+	_owed.fill(0.0)
+	_drawing.fill(0)
+	_drift.setup(car, WIND)
 	car.connect("impact", _on_impact)
 
 ## tod: the current entry of World.TOD. to_sun: unit vector towards the sun.
@@ -177,7 +218,15 @@ func set_light(tod: Dictionary, to_sun: Vector3) -> void:
 	_sun_col = Vector3(direct.r, direct.g, direct.b)
 	_day = sky + direct * 0.6
 	_puff_mat.set_shader_parameter("sun_dir", to_sun)
+	# Seen against a low sun, dust lights up from behind.
+	_glow = 1.0 - smoothstep(0.10, 0.55, to_sun.y)
+	_puff_mat.set_shader_parameter("back_glow", _glow)
+	_light_drift(to_sun)
 	_apply_light()
+
+func _light_drift(to_sun: Vector3) -> void:
+	var c := _dust[4] * _day
+	_drift.set_light(Vector3(c.r, c.g, c.b) * AIRY, to_sun, _glow * 0.8)
 
 ## 1 in the open, 0 under a roof: smoke in the tunnel must not glow as if in the sun.
 func set_open(k: float) -> void:
@@ -194,6 +243,10 @@ func set_tier(t: int) -> void:
 	_share = maxf(_puff_n / 120.0, MIN_SHARE)
 	_wider = WIDER[t]
 	_lasts = LASTS[t]
+	_hang = HANG[t]
+	_stones = t == 2
+	_puff_mat.set_shader_parameter("top", 1.0 if t == 0 else 1.5)
+	_drift.set_tier(t)
 	_mm.instance_count = 0
 	_mm.instance_count = _puff_n
 	_buf.resize(_puff_n * PF)
@@ -227,6 +280,7 @@ func set_tier(t: int) -> void:
 	_sage.resize(_spark_n)
 	_slife.resize(_spark_n)
 	_scol.resize(_spark_n)
+	_sground.resize(_spark_n)
 	_slife.fill(1.0)
 	_sage.fill(9.0)
 	_smm.buffer = _sbuf
@@ -238,12 +292,53 @@ func clear() -> void:
 	_age.fill(1.0)
 	_life.fill(1.0)
 	_sage.fill(9.0)
+	_drift.clear()
+	_old_skids.visible = false
 	_build_skids(_skid_n)
+
+## Makes the strip that carry() needs, in some earlier frame.
+func prepare_carry() -> void:
+	if _spare_n != _skid_n:
+		_spare_n = _skid_n
+		_fill_skids(_spare, _skid_n)
+
+## The car has been carried to another place without stopping: smoke, stones and skid marks go with it.
+func carry(change: Transform3D) -> void:
+	var turn := change.basis
+	for i in _puff_n:
+		if _age[i] < _life[i]:
+			_ground[i] += (change * _pos[i]).y - _pos[i].y
+			_pos[i] = change * _pos[i]
+			_vel[i] = turn * _vel[i]
+	for i in _spark_n:
+		if _sage[i] <= _slife[i]:
+			_sground[i] += (change * _spos[i]).y - _spos[i].y
+			_spos[i] = change * _spos[i]
+			_svel[i] = turn * _svel[i]
+	_drift.clear()
+	prepare_carry()
+	var full := _skid
+	_skid = _spare
+	_spare = full
+	_spare_n = 0
+	_skid_i = 0
+	_skid_node.mesh = _skid
+	_old_skids.mesh = full
+	_old_skids.transform = change
+	_old_skids.visible = true
+	for i in _last.size():
+		_last[i] = change * _last[i]
+		_last_half[i] = turn * _last_half[i]
+
+## The marks left on the other side of the line are out of sight for good.
+func drop_old_skids() -> void:
+	_old_skids.visible = false
+	_old_skids.mesh = null
 
 ## Puts one of everything in view so the shaders compile behind the loading screen.
 func prewarm(at: Vector3) -> void:
 	_puff(at, Vector3.ZERO, 0.4, 0.3, 0.0, 0.0, at.y, Color(1, 1, 1, 0.2))
-	_bit(at, Vector3.UP * 0.1, 0.4, SPARK)
+	_bit(at, Vector3.UP * 0.1, 0.4, SPARK, at.y - 1.0)
 	var r := Vector3.RIGHT * 0.1
 	_quad(at - r, at + r, at - r + Vector3.BACK, at + r + Vector3.BACK, 0.01, 0.01, Color.BLACK)
 
@@ -255,7 +350,8 @@ func _physics_process(dt: float) -> void:
 	var speed: float = car.speed
 	var body := car.global_transform
 	var vel := car.linear_velocity
-	for i in 4:
+	var loose_now := 0
+	for i in _owed.size():
 		var w: RefCounted = car.wheels[i]
 		if not w.grounded:
 			_drawing[i] = 0
@@ -273,6 +369,7 @@ func _physics_process(dt: float) -> void:
 		if loose:
 			rate = clampf(speed * 1.1 + slip * 14.0, 0.0, 40.0) if speed > 3.0 or slip > 0.3 else 0.0
 			drift = 0.62
+			loose_now += 1
 		elif slip > 0.6:
 			rate = clampf((slip - 0.6) * 38.0, 0.0, 30.0)
 		elif speed > EDGE_SPEED and road_half > 0.0:
@@ -280,14 +377,23 @@ func _physics_process(dt: float) -> void:
 			var side: float = road_lateral + (w.hub_local as Vector3).x
 			thin = absf(side) > road_half - EDGE_WIDTH
 			rate = 18.0 if thin else 0.0
-		_owed[i] += rate * dt * _share
+		rate *= _share
+		if loose:
+			# Never faster than the pool can hold for a whole life; the last wheels throw most of it.
+			var hold: float = LIFE[surf] * _lasts * _hang * maxi(_loose_n, 1)
+			rate = minf(rate, _puff_n * POOL_SHARE / hold) * (1.6 if (w.hub_local as Vector3).z > 0.0 else 0.4)
+		_owed[i] += rate * dt
 		if _owed[i] >= 1.0:
 			_owed[i] = fmod(_owed[i], 1.0)
 			if thin:
 				_edge_puff(at, vel * 0.45, speed)
 			else:
-				emit_wheel(at, vel * drift, slip, speed, surf)
+				var out := body.basis.x * signf((w.hub_local as Vector3).x) * randf_range(0.0, 0.9 + speed * 0.05) if loose else Vector3.ZERO
+				emit_wheel(at, vel * drift + out, slip, speed, surf, 0.45 if loose and (w.hub_local as Vector3).z < 0.0 else 1.0)
 		_mark(i, w, at, loose, slip, body, speed)
+	_loose_n = loose_now
+	if _drift.visible:
+		_drift.step(car, dt, _shade)
 	roughness = lerpf(roughness, rough * smoothstep(0.5, 6.0, speed), 0.2)
 
 func _process(dt: float) -> void:
@@ -314,6 +420,7 @@ func set_ground(kind: String) -> void:
 			_dust[4] = Color(0.86, 0.70, 0.52)
 			_chip = Color(0.52, 0.36, 0.26, 3.0)
 			_blade = _chip
+	_drift.visible = kind == "red"
 
 var _dust: Array[Color] = DUST.duplicate()
 var _chip := STONE
@@ -321,7 +428,7 @@ var _blade := GRASS
 var _rut := Color(0.15, 0.12, 0.09)
 
 ## One puff from a tyre, plus the odd stone or blade of grass. velocity: how fast the air behind the tyre is moving.
-func emit_wheel(at: Vector3, velocity: Vector3, slip: float, speed: float, surface: int) -> void:
+func emit_wheel(at: Vector3, velocity: Vector3, slip: float, speed: float, surface: int, strength: float = 1.0) -> void:
 	var k := surface if surface >= 0 and surface <= 4 else 0
 	var loose := k >= 2
 	var v := velocity + Vector3(randf_range(-0.9, 0.9), randf_range(0.1, 0.9) if loose else randf_range(0.1, 1.3), randf_range(-0.9, 0.9))
@@ -331,14 +438,25 @@ func emit_wheel(at: Vector3, velocity: Vector3, slip: float, speed: float, surfa
 	var tone := randf_range(0.93, 1.04)
 	c = Color(c.r * tone, c.g * tone, c.b * tone)
 	if loose:
-		c.a = clampf(speed / 34.0 + slip * 0.22, 0.18, 0.62) * (0.7 if k == 3 else 1.0)
+		c.a = clampf(speed / 27.0 + slip * 0.25, 0.22, 0.72) * (0.65 if k == 3 else 1.0)
+		c *= Color(AIRY, AIRY, AIRY)
 	else:
 		c.a = clampf((slip - 0.45) * 0.62, 0.05, 0.62)
-	_puff(at + Vector3.UP * 0.14, v, LIFE[k] * _lasts * randf_range(0.75, 1.25), START[k] * _wider * randf_range(0.8, 1.3), GROW[k] * randf_range(0.7, 1.25), RISE[k], at.y, c)
+	c.a *= strength # lone puffs off the front wheels must not hide the car
+	var hang := _hang if loose else 1.0
+	_puff(at + Vector3.UP * 0.14, v, LIFE[k] * _lasts * hang * randf_range(0.75, 1.25), START[k] * _wider * randf_range(0.8, 1.3), GROW[k] * (SPREAD if loose else 1.0) * randf_range(0.7, 1.25), RISE[k], at.y, c)
+	if _stones and (k == 2 or k == 4) and speed + slip * 6.0 > 9.0 and randf() < 0.5:
+		_stone(at, velocity, speed, slip)
 	if (k == 2 or k == 3) and speed + slip * 6.0 > 9.0 and randf() < 0.4:
 		var up := clampf(speed * 0.09 + slip * 0.7, 0.8, 3.6)
 		var fling := velocity * randf_range(0.7, 1.1) + Vector3(randf_range(-1.3, 1.3), randf_range(0.5, 1.0) * up, randf_range(-1.3, 1.3))
-		_bit(at + Vector3.UP * 0.06, fling, randf_range(0.5, 0.8), _chip if k == 2 else _blade)
+		_bit(at + Vector3.UP * 0.06, fling, randf_range(0.5, 0.8), _chip if k == 2 else _blade, at.y)
+
+## A bigger stone off the tread: flies higher and bounces.
+func _stone(at: Vector3, velocity: Vector3, speed: float, slip: float) -> void:
+	var up := clampf(speed * 0.11 + slip * 0.9, 1.2, 4.2) * randf_range(0.5, 1.0)
+	var fling := velocity * randf_range(0.5, 1.0) + Vector3(randf_range(-2.0, 2.0), up, randf_range(-2.0, 2.0))
+	_bit(at + Vector3.UP * 0.08, fling, randf_range(0.8, 1.2), Color(_chip, 4.0), at.y)
 
 ## Thin trail from grit at the edge of the asphalt.
 func _edge_puff(at: Vector3, v: Vector3, speed: float) -> void:
@@ -352,8 +470,8 @@ func _puff(p: Vector3, v: Vector3, life: float, size: float, grow: float, rise: 
 	_vel[i] = v
 	_age[i] = 0.0
 	_life[i] = life
-	_size[i] = size
-	_grow[i] = grow
+	_size[i] = size * _bulk
+	_grow[i] = grow * _bulk
 	_col[i] = c
 	_rise[i] = rise
 	_ground[i] = ground
@@ -424,14 +542,15 @@ func _on_impact(strength: float, at: Vector3) -> void:
 	away.y = 0.0
 	away = away.normalized()
 	for i in clampi(int(strength * 3.0), 3, _spark_n / 2):
-		_bit(at, car.linear_velocity * randf_range(0.3, 0.8) + (away + Vector3(randf_range(-1, 1), randf_range(0.2, 1.4), randf_range(-1, 1))) * randf_range(1.0, 4.0), randf_range(0.4, 0.55), SPARK)
+		_bit(at, car.linear_velocity * randf_range(0.3, 0.8) + (away + Vector3(randf_range(-1, 1), randf_range(0.2, 1.4), randf_range(-1, 1))) * randf_range(1.0, 4.0), randf_range(0.4, 0.55), SPARK, at.y - 5.0)
 
-## Colour alpha 1 = glowing spark, 3 = solid bit.
+## Colour alpha 1 = glowing spark, 3 = solid bit, 4 = stone that bounces.
 const SPARK := Color(1.0, 0.72, 0.32, 1.0)
 const STONE := Color(0.50, 0.46, 0.40, 3.0)
 const GRASS := Color(0.42, 0.47, 0.22, 3.0)
 
-func _bit(p: Vector3, v: Vector3, life: float, c: Color) -> void:
+func _bit(p: Vector3, v: Vector3, life: float, c: Color, ground: float) -> void:
+	_sground[_snext] = ground
 	_spos[_snext] = p
 	_svel[_snext] = v
 	_sage[_snext] = 0.0
@@ -457,11 +576,15 @@ func _draw_sparks(dt: float) -> void:
 		var v := _svel[i] + Vector3.DOWN * GRAVITY * dt
 		_svel[i] = v
 		var p := _spos[i] + v * dt
-		_spos[i] = p
 		var c := _scol[i]
 		var solid := c.a > 1.5
+		var big := c.a > 3.5
+		if big and p.y < _sground[i] + 0.03 and v.y < 0.0:
+			p.y = _sground[i] + 0.03
+			_svel[i] = Vector3(v.x * 0.6, v.y * -0.35, v.z * 0.6)
+		_spos[i] = p
 		# Sparks are long streaks, stones barely longer than wide.
-		var width := 0.010 + 0.006 * (i & 3) if solid else 0.018
+		var width := 0.018 if not solid else 0.010 + 0.006 * (i & 3) + (0.012 if big else 0.0)
 		var y := v.normalized() * (width + v.length() * 0.003) if solid else v * 0.03 + Vector3.UP * 0.01
 		var x := y.cross(cam.global_position - p).normalized() * width
 		var o := n * F
@@ -491,6 +614,13 @@ func _draw_sparks(dt: float) -> void:
 func _build_skids(n: int) -> void:
 	_skid_n = n
 	_skid_i = 0
+	_fill_skids(_skid, n)
+	_attr_stride = RenderingServer.mesh_surface_get_format_attribute_stride(_skid.surface_get_format(0), n * 4)
+	_vb.resize(48)
+	_ab.resize(_attr_stride * 4)
+	_drawing.fill(0)
+
+func _fill_skids(into: ArrayMesh, n: int) -> void:
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	var v := PackedVector3Array()
@@ -509,20 +639,17 @@ func _build_skids(n: int) -> void:
 	arr[Mesh.ARRAY_COLOR] = c
 	arr[Mesh.ARRAY_TEX_UV] = uv
 	arr[Mesh.ARRAY_INDEX] = idx
-	_skid.clear_surfaces()
-	_skid.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, Mesh.ARRAY_FLAG_USE_DYNAMIC_UPDATE)
-	_skid.custom_aabb = AABB(Vector3.ONE * -10000.0, Vector3.ONE * 20000.0)
-	_attr_stride = RenderingServer.mesh_surface_get_format_attribute_stride(_skid.surface_get_format(0), n * 4)
-	_vb.resize(48)
-	_ab.resize(_attr_stride * 4)
-	_drawing.fill(0)
+	into.clear_surfaces()
+	into.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, Mesh.ARRAY_FLAG_USE_DYNAMIC_UPDATE)
+	into.custom_aabb = AABB(Vector3.ONE * -10000.0, Vector3.ONE * 20000.0)
 
 func _mark(i: int, w: RefCounted, at: Vector3, loose: bool, slip: float, body: Transform3D, speed: float) -> void:
 	var a := clampf((slip - 0.25) * 0.75, 0.0, 0.62) if not loose else clampf(speed * 0.05, 0.0, 0.34)
 	if a <= 0.02 or speed < 0.6:
 		_drawing[i] = 0
 		return
-	var half: Vector3 = body.basis.x.rotated(body.basis.y, -float(w.steer)) * 0.125
+	var side: Vector3 = body.basis.x.rotated(body.basis.y, -float(w.steer))
+	var half: Vector3 = (side - w.normal * side.dot(w.normal)).normalized() * _tread # flat on the ground, also under a leaning bike
 	var p: Vector3 = at + w.normal * 0.012
 	if not _drawing[i]:
 		_drawing[i] = 1

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Offline sound synthesis for Drive Odyssey (standard library only). Writes audio/wav/*.wav.
 
-Engine: 8 cylinders, flat-plane crank, two exhaust banks. Every rpm band is rendered with exactly CYC
-samples per engine cycle, i.e. at the common reference of 4000 rpm, but designed at its own real sample
+Engines: see KINDS. The car has 8 cylinders, a flat-plane crank and two exhaust banks. Every rpm band is rendered with
+exactly `cyc` samples per engine cycle, i.e. at the reference rpm of its kind (4000 for the car), but designed at its own real sample
 rate. So all bands share pitch and phase, can be mixed sample-locked, and formants are correct when a
 band is played back at its own rpm. Filters are run over the periodic excitation until steady state,
 which makes the loop seam exact by construction.
@@ -60,6 +60,58 @@ def pipe(x, delay, refl, damp):
     return y
 
 AMP = [1.0, .72, .97, .80, 1.10, .70, .90, .84]; TIM = [0, 4.0, -2.2, 3.0, 1.2, -3.6, 1.8, -1.6]
+# The other vehicles. fire: crank angle of each cylinder. tau: length of a pulse in degrees, on and off the throttle. pipe: s and
+# reflection. form/off: (Hz, Q, level at low rpm, added at high rpm). knock: diesel clatter. whine: turbo, as an engine order.
+KINDS = {
+    "bike": dict(ref=4000, bands=[1400, 3400, 5600, 7800, 9800], cycles=48, fire=[0, 270], amp=[1.0, .93], tau=((13, 8), (20, 8)), wob=(.05, .14), pipe=(.0046, -.55),
+        body=((330, 420), (240, 220)), blevel=(.44, .44), form=[(210, 2.0, .55, 0), (470, 2.4, .55, 0), (930, 2.0, .38, .20), (1900, 1.8, .18, .26), (3500, 1.6, .06, .14)],
+        off=[(190, 2.0, .50, 0), (410, 2.4, .40, 0), (900, 2.0, .20, .05), (1700, 2.0, .08, .04)], intake=(420, 980, .34, .24, .09), hiss=(.09, .08), knock=0, whine=None, hp=(55, 150), top=7200, drive=1.2, peq=(1900, 2, 6)),
+    # Old cross-plane V8 with short open pipes: the pulses reach each side unevenly, which is the burble, and there is little to muffle them.
+    "buggy": dict(ref=3000, bands=[800, 1800, 3000, 4300, 5700], cycles=48, fire=[0, 86, 183, 268, 357, 455, 537, 634], amp=[1.0, .66, .90, 1.12, .62, .98, .74, 1.08], tau=((13, 6), (21, 8)), wob=(.10, .22), pipe=(.0052, -.60),
+        body=((260, 380), (200, 200)), blevel=(.50, .56), form=[(120, 1.8, .55, 0), (245, 2.2, .60, 0), (520, 2.2, .46, .08), (1080, 1.8, .30, .22), (2300, 1.6, .12, .20)],
+        off=[(115, 1.8, .55, 0), (235, 2.2, .45, 0), (560, 2.0, .26, .05), (1300, 1.8, .12, .05)], intake=(300, 720, .22, .16, .08), hiss=(.17, .12), knock=0, whine=None, hp=(36, 90), top=6800, drive=1.9, peq=(1500, 3, 6)),
+    "bus": dict(ref=1500, bands=[600, 1000, 1500, 1950, 2400], cycles=24, fire=[0, 120, 240, 360, 480, 600], amp=[1.0, .90, 1.06, .93, 1.03, .88], tau=((22, 6), (28, 6)), wob=(.05, .09), pipe=(.0125, -.45),
+        body=((190, 120), (160, 90)), blevel=(.62, .60), form=[(75, 1.6, .60, 0), (150, 2.0, .55, 0), (310, 2.0, .34, .10), (680, 1.6, .16, .10)],
+        off=[(75, 1.6, .55, 0), (150, 2.0, .45, 0), (320, 2.0, .24, .05)], intake=(170, 420, .16, .16, .05), hiss=(.10, .12), knock=(.34, .20), whine=(41, .012, .060), hp=(32, 22), top=5200, drive=1.0, peq=(900, 1, 3)),
+}
+def engine_of(kind, rpm, on):
+    k = KINDS[kind]; cyc = SR * 120 // k["ref"]; n = cyc * k["cycles"]; o = 0 if on else 1
+    rng = random.Random(rpm * 2 + on); fs = SR * rpm / k["ref"]; deg = cyc / 720.0; hi = (rpm - k["bands"][0]) / (k["bands"][-1] - k["bands"][0])
+    ex = [0.0] * n; intake = [0.0] * n; clat = [0.0] * n; tau = (k["tau"][o][0] + k["tau"][o][1] * hi) * deg
+    for c in range(k["cycles"]):
+        for ang, amp in zip(k["fire"], k["amp"]):
+            a = amp * (1 + rng.gauss(0, k["wob"][o] * (1.2 - .8 * hi))); t0 = c * cyc + (ang + rng.gauss(0, .6)) * deg
+            i0 = math.ceil(t0)
+            for j in range(int(tau * 9)):
+                u = (i0 + j - t0) / tau; ex[(i0 + j) % n] += a * u * math.exp(1 - u)
+            t1 = t0 + 200 * deg; i1 = math.ceil(t1); w = 95 * deg
+            for j in range(int(w)):
+                u = (i1 + j - t1) / w; intake[(i1 + j) % n] -= a * math.sin(math.pi * u) ** 2
+            if k["knock"]:  # the bang of late, hard combustion, heard through the block
+                i2 = math.ceil(t0 - 8 * deg); d = .0016 * fs; b = a * rng.uniform(.55, 1.25)
+                for j in range(int(d * 6)): clat[(i2 + j) % n] += b * rng.gauss(0, 1) * math.exp(-j / d)
+    noise = [rng.gauss(0, 1) for _ in range(n)]
+    ex = pipe(ex, max(2, int(k["pipe"][0] * fs)), k["pipe"][1], .55); flow = [abs(v) for v in ex]; m = sum(flow) / n
+    ns = [v * (.25 + .75 * f / m) for v, f in zip(noise, flow)]
+    dc = BQ("hp", 25 if kind == "bus" else 38, .7, fs); ex = norm(dc.run(ex), 1.0)
+    parts = [(norm(BQ("lp", k["body"][o][0] + k["body"][o][1] * hi, .8, fs).run(ex), 1), k["blevel"][o] - .12 * hi)]
+    for f, q, g, gh in k["form" if on else "off"]:
+        if f < fs * .42: parts.append((norm(BQ("bp", f, q, fs).run(ex), 1), g + gh * hi))
+    it = dc.run(intake); f1, f2, g0, g1, goff = k["intake"]
+    parts.append((norm(mix((BQ("bp", f1, 1.6, fs).run(it), 1), (BQ("bp", f2, 2.2, fs).run(it), .8)), 1), g0 + g1 * hi if on else goff))
+    hiss = mix((BQ("bp", 1300, .9, fs).run(ns), 1), (BQ("bp", min(3600, fs * .4), .8, fs).run(ns), .6))
+    parts.append((norm(hiss, 1), (k["hiss"][0] + k["hiss"][1] * hi) * (1 if on else .7)))
+    if k["knock"]:
+        cl = mix((BQ("bp", 1150, 1.4, fs).run(clat), 1), (BQ("bp", 2300, 1.6, fs).run(clat), .8), (BQ("bp", 3900, 1.2, fs).run(clat), .35))
+        parts.append((norm(cl, 1), (k["knock"][0] + (k["knock"][1] - k["knock"][0]) * hi) * (1 if on else .8)))
+    if k["whine"] and on:  # whole turns per cycle, so it loops
+        od, w0, w1 = k["whine"]; parts.append(([math.sin(2 * math.pi * od * i / cyc + .8 * math.sin(2 * math.pi * 3 * i / n)) for i in range(n)], (w0 + (w1 - w0) * hi) * 1.4))
+    y = sat(norm(mix(*parts), .8 if on else .55), k["drive"] if on else .8)
+    pf, p0, p1 = k["peq"]
+    if on and fs * .42 > pf: y = BQ("peq", pf, .5, fs, p0 + p1 * hi).run(y)
+    y = chain(y, BQ("hp", k["hp"][0] + k["hp"][1] * hi, .7, fs), BQ("lp", min(k["top"], fs * .44), .7, fs))
+    return norm(y, .20 if on else .15)
+
 def engine(rpm, on):
     rng = random.Random(rpm * 2 + on); fs = SR * rpm / 4000.0; deg = CYC / 720.0; hi = (rpm - 1000) / 6700.0
     banks = [[0.0] * N, [0.0] * N]; intake = [0.0] * N
@@ -130,6 +182,16 @@ def loops():
         p = h * n // 24; a = r.uniform(.8, 1)
         for j in range(3600): k[(p + j) % n] += a * (math.exp(-j / 700) * math.sin(2 * math.pi * 88 * j / fs + 2 * math.exp(-j / 200)) + .25 * nz[j] * math.exp(-j / 260))
     o["kerb"] = norm(BQ("lp", 1400, .7, fs).run(k), .20)
+    # Nitro: a roaring jet. Low burble you feel, a throaty band, and a hiss on top that flutters.
+    burn = bandmix(noise(n, 14), fs, [(70, 1.1, .9), (165, 1.3, 1), (390, 1.0, .75), (880, .9, .45)])
+    hiss = bandmix(noise(n, 15), fs, [(2400, .8, 1), (4600, .8, .7)])
+    burn = [a * b for a, b in zip(burn, lfo(n, 16, [41, 58, 77, 97], .55))]
+    hiss = [a * b for a, b in zip(hiss, lfo(n, 17, [23, 37, 61], .35))]
+    whine = [0.0] * n
+    for f, g in [(612, 1), (918, .5), (1530, .3)]:   # whole cycles per loop: no click at the seam
+        c = round(f * n / fs)
+        for i in range(n): whine[i] += g * math.sin(2 * math.pi * c * i / n + .6 * math.sin(2 * math.pi * 12 * i / n))
+    o["nitro"] = norm(sat(norm(mix((norm(burn, 1), .80), (norm(hiss, 1), .16), (norm(whine, 1), .05)), .4), 1.4), .19)
     return fs, o
 
 def shots():
@@ -151,6 +213,9 @@ def shots():
         f = (165, 210, 140)[i]
         o["pop%d" % i] = mix((mk(.14, lambda t: math.exp(-t * 55) * math.sin(2 * math.pi * (f * t + 1.5 * (1 - math.exp(-t * 90))))), .8),
                              (nshot(.14, 30 + i, lambda t: math.exp(-t * 75), [(520, 1.2, .8), (1250, 1.2, .6), (2700, 1, .3)]), .6))
+    # Air brakes: a hard valve click, then the pressure rushing out and dying away
+    air = nshot(.62, 50, lambda t: min(1, t * 160) * (math.exp(-t * 6.5) + .5 * math.exp(-t * 28)), [(1700, .8, .6), (3600, .7, 1), (6800, .8, .7)])
+    o["air_brake"] = norm(mix((air, 1), (nshot(.62, 51, lambda t: math.exp(-t * 130), [(420, 1.5, 1), (1100, 2, .6)]), .8)), .13)
     o["ui_tick"] = mix((mk(.045, lambda t: math.exp(-t * 130) * math.sin(2 * math.pi * 1250 * t)), .5), (nshot(.045, 40, lambda t: math.exp(-t * 400), [(3000, 1, 1)]), .12))
     o["ui_ok"] = mk(.16, lambda t: .4 * math.exp(-t * 28) * (math.sin(2 * math.pi * 660 * t) + .7 * math.sin(2 * math.pi * 990 * t) * (1 - math.exp(-t * 60))))
     o["light"] = mk(.22, lambda t: .45 * min(1, (.22 - t) * 25) * (math.sin(2 * math.pi * 520 * t) + .2 * math.sin(2 * math.pi * 1040 * t)))
@@ -167,6 +232,19 @@ def report(name, x):
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
+    if len(sys.argv) > 1:  # only these: loops, shots or a vehicle's engine, e.g. synth.py nitro bus air_brake
+        for k in sys.argv[1:]:
+            if k in KINDS:
+                for rpm in KINDS[k]["bands"]:
+                    for on in (1, 0): nm = "%s_%d_%s" % (k, rpm, "on" if on else "off"); report(nm, write(nm, engine_of(k, rpm, on), loop=True)); print()
+                continue
+            for make, lp in ((loops, True), (shots, False)):
+                fs, o = make()[:2]
+                if k in o: report(k, write(k, o[k], fs, loop=lp)); print()
+        sys.exit()
+    for k in KINDS:
+        for rpm in KINDS[k]["bands"]:
+            for on in (1, 0): nm = "%s_%d_%s" % (k, rpm, "on" if on else "off"); report(nm, write(nm, engine_of(k, rpm, on), loop=True)); print()
     for rpm in BANDS:
         for on in (1, 0):
             nm = "eng_%d_%s" % (rpm, "on" if on else "off"); x = write(nm, engine(rpm, on), loop=True); report(nm, x)

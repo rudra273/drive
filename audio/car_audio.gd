@@ -1,12 +1,11 @@
 extends Node
 ## All game sound. The engine is two players, on and off load. In each, AudioStreamSynchronized keeps five rpm
-## loops sample-locked; all are authored at 4000 rpm, so one pitch drives them and rpm crossfades never comb-filter.
+## loops sample-locked; all are authored at one reference rpm, so one pitch drives them and rpm crossfades never comb-filter.
 ## Load changes go through player volume, which the mixer ramps, so throttle stabs do not tick.
-## Voices: 2 engine, squeal, road, loose ground, wind, kerb (silent ones stop), shift, impact, pops, UI.
+## Voices: 2 engine, squeal, road, loose ground, wind, kerb, nitro (silent ones stop), shift, impact, pops or air brakes, UI.
+## Which engine it is comes from the "sound" entry of vehicle/registry.gd; the last one is let go when another is chosen.
 
 const DIR := "res://audio/wav/"
-const BANDS := [1000.0, 2300.0, 4000.0, 5800.0, 7700.0]
-const REF_RPM := 4000.0
 const SILENT := -60.0
 ## Frames repeated after each loop's end by audio/src/synth.py.
 const GUARD := 16
@@ -15,12 +14,22 @@ var car: RigidBody3D
 var effects: Node
 ## 0 outside, 1 inside the cabin.
 var inside := 0.0
+## 0 in the open, 1 in a tunnel.
+var echo := 0.0
 var running := false
 
 var _engine := AudioStreamPlayer.new()
 var _engine_off := AudioStreamPlayer.new()
 var _sync := AudioStreamSynchronized.new()
 var _sync_off := AudioStreamSynchronized.new()
+var _bands := PackedFloat32Array()
+var _ref := 4000.0
+var _loud := Vector2(900.0, 7000.0)
+var _pop_rpm := 4200.0 ## 0 = no pops
+var _air: AudioStream ## air brakes, or null
+var _air_held := 0.0
+var _tyre_load := 3500.0
+var _shift_pitch := 1.0
 var _db := PackedFloat32Array()
 var _loops := {}
 var _shift := AudioStreamPlayer.new()
@@ -39,22 +48,19 @@ var _limit_phase := 0.0
 var _was_throttle := 0.0
 var _overrun := 0.0
 var _low: AudioEffectLowPassFilter
+var _hall: AudioEffectReverb
+var _hall_bus := 0
+var _wet := -1.0
 var _fade := 0.0
 var _buzz_t := 0.0
+var _roar := 0.0
 
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
 	_make_buses()
-	_db.resize(BANDS.size())
-	_db.fill(SILENT)
-	for q: AudioStreamSynchronized in [_sync, _sync_off]:
-		q.stream_count = BANDS.size()
-		for b in BANDS.size():
-			q.set_sync_stream(b, _looped("eng_%d_%s" % [int(BANDS[b]), "on" if q == _sync else "off"]))
-			q.set_sync_stream_volume(b, SILENT)
 	_add(_engine, _sync, "Engine", SILENT)
 	_add(_engine_off, _sync_off, "Engine", SILENT)
-	for n: String in ["squeal", "asphalt", "gravel", "wind", "kerb"]:
+	for n: String in ["squeal", "asphalt", "gravel", "wind", "kerb", "nitro"]:
 		var p := AudioStreamPlayer.new()
 		_add(p, _looped(n), "World", SILENT)
 		_loops[n] = p
@@ -74,11 +80,22 @@ func _ready() -> void:
 	_volumes()
 
 func _make_buses() -> void:
-	for n: String in ["Engine", "World"]:
+	for n: String in ["Hall", "Engine", "World"]: # a bus can only send to one before it
 		if AudioServer.get_bus_index(n) < 0:
 			AudioServer.add_bus()
 			AudioServer.set_bus_name(AudioServer.bus_count - 1, n)
-			AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master")
+			AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master" if n == "Hall" else "Hall")
+	_hall_bus = AudioServer.get_bus_index("Hall")
+	if AudioServer.get_bus_effect_count(_hall_bus) == 0:
+		var r := AudioEffectReverb.new()
+		r.room_size = 0.72
+		r.damping = 0.45
+		r.hipass = 0.12
+		r.predelay_msec = 28.0
+		r.spread = 0.8
+		AudioServer.add_bus_effect(_hall_bus, r)
+	_hall = AudioServer.get_bus_effect(_hall_bus, 0) as AudioEffectReverb
+	AudioServer.set_bus_effect_enabled(_hall_bus, 0, false)
 	var e := AudioServer.get_bus_index("Engine")
 	if AudioServer.get_bus_effect_count(e) == 0:
 		AudioServer.add_bus_effect(e, AudioEffectLowPassFilter.new())
@@ -107,11 +124,34 @@ func _add(p: AudioStreamPlayer, s: AudioStream, bus: String, db: float) -> void:
 	p.volume_db = db
 	add_child(p)
 
-func setup(c: RigidBody3D, fx: Node) -> void:
+## Called again for every vehicle that is chosen.
+func setup(c: RigidBody3D, fx: Node, cfg: Dictionary) -> void:
 	car = c
 	effects = fx
+	_engine.stop()
+	_engine_off.stop()
+	_pop.stop()
+	_bands = PackedFloat32Array(cfg.bands)
+	_ref = cfg.ref
+	_loud = Vector2(cfg.loud[0], cfg.loud[1])
+	_pop_rpm = cfg.pops
+	_tyre_load = cfg.tyre_load
+	_shift_pitch = cfg.shift
+	_air = load(DIR + "air_brake.wav") if cfg.air else null
+	_air_held = 0.0
+	_rpm = car.rpm
+	_load = 0.0
+	_overrun = 0.0
+	_db.resize(_bands.size())
+	_db.fill(SILENT)
+	for q: AudioStreamSynchronized in [_sync, _sync_off]:
+		q.stream_count = _bands.size()
+		for b in _bands.size():
+			q.set_sync_stream(b, _looped("%s_%d_%s" % [cfg.engine, int(_bands[b]), "on" if q == _sync else "off"]))
+			q.set_sync_stream_volume(b, SILENT)
 	car.connect("gear_changed", _on_gear)
 	car.connect("impact", _on_impact)
+	car.connect("nitro_changed", _on_nitro)
 
 func start_engine() -> void:
 	running = true
@@ -132,9 +172,9 @@ func voices() -> int:
 
 func _on_gear(_g: int) -> void:
 	if running:
-		_shift.pitch_scale = randf_range(0.93, 1.06)
+		_shift.pitch_scale = randf_range(0.93, 1.06) * _shift_pitch
 		_shift.play()
-		if _load > 0.6 and _rpm > 4500.0:
+		if _pop_rpm > 0.0 and _load > 0.6 and _rpm > _pop_rpm * 1.07:
 			_bang(-7.0)
 
 func _bang(db: float) -> void:
@@ -169,7 +209,22 @@ func _process(dt: float) -> void:
 		_engine_off.play()
 	_engine_mix(dt)
 	_world_mix()
+	_nitro_mix(dt)
+	if _air:
+		_air_brakes(dt)
 	_kerb_buzz(dt)
+	_echo_mix()
+
+## Tunnel echo. Switched off in the open, where it costs nothing.
+func _echo_mix() -> void:
+	var wet := echo * 0.20 * (1.0 - inside * 0.4)
+	if absf(wet - _wet) < 0.004:
+		return
+	if (wet > 0.0) != (_wet > 0.0):
+		AudioServer.set_bus_effect_enabled(_hall_bus, 0, wet > 0.0)
+	_wet = wet
+	_hall.wet = wet
+	_hall.dry = 1.0 - wet * 0.35
 
 func _engine_mix(dt: float) -> void:
 	_rpm = lerpf(_rpm, maxf(car.rpm, 500.0), 1.0 - exp(-dt * 30.0))
@@ -178,33 +233,35 @@ func _engine_mix(dt: float) -> void:
 	if car.on_limiter:
 		_limit_phase = fmod(_limit_phase + dt * 15.0, 1.0)
 		cut = 0.35 if _limit_phase < 0.5 else 1.0
-	_engine.pitch_scale = clampf(_rpm / REF_RPM, 0.1, 3.0)
+	_engine.pitch_scale = clampf(_rpm / _ref, 0.1, 3.0)
 	_engine_off.pitch_scale = _engine.pitch_scale
-	var top := BANDS.size() - 1
+	var top := _bands.size() - 1
 	var b := 0
-	while b < top - 1 and _rpm > BANDS[b + 1]:
+	while b < top - 1 and _rpm > _bands[b + 1]:
 		b += 1
-	var k := smoothstep(0.0, 1.0, clampf(inverse_lerp(BANDS[b], BANDS[b + 1], _rpm), 0.0, 1.0))
+	var k := smoothstep(0.0, 1.0, clampf(inverse_lerp(_bands[b], _bands[b + 1], _rpm), 0.0, 1.0))
 	_on = move_toward(_on, sqrt(clampf(_load * 1.15, 0.0, 1.0)) * cut, dt * 14.0)
 	_off = move_toward(_off, sqrt(1.0 - _load) * 0.72, dt * 14.0)
-	for i in BANDS.size():
+	for i in _bands.size():
 		# Bands are phase-locked, so linear weights (not equal-power) keep the level constant.
 		var w := (1.0 - k) if i == b else k if i == b + 1 else 0.0
 		_voice(i, w)
-	var loud := lerpf(-5.5, -1.0, smoothstep(900.0, 7000.0, _rpm)) + lerpf(-3.0, 0.0, _load)
+	var loud := lerpf(-5.5, -1.0, smoothstep(_loud.x, _loud.y, _rpm)) + lerpf(-3.0, 0.0, _load)
 	loud += linear_to_db(maxf(_fade, 0.001)) + 1.5
 	_engine.volume_db = loud + linear_to_db(maxf(_on, 0.001))
 	_engine_off.volume_db = loud + linear_to_db(maxf(_off, 0.001))
 	_low.cutoff_hz = lerpf(18000.0, 2600.0 + 2200.0 * _load, inside)
 	# Unburnt fuel after lifting off at high rpm: a short irregular run of soft pops.
+	if _pop_rpm <= 0.0:
+		return
 	var pedal: float = car.throttle
-	if _was_throttle > 0.6 and pedal < 0.1 and _rpm > 4200.0:
+	if _was_throttle > 0.6 and pedal < 0.1 and _rpm > _pop_rpm:
 		_overrun = randf_range(0.5, 1.1)
 		_was_throttle = 0.0
 	_was_throttle = lerpf(_was_throttle, pedal, 1.0 - exp(-dt * 9.0)) if pedal < _was_throttle else pedal
 	_overrun = maxf(0.0, _overrun - dt)
 	_pop_t -= dt
-	if _overrun > 0.0 and _pop_t <= 0.0 and _rpm > 3000.0:
+	if _overrun > 0.0 and _pop_t <= 0.0 and _rpm > _pop_rpm * 0.71:
 		_pop_t = randf_range(0.05, 0.19)
 		_bang(-13.0)
 
@@ -221,17 +278,19 @@ func _world_mix() -> void:
 	var hard := 0.0
 	var loose := 0.0
 	var kerb := 0.0
-	for i in 4:
+	var n: int = car.wheels.size()
+	var each := 1.0 / n
+	for i in n:
 		var w: RefCounted = car.wheels[i]
 		if not w.grounded:
 			continue
 		if w.surface <= 1:
-			hard += 0.25
-			squeal = maxf(squeal, smoothstep(0.13, 0.95, w.slip_intensity) * clampf(float(w.load) / 3500.0, 0.25, 1.0))
+			hard += each
+			squeal = maxf(squeal, smoothstep(0.13, 0.95, w.slip_intensity) * clampf(float(w.load) / _tyre_load, 0.25, 1.0))
 			if w.surface == 1:
 				kerb = 1.0
 		elif w.surface < 5:
-			loose += 0.25
+			loose += each
 	var rush := clampf(v / 60.0, 0.0, 1.2)
 	var cab := 1.0 - inside * 0.45
 	_level("squeal", squeal * 0.62 * cab, 0.88 + 0.16 * squeal + 0.10 * rush)
@@ -240,6 +299,29 @@ func _world_mix() -> void:
 	_level("wind", pow(rush, 1.9) * 0.62 * cab, 0.75 + 0.55 * rush)
 	# Rib spacing 0.6 m, 8 ribs per second at pitch 1.
 	_level("kerb", kerb * smoothstep(1.0, 9.0, v) * 0.75, clampf(v / 0.6 / 8.0, 0.4, 3.2))
+
+## A jet of burning gas over the engine. It leaps in with a bang and dies away.
+func _nitro_mix(dt: float) -> void:
+	_roar = move_toward(_roar, 1.0 if car.nitro_active else 0.0, dt * (9.0 if car.nitro_active else 4.0))
+	_level("nitro", _roar * 0.75 * (1.0 - inside * 0.35), 0.90 + 0.14 * _roar + 0.10 * clampf(car.speed / 60.0, 0.0, 1.0))
+
+## Air brakes let their pressure go when the pedal comes up: louder the longer and harder it was held.
+func _air_brakes(dt: float) -> void:
+	var pedal: float = maxf(car.brake, car.handbrake) if car.gear >= 0 else 0.0
+	if pedal > 0.12:
+		_air_held = minf(_air_held + dt * (0.6 + pedal), 1.5)
+	elif _air_held > 0.0:
+		if _air_held > 0.2:
+			_pop.stream = _air
+			_pop.pitch_scale = randf_range(0.94, 1.05)
+			_pop.volume_db = lerpf(-20.0, -7.0, _air_held / 1.5) - inside * 3.0
+			_pop.play()
+		_air_held = 0.0
+
+func _on_nitro(on: bool) -> void:
+	if running and on:
+		_bang(-5.0)
+		buzz(45, 0.5)
 
 func _level(n: String, gain: float, pitch: float) -> void:
 	var p: AudioStreamPlayer = _loops[n]

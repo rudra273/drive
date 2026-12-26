@@ -15,6 +15,8 @@ R("E1", "L1", "country", [(640, 330), (500, 480), (525, 660)], name="Lake Road")
 R("VN", "M1", "lane", [(75, -330)], name="Chapel Lane"); R("M1", "N1", "lane", [(40, -800)], name="Chapel Lane North"); R("VS", "S1", "lane", [(35, 430), (-95, 660)], name="Green Lane"); R("P1", "H1", "lane", [(-560, -800), (-575, -640)], name="Beacon Lane"); R("H1", "VN", "lane", [(-330, -450), (-170, -212)], name="Beacon Hill")
 R("E1", "R1", "lane", [(850, 190), (1000, 320)], name="Brook Lane"); R("K1", "R1", "lane", [(1080, -390), (1195, -160), (1130, 90)], name="East Lane"); R("R1", "L2", "lane", [(1200, 560), (1165, 740)], name="Mere Lane"); R("L2", "L1", "lane", [(880, 965), (660, 862)], name="Water Lane")
 R("HF", "H1", "dirt", [(-690, -130), (-705, -300), (-585, -400)], name="Beacon Track"); R("VS", "S2", "dirt", [(-260, 325), (-470, 470), (-600, 680)], name="Harvest Track"); R("M1", "K1", "dirt", [(250, -500), (560, -520), (740, -430)], name="Ford Track"); R("S1", "L1", "dirt", [(10, 1070), (240, 1130), (480, 1020)], name="Down Track")
+w.exit("west", "F1", (-1330, -194), 276.52, to="desert", to_exit="east", y=50., col=(.62, .58, .50, 1.), verge=(.46, .43, .32))
+w.exit("north", "N1", (212, -1330), 4., to="hills", to_exit="south", y=55., col=(.62, .58, .50, 1.), verge=(.46, .43, .32))
 # ------------------------------------------------------------------ 2. ground before roads
 WL = 22.; LC = (805., 600.); ST = spline([(500, -1400), (560, -1180), (500, -1030), (545, -880), (470, -720), (500, -520), (400, -300), (425, -80), (385, 120), (440, 300), (545, 420), (660, 520), (720, 570)], 6.); SLEN = np.linalg.norm(np.diff(ST, axis=0), axis=1).sum()
 def slev(s): return np.interp(s / SLEN, [0, .28, .70, .93, 1], [88, 58, 38.5, WL + .1, WL])

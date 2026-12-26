@@ -9,11 +9,11 @@ signal look_back_changed(on: bool)
 
 const KEYS := {
 	"dr_throttle": [KEY_W, KEY_UP], "dr_brake": [KEY_S, KEY_DOWN], "dr_left": [KEY_A, KEY_LEFT], "dr_right": [KEY_D, KEY_RIGHT],
-	"dr_handbrake": [KEY_SPACE], "dr_up": [KEY_E], "dr_down": [KEY_Q], "dr_camera": [KEY_C], "dr_reset": [KEY_R], "dr_pause": [KEY_ESCAPE, KEY_P], "dr_look": [KEY_B],
+	"dr_handbrake": [KEY_SPACE], "dr_up": [KEY_E], "dr_down": [KEY_Q], "dr_camera": [KEY_C], "dr_reset": [KEY_R], "dr_pause": [KEY_ESCAPE, KEY_P], "dr_look": [KEY_B], "dr_nitro": [KEY_SHIFT, KEY_N],
 }
 const PADS := {
 	"dr_handbrake": JOY_BUTTON_B, "dr_up": JOY_BUTTON_RIGHT_SHOULDER, "dr_down": JOY_BUTTON_LEFT_SHOULDER,
-	"dr_camera": JOY_BUTTON_Y, "dr_reset": JOY_BUTTON_BACK, "dr_pause": JOY_BUTTON_START, "dr_look": JOY_BUTTON_RIGHT_STICK,
+	"dr_camera": JOY_BUTTON_Y, "dr_reset": JOY_BUTTON_BACK, "dr_pause": JOY_BUTTON_START, "dr_look": JOY_BUTTON_RIGHT_STICK, "dr_nitro": JOY_BUTTON_A,
 }
 const AXES := {"dr_throttle": [JOY_AXIS_TRIGGER_RIGHT, 1.0], "dr_brake": [JOY_AXIS_TRIGGER_LEFT, 1.0]}
 
@@ -58,6 +58,7 @@ func clear() -> void:
 		car.brake = 0.0
 		car.steer = 0.0
 		car.handbrake = 0.0
+		car.nitro = false
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not active or event.is_echo():
@@ -101,10 +102,14 @@ func _physics_process(dt: float) -> void:
 	var ex_throttle := 0.0
 	var ex_brake := 0.0
 	var ex_hand := 0.0
+	var nitro := Input.is_action_pressed("dr_nitro")
 	if touch and touch.visible:
 		ex_throttle = touch.throttle
 		ex_brake = touch.brake
 		ex_hand = touch.handbrake
+		nitro = nitro or touch.nitro
+		touch.nitro_level = car.nitro_level
+		touch.nitro_burning = car.nitro_active
 		if touch.steer_is_digital():
 			digital = clampf(digital + touch.steer, -1.0, 1.0)
 		else:
@@ -120,6 +125,10 @@ func _physics_process(dt: float) -> void:
 	car.throttle = maxf(_throttle, ex_throttle)
 	car.brake = maxf(_brake, ex_brake)
 	car.handbrake = maxf(Input.get_action_strength("dr_handbrake"), ex_hand)
+	car.nitro = nitro and car.nitro_enabled
+	if car.nitro and car.brake < 0.05:
+		# The thumb that presses the button has just left the pedal, so nitro is full throttle too.
+		car.throttle = 1.0
 
 ## Keys ramp in; analogue triggers follow almost at once.
 func _pedal(now: float, want: float, dt: float) -> float:
