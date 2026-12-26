@@ -3,9 +3,9 @@ extends Control
 
 const UI := preload("res://ui/apex_ui.gd")
 const RoadMap := preload("res://ui/road_map.gd")
-const ARC_R := 620.0
-const ARC_HALF := 0.375
-const SEGS := 40
+const RING := preload("res://ui/rev_ring.gdshader")
+const RING_R := 122.0
+const RING_REACH := 132.0
 ## Open-world map: canvas units per metre standing still and at speed.
 const ZOOM_NEAR := 0.46
 const ZOOM_FAR := 0.27
@@ -13,14 +13,17 @@ const ZOOM_FAR := 0.27
 var car: RigidBody3D
 var timer: RefCounted
 var timing := false
-var right_limit := 1200.0
+## Without touch controls there are no pedals to look at, so small bars show the inputs instead.
+var touch := false
 
 class Layer extends Node2D:
 	var painter: Callable
 	func _draw() -> void:
 		painter.call(self)
 
-var _tacho := Layer.new()
+var _ring := ColorRect.new()
+var _ring_mat := ShaderMaterial.new()
+var _dial := Layer.new()
 var _speed := Layer.new()
 var _bars := Layer.new()
 var _lamps := Layer.new()
@@ -31,7 +34,6 @@ var _me := Layer.new()
 var _rival := Layer.new()
 var _msg := Label.new()
 var _fps := Label.new()
-var _lit := -1
 var _flash := false
 var _gear := -99
 var _kmh := -1
@@ -47,7 +49,7 @@ var _split_t := 0.0
 var _map_pts := PackedVector2Array()
 var _map_scale := 1.0
 var _map_off := Vector2.ZERO
-var _red_from := SEGS
+var _top_rpm := 8000.0
 ## Open worlds: one ready-made road mesh inside a clipping frame. Driving only moves, turns and scales it.
 var _open := false
 var _frame := Control.new()
@@ -62,7 +64,12 @@ var _t := 0.0
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
-	_tacho.painter = _draw_tacho
+	_dial.painter = _draw_dial
+	_ring_mat.shader = RING
+	_ring.material = _ring_mat
+	_ring.mouse_filter = MOUSE_FILTER_IGNORE
+	_ring.size = Vector2.ONE * 316.0
+	add_child(_ring)
 	_speed.painter = _draw_speed
 	_bars.painter = _draw_bars
 	_lamps.painter = _draw_lamps
@@ -73,13 +80,13 @@ func _ready() -> void:
 	_open_me.painter = _draw_me
 	_rival.painter = _draw_rival
 	_open_rival.painter = _draw_rival
-	for l: Layer in [_tacho, _speed, _bars, _lamps, _lap, _delta, _map]:
+	for l: Layer in [_dial, _speed, _bars, _lamps, _lap, _delta, _map]:
 		add_child(l)
 	_map.add_child(_rival)
 	_map.add_child(_me)
 	_frame.clip_contents = true
 	_frame.mouse_filter = MOUSE_FILTER_IGNORE
-	_frame.draw.connect(func() -> void: _frame.draw_style_box(UI.box(Color(UI.PLATE, 0.62), 4), Rect2(Vector2.ZERO, _frame.size)))
+	_frame.draw.connect(func() -> void: _frame.draw_style_box(_glass(), Rect2(Vector2.ZERO, _frame.size)))
 	_frame.hide()
 	add_child(_frame)
 	var m := RoadMap.material(8.0, 5.0, 17.0)
@@ -104,6 +111,9 @@ func _ready() -> void:
 
 func setup(c: RigidBody3D, t: RefCounted) -> void:
 	car = c
+	# The scale ends on the first whole thousand past the limiter.
+	_top_rpm = ceilf(maxf(car.redline, 1000.0) * 1.02 / 1000.0) * 1000.0
+	_ring_mat.set_shader_parameter("red_from", car.redline * 0.945 / _top_rpm)
 	timer = t
 	timer.sector_done.connect(func(i: int, time: float, diff: float) -> void:
 		_split_text = "S%d  %.2f" % [i + 1, time] + ("  " + UI.delta_text(diff) if diff != 0.0 else "")
@@ -132,23 +142,25 @@ func set_timing(on: bool) -> void:
 	_lap.visible = on
 	_delta.visible = on
 	_split_t = 0.0
+	layout()
 
 func layout() -> void:
 	var s := UI.safe_rect(get_tree())
 	var mid := roundf(get_tree().root.get_visible_rect().size.x * 0.5)
-	for l: Layer in [_tacho, _speed, _bars, _lamps, _delta]:
-		l.position = Vector2(mid, s.position.y)
+	var hub := Vector2(s.end.x - UI.GAUGE.x * 0.5, s.position.y + RING_R + 10.0)
+	_ring.position = hub - _ring.size * 0.5
+	for l: Layer in [_dial, _speed, _bars, _lamps]:
+		l.position = hub
+	_bars.visible = not touch
+	_delta.position = Vector2(mid, s.position.y - 170.0)
 	_lap.position = s.position
+	# Free Roam has no lap panel, so the map takes its corner and can be bigger.
+	var corner := s.position + Vector2(300.0 if timing else 0.0, 0.0)
 	_fps.position = Vector2(s.position.x, s.position.y + 172)
 	if _open:
-		# Free Roam has no lap panel, so the map takes its place and can be bigger.
 		_frame.size = Vector2(200, 160) if timing else Vector2(286, 206)
-		_frame.position = s.position
-		if timing:
-			_frame.position = Vector2(minf(right_limit, s.end.x) - _frame.size.x - 22, s.position.y)
-			if _frame.position.x < mid + 270.0:
-				_frame.position = Vector2(s.end.x - _frame.size.x, s.position.y + 112)
-		else:
+		_frame.position = corner
+		if not timing:
 			_fps.position.y = s.position.y + 216
 		_open_me.position = _frame.size * 0.5
 		_frame.queue_redraw()
@@ -159,9 +171,7 @@ func layout() -> void:
 		var room := Vector2(196, 150)
 		_map_scale = minf(room.x / maxf(box.size.x, 1.0), room.y / maxf(box.size.y, 1.0))
 		_map_off = -box.get_center() * _map_scale + room * 0.5
-		_map.position = Vector2(minf(right_limit, s.end.x) - room.x - 26, s.position.y + 8)
-		if _map.position.x < mid + 270.0: # narrow screens: under the button row instead
-			_map.position = Vector2(s.end.x - room.x - 8, s.position.y + 112)
+		_map.position = corner + Vector2(12, 8)
 	for l: Node in get_children():
 		if l is Layer:
 			(l as Layer).queue_redraw()
@@ -171,7 +181,7 @@ func message(text: String, seconds: float = 2.0, color: Color = UI.TEXT) -> void
 		_msg.text = text
 		_msg.add_theme_color_override("font_color", color)
 		_msg.reset_size()
-		_msg.position = Vector2((size.x - _msg.get_combined_minimum_size().x) * 0.5, 238)
+		_msg.position = Vector2((size.x - _msg.get_combined_minimum_size().x) * 0.5, 84)
 		_msg.show()
 	_msg_t = seconds
 
@@ -179,16 +189,12 @@ func _process(dt: float) -> void:
 	if car == null or not is_visible_in_tree():
 		return
 	_t += dt
-	# rev arc
 	_rpm = lerpf(_rpm, car.rpm, 1.0 - exp(-dt * 22.0))
-	var red: float = maxf(car.redline, 1000.0)
-	_red_from = int(SEGS * 0.90)
-	var lit := clampi(int(_rpm / (red * 1.02) * SEGS), 0, SEGS)
-	var flash: bool = _rpm > red * 0.955 and fmod(_t, 0.12) < 0.06 and car.gear > 0
-	if lit != _lit or flash != _flash:
-		_lit = lit
+	var flash: bool = _rpm > car.redline * 0.955 and fmod(_t, 0.12) < 0.06 and car.gear > 0
+	_ring_mat.set_shader_parameter("rev", clampf(_rpm / _top_rpm, 0.0, 1.0))
+	if flash != _flash:
 		_flash = flash
-		_tacho.queue_redraw()
+		_ring_mat.set_shader_parameter("flash", 1.0 if flash else 0.0)
 	var k := 3.6 if Settings.values["units_kmh"] else 2.23694
 	var kmh := int(roundf(absf(car.speed) * k))
 	if kmh != _kmh or car.gear != _gear:
@@ -245,60 +251,34 @@ func set_rival(p: Vector3, on: bool) -> void:
 	elif on:
 		_rival.position = Vector2(p.x, p.z) * _map_scale + _map_off
 
-func _arc_pt(a: float, r: float) -> Vector2:
-	return Vector2(sin(a) * r, ARC_R + 14.0 - cos(a) * r)
+static func _glass() -> StyleBoxFlat:
+	var b := UI.box(Color(UI.PLATE, 0.62), 12)
+	b.set_border_width_all(2)
+	b.border_color = Color(UI.TEXT, 0.35)
+	return b
 
-## The whole arc is one triangle array, so it costs a single draw call.
-func _draw_tacho(n: Node2D) -> void:
-	_tri_i.clear()
-	_tri_p.clear()
-	_tri_c.clear()
-	for i in 20:
-		var a := lerpf(-ARC_HALF - 0.012, ARC_HALF + 0.012, i / 20.0)
-		_cell(a, a + (ARC_HALF + 0.012) * 0.1, ARC_R - 28.0, ARC_R + 7.0, UI.PLATE)
-	var w := ARC_HALF * 2.0 / SEGS
-	for i in SEGS:
-		var a := -ARC_HALF + w * i
-		var c := Color(1, 1, 1, 0.17)
-		if i >= _red_from:
-			c = Color(UI.BAD, 0.40)
-		if _flash:
-			c = UI.BAD
-		elif i < _lit:
-			c = UI.BAD if i >= _red_from else UI.ACCENT if i >= int(SEGS * 0.76) else UI.TEXT
-		_cell(a + w * 0.12, a + w * 0.88, ARC_R - 20.0, ARC_R, c)
-	RenderingServer.canvas_item_add_triangle_array(n.get_canvas_item(), _tri_i, _tri_p, _tri_c)
-
-var _tri_i := PackedInt32Array()
-var _tri_p := PackedVector2Array()
-var _tri_c := PackedColorArray()
-
-func _cell(a0: float, a1: float, r0: float, r1: float, c: Color) -> void:
-	var o := _tri_p.size()
-	for p: Vector2 in [_arc_pt(a0, r0), _arc_pt(a1, r0), _arc_pt(a1, r1), _arc_pt(a0, r1)]:
-		_tri_p.append(p)
-		_tri_c.append(c)
-	for k: int in [0, 1, 2, 0, 2, 3]:
-		_tri_i.append(o + k)
+## Thousands of rpm around the inside of the ring. Drawn once.
+func _draw_dial(n: Node2D) -> void:
+	var f := UI.font(700)
+	var last := int(_top_rpm / 1000.0)
+	var red: float = (car.redline if car != null else 7400.0) * 0.945 / 1000.0
+	for i in last + 1:
+		var a := deg_to_rad(-RING_REACH + 2.0 * RING_REACH * i / last)
+		var c := Vector2(sin(a), -cos(a)) * (RING_R - 25.0)
+		n.draw_string(f, c + Vector2(-20, 6), str(i), HORIZONTAL_ALIGNMENT_CENTER, 40, 17, Color("ff8a80") if i >= red else UI.TEXT)
 
 func _draw_speed(n: Node2D) -> void:
-	# Trapezoid plate hanging under the arc: gear on the left, speed in the middle.
-	var plate := PackedVector2Array([Vector2(150, 142), Vector2(-150, 142)])
-	for i in 9:
-		plate.append(_arc_pt(lerpf(-0.285, 0.285, i / 8.0), ARC_R - 26.5))
-	n.draw_colored_polygon(plate, UI.PLATE)
-	var g := "R" if _gear < 0 else "N" if _gear == 0 else str(_gear)
-	n.draw_string(UI.font(700), Vector2(-142, 116), g, HORIZONTAL_ALIGNMENT_CENTER, 74, 82, UI.ACCENT)
-	n.draw_line(Vector2(-58, 54), Vector2(-58, 126), UI.LINE, 2.0)
 	var f := UI.font(700)
 	var txt := str(maxi(_kmh, 0))
-	var w := UI.mono_width(f, txt, 82)
-	UI.draw_mono(n, f, Vector2(84 - w, 116), txt, 82, UI.TEXT)
-	n.draw_string(UI.font(600), Vector2(90, 116), "km/h" if Settings.values["units_kmh"] else "mph", HORIZONTAL_ALIGNMENT_LEFT, 60, 24, UI.MUTED)
+	UI.draw_mono(n, f, Vector2(-UI.mono_width(f, txt, 88) * 0.5, 28), txt, 88, UI.TEXT)
+	n.draw_string(UI.font(600), Vector2(-40, 50), "km/h" if Settings.values["units_kmh"] else "mph", HORIZONTAL_ALIGNMENT_CENTER, 80, 19, UI.MUTED)
+	n.draw_style_box(UI.box(UI.ACCENT, 9), Rect2(-25, 60, 50, 54))
+	var g := "R" if _gear < 0 else "N" if _gear == 0 else str(_gear)
+	n.draw_string(f, Vector2(-25, 103), g, HORIZONTAL_ALIGNMENT_CENTER, 50, 46, UI.INK)
 
 func _draw_bars(n: Node2D) -> void:
-	var y := 150.0
-	var w := 144.0
+	var y := 156.0
+	var w := 100.0
 	n.draw_rect(Rect2(-w - 2, y, w, 8), Color(UI.INK, 0.75))
 	n.draw_rect(Rect2(2, y, w, 8), Color(UI.INK, 0.75))
 	n.draw_rect(Rect2(-2.0 - w * _bar_vals.y, y, w * _bar_vals.y, 8), UI.BAD)
@@ -308,15 +288,14 @@ func _draw_bars(n: Node2D) -> void:
 
 func _draw_lamps(n: Node2D) -> void:
 	var names := ["ABS", "TC", "ESC"]
-	var xs := [-282.0, -218.0, 218.0]
 	for i in 3:
 		var active := bool(_lamp_bits & (1 << i))
 		var enabled := bool(_lamp_bits & (8 << i))
-		var r := Rect2(xs[i] - 28.0, 86, 56, 34)
-		n.draw_style_box(UI.box(UI.ACCENT if active else UI.PLATE, 4), r)
-		n.draw_string(UI.font(700), Vector2(r.position.x, r.position.y + 25), names[i], HORIZONTAL_ALIGNMENT_CENTER, 56, 22, UI.INK if active else UI.MUTED if enabled else Color(UI.MUTED, 0.45))
+		var r := Rect2((i - 1) * 50.0 - 22.0, 122, 44, 25)
+		n.draw_style_box(UI.box(UI.ACCENT if active else UI.PLATE, 7), r)
+		n.draw_string(UI.font(700), Vector2(r.position.x, r.position.y + 19), names[i], HORIZONTAL_ALIGNMENT_CENTER, 44, 17, UI.INK if active else UI.MUTED if enabled else Color(UI.MUTED, 0.45))
 		if not enabled:
-			n.draw_line(r.position + Vector2(8, 26), r.position + Vector2(48, 8), Color(UI.MUTED, 0.8), 2.0)
+			n.draw_line(r.position + Vector2(6, 20), r.position + Vector2(38, 5), Color(UI.MUTED, 0.8), 2.0)
 
 func _draw_lap(n: Node2D) -> void:
 	if timer == null:
@@ -367,6 +346,7 @@ func _draw_rival(n: Node2D) -> void:
 func _draw_map(n: Node2D) -> void:
 	if _map_pts.size() < 3:
 		return
+	n.draw_style_box(_glass(), Rect2(-12, -8, 220, 166))
 	var pts := PackedVector2Array()
 	for p in _map_pts:
 		pts.append(p * _map_scale + _map_off)

@@ -11,6 +11,8 @@ const MUTED := Color("aebabd")
 const ACCENT := Color("ffc21a")
 const GOOD := Color("3ddc84")
 const BAD := Color("ff5245")
+## Corner kept for the rev ring, in canvas units from the safe edge.
+const GAUGE := Vector2(274, 300)
 
 static var _fonts := {}
 static var _theme: Theme

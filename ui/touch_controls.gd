@@ -1,6 +1,6 @@
 extends Control
 ## On-screen controls. Every finger owns one role from touch-down to lift, so any number can work together.
-## All parts are drawn once and only redrawn when their value visibly changes.
+## Everything is cut from one sheet (tools/make_controls.py), and only redrawn when its value visibly changes.
 
 signal shift_pressed(dir: int)
 signal camera_pressed
@@ -11,6 +11,28 @@ signal pause_pressed
 const UI := preload("res://ui/apex_ui.gd")
 enum Role { NONE, WHEEL, STEER_BTN, PEDAL, HAND, UP, DOWN, CAMERA, RESET, PAUSE }
 const WHEEL_LOCK := 2.1
+const SHEET := preload("res://ui/art/controls.png")
+## Regions printed by tools/make_controls.py, without the shadow or glow around each part.
+const CUT := {
+	"wheel": Rect2(36, 36, 504, 504),
+	"gas": Rect2(612, 36, 219, 441),
+	"gas_glow": Rect2(903, 36, 219, 441),
+	"brake": Rect2(36, 612, 294, 291),
+	"brake_glow": Rect2(402, 612, 294, 291),
+	"hand": Rect2(768, 612, 183, 183),
+	"key_tall": Rect2(1023, 612, 204, 249),
+	"hand_on": Rect2(36, 975, 183, 183),
+	"key_wide": Rect2(291, 975, 216, 144),
+	"reset": Rect2(549, 945, 117, 117),
+	"camera": Rect2(678, 945, 117, 117),
+	"pause": Rect2(807, 945, 117, 117),
+	"gas_stud": Rect2(936, 945, 39, 39),
+	"brake_stud": Rect2(987, 945, 39, 39),
+}
+## Rubber studs on each pedal: columns, rows, and the inward slant of its sides (as in make_controls.py).
+const STUDS := {"gas": [3, 6, 8.0, Vector2(146, 294)], "brake": [4, 3, 14.0, Vector2(196, 194)]}
+const SOFT := 36.0
+const THIN := 6.0
 
 ## -1..1, + right
 var steer := 0.0
@@ -40,29 +62,15 @@ var _cam_t := -1.0
 var _looking := false
 var _tilt := 0.0
 
-## A control at rest is a picture from one shared bake (all of them batch into a single draw call); it is
-## only drawn live, from vectors, while pressed.
 class Part extends Node2D:
 	var painter: Callable
 	var value := 0.0
-	var image := Sprite2D.new()
-	var baked := false
 	func put(v: float) -> void:
 		if absf(v - value) > 0.012 or (v != value and (v == 0.0 or v == 1.0)):
 			value = v
-			image.visible = baked and value <= 0.0
 			queue_redraw()
 	func _draw() -> void:
-		if not (baked and value <= 0.0):
-			painter.call(self, value)
-
-class Stencil extends Node2D:
-	var painter: Callable
-	func _draw() -> void:
-		painter.call(self, 0.0)
-
-var _bake: SubViewport
-var _premult := CanvasItemMaterial.new()
+		painter.call(self, value)
 
 var _p_wheel := Part.new()
 var _p_left := Part.new()
@@ -81,29 +89,16 @@ func _ready() -> void:
 	_p_wheel.painter = _draw_wheel
 	_p_left.painter = func(n: Node2D, v: float) -> void: _draw_arrow(n, _left_r, v, -1.0)
 	_p_right.painter = func(n: Node2D, v: float) -> void: _draw_arrow(n, _right_r, v, 1.0)
-	_p_throttle.painter = func(n: Node2D, v: float) -> void: _draw_pedal(n, _throttle_r, v, UI.GOOD, "GAS")
-	_p_brake.painter = func(n: Node2D, v: float) -> void: _draw_pedal(n, _brake_r, v, UI.BAD, "BRAKE")
+	_p_throttle.painter = func(n: Node2D, v: float) -> void: _draw_pedal(n, _throttle_r, v, "gas")
+	_p_brake.painter = func(n: Node2D, v: float) -> void: _draw_pedal(n, _brake_r, v, "brake")
 	_p_hand.painter = _draw_hand
 	_p_up.painter = func(n: Node2D, v: float) -> void: _draw_paddle(n, _up_r, v, true)
 	_p_down.painter = func(n: Node2D, v: float) -> void: _draw_paddle(n, _down_r, v, false)
 	_p_top.painter = _draw_top
 	_p_tilt.painter = _draw_tilt
-	_premult.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
-	_bake = SubViewport.new()
-	_bake.transparent_bg = true
-	_bake.disable_3d = true
-	_bake.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	add_child(_bake)
 	for p: Part in [_p_wheel, _p_left, _p_right, _p_throttle, _p_brake, _p_hand, _p_up, _p_down, _p_top, _p_tilt]:
+		p.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		add_child(p)
-		if p != _p_tilt:
-			var st := Stencil.new()
-			st.painter = p.painter
-			_bake.add_child(st)
-			p.set_meta("stencil", st)
-			p.image.material = _premult
-			p.image.region_enabled = true
-		p.add_child(p.image) # the tilt bar has no picture, but the node must still be freed with it
 	get_tree().root.size_changed.connect(layout)
 	visibility_changed.connect(release_all)
 	layout()
@@ -117,23 +112,26 @@ func layout() -> void:
 	mode = Settings.values["control"]
 	manual = not Settings.values["auto_gears"]
 	var b := s.end.y
-	_wheel_r = minf(76.0 * _u, s.size.y * 0.21)
+	_wheel_r = minf(88.0 * _u, s.size.y * 0.215)
 	_wheel_c = Vector2(s.position.x + _wheel_r + 14.0 * _u, b - _wheel_r - 6.0 * _u)
-	var pw := 78.0 * _u
-	var ph := minf(138.0 * _u, s.size.y * 0.37)
+	# Sizes follow the pictures, so nothing is ever stretched.
+	var ph := minf(158.0 * _u, s.size.y * 0.385)
+	var pw := ph * 146.0 / 294.0
 	_throttle_r = Rect2(s.end.x - pw, b - ph, pw, ph)
-	_brake_r = Rect2(s.end.x - pw * 2.0 - 12.0 * _u, b - ph * 0.80, pw, ph * 0.80)
-	var hs := 58.0 * _u
-	_hand_r = Rect2(_brake_r.position.x - hs - 14.0 * _u, b - hs, hs, hs)
-	var pad := Vector2(78.0, 52.0) * _u
+	var bp := Vector2(196.0, 194.0) * ph / 294.0
+	_brake_r = Rect2(_throttle_r.position.x - bp.x - 18.0 * _u, b - bp.y, bp.x, bp.y)
+	var hs := 64.0 * _u
+	_hand_r = Rect2(_brake_r.position.x - hs - 12.0 * _u, b - hs, hs, hs)
+	var pad := Vector2(78.0, 52.0) * _u # 3:2, like the picture
 	_up_r = Rect2(s.end.x - pad.x, _throttle_r.position.y - pad.y - 10.0 * _u, pad.x, pad.y)
-	var bs := Vector2(82.0, 100.0) * _u
+	var bs := Vector2(204.0, 249.0) / 249.0 * 104.0 * _u
 	_left_r = Rect2(s.position.x, b - bs.y, bs.x, bs.y)
 	_right_r = Rect2(s.position.x + bs.x + 10.0 * _u, b - bs.y, bs.x, bs.y)
 	var left_top := _wheel_c.y - _wheel_r if mode == "wheel" else _left_r.position.y if mode == "buttons" else b - 60.0 * _u
 	_down_r = Rect2(s.position.x, left_top - pad.y - 12.0 * _u, pad.x, pad.y)
 	var t := 50.0 * _u
-	_pause_r = Rect2(s.end.x - t, s.position.y, t, t)
+	# The corner belongs to the rev ring; the buttons sit beside it.
+	_pause_r = Rect2(s.end.x - UI.GAUGE.x - t - 4.0 * _u, s.position.y, t, t)
 	_cam_r = Rect2(_pause_r.position.x - t - 6.0 * _u, s.position.y, t, t)
 	_reset_r = Rect2(_cam_r.position.x - t - 6.0 * _u, s.position.y, t, t)
 	_p_wheel.position = _wheel_c
@@ -143,33 +141,9 @@ func layout() -> void:
 	_p_tilt.visible = mode == "tilt"
 	_p_up.visible = manual
 	_p_down.visible = manual
-	_rebake()
-	release_all()
-
-func _rebake() -> void:
-	var view := get_tree().root.get_visible_rect().size
-	var k := clampf(float(get_tree().root.size.y) / view.y, 0.5, 1.6)
-	_bake.size = Vector2i(view * k)
-	_bake.canvas_transform = Transform2D.IDENTITY.scaled(Vector2(k, k))
-	var tops := _reset_r.merge(_pause_r)
-	var boxes := {_p_wheel: Rect2(_wheel_c - Vector2.ONE * _wheel_r, Vector2.ONE * _wheel_r * 2.0), _p_left: _left_r, _p_right: _right_r,
-		_p_throttle: _throttle_r, _p_brake: _brake_r, _p_hand: _hand_r, _p_up: _up_r, _p_down: _down_r, _p_top: tops}
-	for p: Part in boxes:
-		var st := p.get_meta("stencil") as Stencil
-		st.visible = p.visible
-		st.position = _wheel_c if p == _p_wheel else Vector2.ZERO
-		st.queue_redraw()
-		var box: Rect2 = (boxes[p] as Rect2).grow(3.0)
-		p.image.texture = _bake.get_texture()
-		p.image.region_rect = Rect2(box.position * k, box.size * k)
-		p.image.scale = Vector2.ONE / k
-		p.image.position = box.get_center() - (_wheel_c if p == _p_wheel else Vector2.ZERO)
-		p.baked = true
-		p.value = 0.0
-		p.image.visible = true
+	for p: Part in [_p_wheel, _p_left, _p_right, _p_throttle, _p_brake, _p_hand, _p_up, _p_down, _p_top, _p_tilt]:
 		p.queue_redraw()
-	_p_tilt.queue_redraw()
-	_bake.render_target_update_mode = SubViewport.UPDATE_ONCE
+	release_all()
 
 ## Canvas point of a named control: used by tests to touch what the player sees.
 func point_of(what: String) -> Vector2:
@@ -187,10 +161,6 @@ func point_of(what: String) -> Vector2:
 		"camera": return _cam_r.get_center()
 		"reset": return _reset_r.get_center()
 	return _pause_r.get_center()
-
-## Left edge of the top button row, so the HUD can sit beside it.
-func top_row_left() -> float:
-	return _reset_r.position.x
 
 func release_all() -> void:
 	_fingers.clear()
@@ -284,6 +254,8 @@ func _process(dt: float) -> void:
 	var hand := 0.0
 	var side := 0.0
 	var holding := false
+	var up := 0.0
+	var down := 0.0
 	for id: int in _fingers:
 		var f: Dictionary = _fingers[id]
 		var p: Vector2 = f.pos
@@ -329,6 +301,11 @@ func _process(dt: float) -> void:
 	_p_throttle.put(throttle)
 	_p_brake.put(brake)
 	_p_hand.put(handbrake)
+	for id: int in _fingers:
+		if _fingers[id].role == Role.UP: up = 1.0
+		elif _fingers[id].role == Role.DOWN: down = 1.0
+	_p_up.put(up)
+	_p_down.put(down)
 
 ## Roll of the phone about its screen normal; + when the right side is lower.
 static func tilt_angle() -> float:
@@ -349,87 +326,75 @@ func _pressure(r: Rect2, p: Vector2) -> float:
 
 # --- drawing ---------------------------------------------------------------------------------------------
 
-func _plate(n: Node2D, r: Rect2, lit: float, edge: Color = UI.TEXT) -> void:
-	var s := UI.box(UI.PLATE.lerp(Color(0.16, 0.2, 0.22, 0.9), lit), int(7.0 * _u))
-	s.set_border_width_all(2)
-	s.border_color = Color(edge, 0.38 + 0.62 * lit)
-	s.anti_aliasing = true
-	n.draw_style_box(s, r)
+## Draws a part of the sheet so that its body fills `r`; shadow and glow spill over the edge.
+func _cut(n: Node2D, what: String, r: Rect2, edge: float = SOFT, tint: Color = Color.WHITE) -> void:
+	var c: Rect2 = CUT[what]
+	n.draw_texture_rect_region(SHEET, r.grow(edge * r.size.x / c.size.x), c.grow(edge), tint)
 
 func _draw_wheel(n: Node2D, _v: float) -> void:
-	var r := _wheel_r
-	n.draw_circle(Vector2.ZERO, r, Color(UI.INK, 0.42), true, -1.0, true)
-	n.draw_arc(Vector2.ZERO, r - 9.0 * _u, 0, TAU, 72, Color(UI.INK, 0.85), 17.0 * _u, true)
-	n.draw_arc(Vector2.ZERO, r - 1.0, 0, TAU, 72, Color(UI.TEXT, 0.55), 2.5, true)
-	n.draw_arc(Vector2.ZERO, r - 17.5 * _u, 0, TAU, 72, Color(UI.TEXT, 0.30), 2.0, true)
-	var hub := 21.0 * _u
-	var rim := r - 17.0 * _u
-	for a: float in [0.12, PI - 0.12, PI * 0.5]:
-		var d := Vector2.from_angle(a)
-		n.draw_line(d * hub * 0.8, d * rim, Color(UI.INK, 0.9), 13.0 * _u, true)
-		n.draw_line(d * hub * 1.15, d * (rim - 4.0), Color(UI.TEXT, 0.26), 2.0, true)
-	n.draw_circle(Vector2.ZERO, hub, Color(UI.INK, 0.95), true, -1.0, true)
-	n.draw_arc(Vector2.ZERO, hub, 0, TAU, 40, Color(UI.TEXT, 0.4), 2.0, true)
-	n.draw_arc(Vector2.ZERO, r - 9.0 * _u, -PI * 0.5 - 0.07, -PI * 0.5 + 0.07, 6, UI.ACCENT, 17.0 * _u, true)
+	_cut(n, "wheel", Rect2(-_wheel_r, -_wheel_r, _wheel_r * 2.0, _wheel_r * 2.0))
 
-func _draw_pedal(n: Node2D, r: Rect2, v: float, c: Color, text: String) -> void:
-	_plate(n, r, v * 0.5, c if v > 0.0 else UI.TEXT)
-	var pad := 6.0 * _u
-	var inner := r.grow(-pad)
+func _draw_pedal(n: Node2D, box: Rect2, v: float, what: String) -> void:
+	# Travels a little under the foot.
+	var r := Rect2(box.position + Vector2(0, 5.0 * _u * v), box.size)
+	_cut(n, what, r)
+	if v <= 0.0:
+		return
+	_cut(n, what + "_glow", r, SOFT, Color(1, 1, 1, 0.45 + 0.55 * v))
+	var cols: int = STUDS[what][0]
+	var rows: int = STUDS[what][1]
+	var art: Vector2 = STUDS[what][3]
+	var k := r.size.x / art.x
+	for i in rows:
+		# The row being reached fades in, so light pressure still shows.
+		var lit := clampf(v * rows - (rows - 1 - i), 0.0, 1.0)
+		if lit <= 0.0:
+			continue
+		var y := 36.0 + (art.y - 98.0) * i / (rows - 1.0)
+		var span := (art.x - 2.0 * float(STUDS[what][2]) * y / art.y - 56.0) / (cols - 1.0)
+		for j in cols:
+			var c := r.position + Vector2(art.x * 0.5 + (j - (cols - 1) * 0.5) * span, y) * k
+			_cut(n, what + "_stud", Rect2(c - Vector2.ONE * 13.0 * k, Vector2.ONE * 26.0 * k), 0.0, Color(1, 1, 1, lit))
+
+func _draw_key(n: Node2D, r: Rect2, v: float, what: String) -> Color:
+	_cut(n, what, r)
 	if v > 0.0:
-		var h := inner.size.y * v
-		n.draw_style_box(UI.box(Color(c, 0.80), int(4.0 * _u)), Rect2(inner.position.x, inner.end.y - h, inner.size.x, h))
-	var ribs := 5
-	for i in ribs:
-		var y := inner.position.y + inner.size.y * (0.16 + 0.56 * i / (ribs - 1.0))
-		n.draw_rect(Rect2(inner.position.x + 9.0 * _u, y - 1.5 * _u, inner.size.x - 18.0 * _u, 3.0 * _u), Color(UI.TEXT, 0.42))
-	var f := UI.font(700)
-	n.draw_string(f, Vector2(r.position.x, r.end.y - 11.0 * _u), text, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, int(13.0 * _u), UI.INK if v > 0.2 else UI.TEXT)
+		var s := UI.box(Color(UI.ACCENT, 0.16), int(11.0 * _u))
+		s.set_border_width_all(int(2.0 * _u))
+		s.border_color = UI.ACCENT
+		n.draw_style_box(s, r)
+	return UI.ACCENT if v > 0.0 else UI.TEXT
 
 func _draw_arrow(n: Node2D, r: Rect2, v: float, dir: float) -> void:
-	_plate(n, r, v, UI.ACCENT if v > 0.0 else UI.TEXT)
+	var col := _draw_key(n, r, v, "key_tall")
 	var c := r.get_center()
-	var s := 15.0 * _u
-	n.draw_polyline(PackedVector2Array([c + Vector2(-dir * s * 0.5, -s), c + Vector2(dir * s * 0.5, 0), c + Vector2(-dir * s * 0.5, s)]), UI.ACCENT if v > 0.0 else UI.TEXT, 5.0 * _u, true)
+	var s := 17.0 * _u
+	n.draw_polyline(PackedVector2Array([c + Vector2(-dir * s * 0.5, -s), c + Vector2(dir * s * 0.5, 0), c + Vector2(-dir * s * 0.5, s)]), col, 6.0 * _u, true)
 
 func _draw_paddle(n: Node2D, r: Rect2, v: float, up: bool) -> void:
-	_plate(n, r, v)
+	var col := _draw_key(n, r, v, "key_wide")
 	var c := r.get_center()
-	n.draw_line(c - Vector2(11.0 * _u, 0), c + Vector2(11.0 * _u, 0), UI.TEXT, 4.0 * _u)
+	n.draw_line(c - Vector2(11.0 * _u, 0), c + Vector2(11.0 * _u, 0), col, 4.5 * _u)
 	if up:
-		n.draw_line(c - Vector2(0, 11.0 * _u), c + Vector2(0, 11.0 * _u), UI.TEXT, 4.0 * _u)
+		n.draw_line(c - Vector2(0, 11.0 * _u), c + Vector2(0, 11.0 * _u), col, 4.5 * _u)
 
 func _draw_hand(n: Node2D, v: float) -> void:
-	var c := _hand_r.get_center()
-	var r := _hand_r.size.x * 0.5
-	n.draw_circle(c, r, UI.PLATE.lerp(UI.BAD, v * 0.7), true, -1.0, true)
-	n.draw_arc(c, r, 0, TAU, 48, Color(UI.TEXT, 0.4 + 0.5 * v), 2.0, true)
-	var ir := r * 0.46
-	n.draw_arc(c, ir, 0, TAU, 32, UI.TEXT, 2.2 * _u, true)
-	n.draw_arc(c, ir * 1.5, -0.75, 0.75, 12, UI.TEXT, 2.2 * _u, true)
-	n.draw_arc(c, ir * 1.5, PI - 0.75, PI + 0.75, 12, UI.TEXT, 2.2 * _u, true)
-	n.draw_string(UI.font(700), c + Vector2(-ir, 5.5 * _u), "P", HORIZONTAL_ALIGNMENT_CENTER, ir * 2.0, int(15.0 * _u), UI.TEXT)
+	_cut(n, "hand_on" if v > 0.5 else "hand", _hand_r)
 
 func _draw_top(n: Node2D, _v: float) -> void:
-	for r: Rect2 in [_pause_r, _cam_r, _reset_r]:
-		_plate(n, r, 0.0)
-	var c := _pause_r.get_center()
-	var k := _u
-	for x: float in [-5.0, 5.0]:
-		n.draw_rect(Rect2(c + Vector2(x - 2.0, -9) * k, Vector2(4, 18) * k), UI.TEXT)
-	c = _cam_r.get_center()
-	n.draw_rect(Rect2(c + Vector2(-13, -7) * k, Vector2(26, 17) * k), UI.TEXT, false, 2.4 * k)
-	n.draw_rect(Rect2(c + Vector2(-5, -11) * k, Vector2(10, 4) * k), UI.TEXT)
-	n.draw_arc(c + Vector2(0, 1.5) * k, 5.0 * k, 0, TAU, 24, UI.TEXT, 2.2 * k, true)
-	c = _reset_r.get_center()
-	n.draw_arc(c, 10.0 * k, -PI * 0.35, PI * 1.2, 28, UI.TEXT, 2.6 * k, true)
-	var tip := c + Vector2.from_angle(-PI * 0.35) * 10.0 * k
-	n.draw_colored_polygon(PackedVector2Array([tip + Vector2(-8, -5) * k, tip + Vector2(3, -5) * k, tip + Vector2(1, 6) * k]), UI.TEXT)
+	_cut(n, "pause", _pause_r, THIN)
+	_cut(n, "camera", _cam_r, THIN)
+	_cut(n, "reset", _reset_r, THIN)
 
 func _draw_tilt(n: Node2D, v: float) -> void:
 	var s := UI.safe_rect(get_tree())
-	var w := 170.0 * _u
-	var y := s.end.y - 16.0 * _u
-	n.draw_line(Vector2(s.position.x, y), Vector2(s.position.x + w, y), Color(UI.INK, 0.75), 12.0 * _u)
-	n.draw_line(Vector2(s.position.x + w * 0.5, y - 9.0 * _u), Vector2(s.position.x + w * 0.5, y + 9.0 * _u), UI.TEXT, 2.0 * _u)
-	n.draw_line(Vector2(s.position.x + w * 0.5, y), Vector2(s.position.x + w * v, y), UI.ACCENT, 6.0 * _u)
+	var r := Rect2(s.position.x, s.end.y - 30.0 * _u, 190.0 * _u, 26.0 * _u)
+	var plate := UI.box(Color(UI.INK, 0.72), int(13.0 * _u))
+	plate.set_border_width_all(2)
+	plate.border_color = Color(UI.TEXT, 0.45)
+	n.draw_style_box(plate, r)
+	var c := r.get_center()
+	var x := c.x + (v - 0.5) * (r.size.x - 26.0 * _u)
+	n.draw_line(c, Vector2(x, c.y), UI.ACCENT, 6.0 * _u)
+	n.draw_line(c - Vector2(0, 8.0 * _u), c + Vector2(0, 8.0 * _u), Color(UI.TEXT, 0.7), 2.0 * _u)
+	_cut(n, "gas_stud", Rect2(x - 10.0 * _u, c.y - 10.0 * _u, 20.0 * _u, 20.0 * _u), 0.0)

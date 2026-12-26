@@ -67,6 +67,9 @@ func _tour(dt: float) -> void:
 		return
 	_m.input.active = false
 	_spot_t -= dt
+	if _auto.get("noui", false): # what the display and controls cost: compare a run with and without
+		_m.hud.visible = false
+		_m.touch.visible = false
 	var spots := int(_auto.get("spots", 8))
 	if spots > 0 and _spot_t <= 0.0:
 		_spot += 1

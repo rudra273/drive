@@ -405,7 +405,7 @@ func _set_state(s: State) -> void:
 	var on_road := s == State.COUNTDOWN or s == State.DRIVING
 	hud.visible = on_road
 	touch.visible = on_road and (force_touch or DisplayServer.is_touchscreen_available() or OS.has_feature("mobile"))
-	hud.right_limit = touch.top_row_left() if touch.visible else 1e6
+	hud.touch = touch.visible
 	hud.layout()
 	input.active = s == State.DRIVING
 	quality.active = s == State.DRIVING
