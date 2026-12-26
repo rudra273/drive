@@ -90,5 +90,54 @@
 			"res://worlds/shaders/struct_dust.gdshader|s",
 			"res://worlds/shaders/sun_rays.gdshader|s"
 		]
+	},
+	"hills": {
+		"0": [
+			"res://worlds/kit_hills/shaders/hill_dust.gdshader|m",
+			"res://worlds/kit_nature/shaders/impostor_dust.gdshader|m",
+			"res://worlds/kit_nature/shaders/veg_dust.gdshader|m",
+			"res://worlds/shaders/desert_backdrop.gdshader|s",
+			"res://worlds/shaders/hills_road_0.gdshader|s",
+			"res://worlds/shaders/hills_terrain_0.gdshader|m",
+			"res://worlds/shaders/hills_terrain_hole_0.gdshader|m",
+			"res://worlds/shaders/hills_water.gdshader|s",
+			"res://worlds/shaders/link_tunnel.gdshader|s",
+			"res://worlds/shaders/prop_dust.gdshader|s",
+			"res://worlds/shaders/rock_dust.gdshader|m",
+			"res://worlds/shaders/struct_dust.gdshader|s",
+			"res://worlds/shaders/sun_rays.gdshader|s"
+		],
+		"1": [
+			"res://worlds/kit_hills/shaders/hill_dust.gdshader|m",
+			"res://worlds/kit_nature/shaders/impostor_dust.gdshader|m",
+			"res://worlds/kit_nature/shaders/veg_dust.gdshader|m",
+			"res://worlds/shaders/cover_dust.gdshader|m",
+			"res://worlds/shaders/desert_backdrop.gdshader|s",
+			"res://worlds/shaders/hills_road_1.gdshader|s",
+			"res://worlds/shaders/hills_terrain_1.gdshader|m",
+			"res://worlds/shaders/hills_terrain_hole_1.gdshader|m",
+			"res://worlds/shaders/hills_water.gdshader|s",
+			"res://worlds/shaders/link_tunnel.gdshader|s",
+			"res://worlds/shaders/prop_dust.gdshader|s",
+			"res://worlds/shaders/rock_dust.gdshader|m",
+			"res://worlds/shaders/struct_dust.gdshader|s",
+			"res://worlds/shaders/sun_rays.gdshader|s"
+		],
+		"2": [
+			"res://worlds/kit_hills/shaders/hill_dust.gdshader|m",
+			"res://worlds/kit_nature/shaders/impostor_dust.gdshader|m",
+			"res://worlds/kit_nature/shaders/veg_dust.gdshader|m",
+			"res://worlds/shaders/cover_dust.gdshader|m",
+			"res://worlds/shaders/desert_backdrop.gdshader|s",
+			"res://worlds/shaders/hills_road_2.gdshader|s",
+			"res://worlds/shaders/hills_terrain_2.gdshader|m",
+			"res://worlds/shaders/hills_terrain_hole_2.gdshader|m",
+			"res://worlds/shaders/hills_water.gdshader|s",
+			"res://worlds/shaders/link_tunnel.gdshader|s",
+			"res://worlds/shaders/prop_dust.gdshader|s",
+			"res://worlds/shaders/rock_dust.gdshader|m",
+			"res://worlds/shaders/struct_dust.gdshader|s",
+			"res://worlds/shaders/sun_rays.gdshader|s"
+		]
 	}
 }
