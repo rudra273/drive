@@ -330,6 +330,16 @@ func carry(change: Transform3D) -> void:
 		_last[i] = change * _last[i]
 		_last_half[i] = turn * _last_half[i]
 
+## For the dust of others (game/race_dust.gd): the same picture, shape, light and colours.
+func puff_material() -> ShaderMaterial:
+	return _puff_mat
+
+func puff_mesh() -> Mesh:
+	return _mm.mesh
+
+func dust_color(surface: int) -> Color:
+	return _dust[clampi(surface, 0, 4)] * Color(AIRY, AIRY, AIRY)
+
 ## The marks left on the other side of the line are out of sight for good.
 func drop_old_skids() -> void:
 	_old_skids.visible = false

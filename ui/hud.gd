@@ -9,10 +9,14 @@ const RING_REACH := 132.0
 ## Open-world map: canvas units per metre standing still and at speed.
 const ZOOM_NEAR := 0.46
 const ZOOM_FAR := 0.27
+## Closer in a race, to tell the cars of a pack apart.
+const RACE_ZOOM := 1.8
 
 var car: RigidBody3D
 var timer: RefCounted
 var timing := false
+## The race going on (game/race.gd), or null.
+var race: Node3D
 ## Without touch controls there are no pedals to look at, so small bars show the inputs instead.
 var touch := false
 
@@ -32,6 +36,9 @@ var _delta := Layer.new()
 var _map := Layer.new()
 var _me := Layer.new()
 var _rival := Layer.new()
+## One dot per rival of a race on each of the two maps.
+var _dots: Array[Layer] = []
+var _open_dots: Array[Layer] = []
 var _msg := Label.new()
 var _fps := Label.new()
 var _flash := false
@@ -85,6 +92,13 @@ func _ready() -> void:
 	_open_rival.painter = _draw_rival
 	for l: Layer in [_dial, _speed, _bars, _lamps, _lap, _delta, _map]:
 		add_child(l)
+	for i in 5:
+		for into: Array in [[_dots, _map], [_open_dots, _frame]]:
+			var dot := Layer.new()
+			dot.painter = _draw_dot
+			dot.hide()
+			(into[0] as Array[Layer]).append(dot)
+			(into[1] as Node).add_child(dot)
 	_map.add_child(_rival)
 	_map.add_child(_me)
 	_frame.clip_contents = true
@@ -97,6 +111,9 @@ func _ready() -> void:
 		if n is MeshInstance2D:
 			n.material = m
 		_frame.add_child(n)
+	for dot in _open_dots:
+		_frame.move_child(dot, -1) # over the roads
+	_frame.move_child(_open_me, -1) # and the player over everybody
 	_open_me.scale = Vector2.ONE * 1.3
 	for l: Label in [_msg, _fps]:
 		l.mouse_filter = MOUSE_FILTER_IGNORE
@@ -154,6 +171,17 @@ func set_timing(on: bool) -> void:
 	_split_t = 0.0
 	layout()
 
+## Place, laps and rivals instead of lap times. null puts the display back.
+func set_race(r: Node3D) -> void:
+	race = r
+	_route.visible = timing or race != null
+	_lap.visible = timing or race != null
+	_open_me.scale = Vector2.ONE * (1.0 if race != null else 1.3)
+	for i in _dots.size():
+		_dots[i].visible = race != null and i < race.rivals.size()
+		_open_dots[i].visible = _dots[i].visible
+	layout()
+
 ## Without touch controls the level is a bar under the pedals; with them it is on the button itself.
 func set_nitro_on(on: bool) -> void:
 	_nitro_on = on
@@ -167,15 +195,17 @@ func layout() -> void:
 	for l: Layer in [_dial, _speed, _bars, _lamps]:
 		l.position = hub
 	_bars.visible = not touch
-	_delta.position = Vector2(mid, s.position.y - 170.0)
+	# Under the row of buttons, the map and the message, whose places depend on the width of the screen.
+	_delta.position = Vector2(mid, s.position.y - 10.0)
 	_lap.position = s.position
+	var panel := timing or race != null
 	# Free Roam has no lap panel, so the map takes its corner and can be bigger.
-	var corner := s.position + Vector2(300.0 if timing else 0.0, 0.0)
+	var corner := s.position + Vector2(300.0 if panel else 0.0, 0.0)
 	_fps.position = Vector2(s.position.x, s.position.y + 172)
 	if _open:
-		_frame.size = Vector2(200, 160) if timing else Vector2(286, 206)
+		_frame.size = Vector2(200, 160) if panel else Vector2(286, 206)
 		_frame.position = corner
-		if not timing:
+		if not panel:
 			_fps.position.y = s.position.y + 216
 		_open_me.position = _frame.size * 0.5
 		_frame.queue_redraw()
@@ -190,6 +220,18 @@ func layout() -> void:
 	for l: Node in get_children():
 		if l is Layer:
 			(l as Layer).queue_redraw()
+
+## Canvas rectangles of what stands along the top, for tests. The message is as wide as `text` makes it.
+func rects(text: String = "Wrong way") -> Dictionary:
+	var panel := timing or race != null
+	var o := {"map": _frame.get_rect() if _open else Rect2(_map.position + Vector2(-12, -8), Vector2(220, 166))}
+	if panel:
+		o["panel"] = Rect2(_lap.position, Vector2(286, 160))
+	if timing:
+		o["delta"] = Rect2(_delta.position + Vector2(-62, 178), Vector2(360, 42))
+	message(text, 0.1)
+	o["message"] = Rect2(_msg.position, _msg.get_combined_minimum_size())
+	return o
 
 func message(text: String, seconds: float = 2.0, color: Color = UI.TEXT) -> void:
 	if _msg.text != text or not _msg.visible:
@@ -231,12 +273,13 @@ func _process(dt: float) -> void:
 	if bits != _lamp_bits:
 		_lamp_bits = bits
 		_lamps.queue_redraw()
-	if timing:
+	if timing or race != null:
 		_lap_tick += dt
 		if _lap_tick > 0.05:
 			_lap_tick = 0.0
 			_lap.queue_redraw()
-			_delta.queue_redraw()
+			if timing:
+				_delta.queue_redraw()
 	_split_t = maxf(0.0, _split_t - dt)
 	if _msg_t > 0.0:
 		_msg_t -= dt
@@ -246,7 +289,8 @@ func _process(dt: float) -> void:
 	var heading := atan2(-xf.basis.z.x, xf.basis.z.z)
 	if _open:
 		_zoom = lerpf(_zoom, lerpf(ZOOM_NEAR, ZOOM_FAR, smoothstep(8.0, 45.0, car.speed)), 1.0 - exp(-dt * 1.5))
-		_view = Transform2D(-heading, Vector2(_zoom, _zoom), 0.0, Vector2.ZERO)
+		var k_map := _zoom * (RACE_ZOOM if race != null else 1.0)
+		_view = Transform2D(-heading, Vector2(k_map, k_map), 0.0, Vector2.ZERO)
 		_view.origin = _frame.size * 0.5 - _view.basis_xform(Vector2(xf.origin.x, xf.origin.z))
 		_net.transform = _view
 		if _route.visible:
@@ -254,6 +298,8 @@ func _process(dt: float) -> void:
 	else:
 		_me.position = Vector2(xf.origin.x, xf.origin.z) * _map_scale + _map_off
 		_me.rotation = heading
+	if race != null:
+		_move_dots()
 	_slow += dt
 	if _slow > 0.5:
 		_slow = 0.0
@@ -269,6 +315,16 @@ func set_rival(p: Vector3, on: bool) -> void:
 		_open_rival.position = _view * Vector2(p.x, p.z)
 	elif on:
 		_rival.position = Vector2(p.x, p.z) * _map_scale + _map_off
+
+func _move_dots() -> void:
+	for i in race.rivals.size():
+		var p: Vector3 = race.rivals[i].body.global_position
+		if _open:
+			var at := _view * Vector2(p.x, p.z)
+			_open_dots[i].position = at
+			_open_dots[i].visible = Rect2(Vector2.ZERO, _frame.size).grow(9.0).has_point(at)
+		else:
+			_dots[i].position = Vector2(p.x, p.z) * _map_scale + _map_off
 
 static func _glass() -> StyleBoxFlat:
 	var b := UI.box(Color(UI.PLATE, 0.62), 12)
@@ -322,6 +378,9 @@ func _draw_lamps(n: Node2D) -> void:
 			n.draw_line(r.position + Vector2(6, 20), r.position + Vector2(38, 5), Color(UI.MUTED, 0.8), 2.0)
 
 func _draw_lap(n: Node2D) -> void:
+	if race != null:
+		_draw_race(n)
+		return
 	if timer == null:
 		return
 	n.draw_style_box(UI.box(UI.PLATE, 4), Rect2(0, 0, 286, 160))
@@ -348,6 +407,28 @@ func _draw_lap(n: Node2D) -> void:
 			c = Color(UI.ACCENT, 0.75)
 		n.draw_rect(r, c)
 
+## Place out of all, lap, time, and how far the next ones are.
+func _draw_race(n: Node2D) -> void:
+	var f := UI.font(700)
+	var s := UI.font(600)
+	var all: int = race.rivals.size() + 1
+	n.draw_style_box(UI.box(UI.PLATE, 4), Rect2(0, 0, 286, 160))
+	n.draw_rect(Rect2(0, 0, 6, 160), UI.ACCENT)
+	var x := UI.draw_mono(n, f, Vector2(20, 78), str(race.place), 84, UI.ACCENT if race.place == 1 else UI.TEXT)
+	n.draw_string(f, Vector2(x + 4, 78), "/%d" % all, HORIZONTAL_ALIGNMENT_LEFT, -1, 42, UI.MUTED)
+	n.draw_string(s, Vector2(140, 36), "LAP %d/%d" % [race.lap(), race.laps], HORIZONTAL_ALIGNMENT_RIGHT, 130, 26, UI.TEXT)
+	var t := UI.lap_text(maxf(race.me.time if race.me.finished else race.clock, 0.0001)) if race.clock > 0.0 else "0:00.000"
+	t = t.left(t.length() - 2)
+	UI.draw_mono(n, s, Vector2(270 - UI.mono_width(s, t, 30), 76), t, 30, UI.TEXT)
+	for i in 2:
+		var gap: float = race.ahead if i == 0 else race.behind
+		var y := 114.0 + 32.0 * i
+		n.draw_string(s, Vector2(22, y), "AHEAD" if i == 0 else "BEHIND", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, UI.MUTED)
+		if gap < 0.0 or race.clock <= 0.0:
+			n.draw_string(s, Vector2(140, y), "-", HORIZONTAL_ALIGNMENT_RIGHT, 130, 26, UI.MUTED)
+		else:
+			n.draw_string(s, Vector2(140, y), "%.1f s" % gap, HORIZONTAL_ALIGNMENT_RIGHT, 130, 26, UI.TEXT)
+
 func _draw_delta(n: Node2D) -> void:
 	if timer == null:
 		return
@@ -365,7 +446,11 @@ func _draw_me(n: Node2D) -> void:
 	n.draw_colored_polygon(PackedVector2Array([Vector2(0, -11), Vector2(7.5, 8), Vector2(0, 4), Vector2(-7.5, 8)]), UI.ACCENT)
 
 func _draw_rival(n: Node2D) -> void:
-	n.draw_circle(Vector2.ZERO, 6.0, Color(0.7, 0.92, 1.0), true, -1.0, true)
+	n.draw_circle(Vector2.ZERO, 6.0, UI.RIVAL, true, -1.0, true)
+
+func _draw_dot(n: Node2D) -> void:
+	n.draw_circle(Vector2.ZERO, 8.5, UI.INK, true, -1.0, true)
+	_draw_rival(n)
 
 func _draw_map(n: Node2D) -> void:
 	if _map_pts.size() < 3:

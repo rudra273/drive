@@ -21,6 +21,8 @@ const Vehicles := preload("res://vehicle/registry.gd")
 const Stage := preload("res://game/world_stage.gd")
 const ShaderWarmup := preload("res://game/shader_warmup.gd")
 const Crossing := preload("res://game/crossing.gd")
+const Race := preload("res://game/race.gd")
+const RaceLine := preload("res://game/race_line.gd")
 ## A world that reports no progress for this long, over this many frames, has failed.
 const STALL_MS := 15000
 const STALL_FRAMES := 300
@@ -29,11 +31,15 @@ const FALL_MIN := 1.6
 const FALL_MAX := 3.5
 ## The dirt on the car takes on the colour of the new ground over this many seconds after driving into another world.
 const TINT_TIME := 25.0
+## Seconds between crossing the line at the end of a race and the results.
+const ROLL_OUT := 2.8
 
 var state := State.LOADING
 var trial := false
 ## Free Roam: an open world without a clock.
 var roam := false
+## The race going on, from the grid to leaving its results, else null.
+var race: Race
 var world_id := ""
 var world: Node3D
 ## The vehicle in use, whatever it is: its entry in vehicle/registry.gd, its body and its looks.
@@ -91,6 +97,10 @@ var _facing := Vector3.FORWARD
 var _road := {}
 var _road_tick := 0
 var _reset_ms := 0
+var _mode := "free"
+var _race_line: RaceLine ## of the present world
+var _race_kept: Array[Resource] = []
+var _over_t := 0.0
 ## Time Trial in an open world: last distance at which the car was on the route.
 var _route_s := 0.0
 
@@ -367,6 +377,9 @@ func _open_world(id: String) -> String:
 func _free_world() -> void:
 	if world == null:
 		return
+	_end_race()
+	_race_line = null
+	_race_kept.clear()
 	var old := world
 	world = null
 	_places.clear()
@@ -520,7 +533,7 @@ func _tint() -> Color:
 func _wire() -> void:
 	screens.start_requested.connect(start_drive)
 	screens.resume_requested.connect(resume)
-	screens.restart_requested.connect(func() -> void: start_drive("trial" if trial else "free"))
+	screens.restart_requested.connect(func() -> void: start_drive(_mode))
 	screens.menu_requested.connect(to_menu)
 	screens.finish_requested.connect(finish)
 	screens.reset_requested.connect(func() -> void:
@@ -554,6 +567,8 @@ func _on_tier(t: int) -> void:
 		world.set_quality(t)
 	visual.set_quality(t)
 	effects.set_tier(t)
+	if race:
+		race.set_tier(t)
 	if not _kept.is_empty(): # not while the first world still loads
 		_keep_models()
 		_prepare_shaders()
@@ -604,6 +619,7 @@ func _set_state(s: State) -> void:
 
 func to_menu() -> void:
 	crossing.cancel()
+	_end_race()
 	audio.stop_engine()
 	car.controls_locked = true
 	ghost.visible = false
@@ -620,9 +636,14 @@ func start_drive(mode: String) -> void:
 	if world == null or state == State.LOADING:
 		return
 	crossing.cancel()
+	_end_race()
+	var racing: bool = mode == "race" and Worlds.find(world_id).get("race") != null
+	if racing and not await _ready_to_race():
+		racing = false
 	trial = mode == "trial" and vehicle.trial
-	roam = _is_open and not trial
-	screens.set_trial(trial)
+	roam = _is_open and not trial and not racing
+	_mode = "race" if racing else "trial" if trial else "free"
+	screens.set_trial(trial, racing)
 	timer.restart()
 	ghost.begin()
 	ghost.visible = false
@@ -636,11 +657,14 @@ func start_drive(mode: String) -> void:
 	touch.set_nitro_on(nitro)
 	hud.set_nitro_on(nitro)
 	car.controls_locked = true
-	_move_car(world.spawn_transform())
+	if racing:
+		_make_race()
+	_move_car(race.grid_transform() if race else world.spawn_transform())
 	_s = world.track_position(car.global_position).s
 	_route_s = _s
 	_forget_held()
 	hud.set_timing(trial)
+	hud.set_race(race)
 	hud.set_rival(Vector3.ZERO, false)
 	_stuck = 0.0
 	_count_t = 0.0
@@ -657,6 +681,49 @@ func start_drive(mode: String) -> void:
 		_set_state(State.COUNTDOWN)
 	camera.snap()
 	audio.start_engine()
+
+## The rivals' files and the racing line, behind the loading screen the first time. False when something is missing.
+func _ready_to_race() -> bool:
+	if not _race_kept.is_empty() and _race_line:
+		return true
+	_set_state(State.LOADING)
+	screens.set_progress(0.0, "Calling the rivals")
+	screens.open("loading")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var got := await _fetch(Race.FILES, 0.0, 0.8, "Calling the rivals")
+	if got:
+		for f in Race.FILES:
+			_race_kept.append(ResourceLoader.load_threaded_get(f))
+		_race_line = RaceLine.new()
+		_race_line.build(world)
+	return got
+
+func _make_race() -> void:
+	race = Race.new()
+	_sim.add_child(race)
+	race.setup(world, _race_line, car, visual, camera, effects, Worlds.find(world_id).race, vehicle.race, clampi(Settings.values["race_level"], 0, 2), Settings.tier, audio.rival_loop())
+	race.set_dirt_color(_tint_to)
+	race.finished.connect(func() -> void:
+		_over_t = ROLL_OUT
+		audio.ui("go")
+		hud.message("You won" if race.place == 1 else "Finished " + Screens.UI.place_text(race.place), ROLL_OUT, Screens.UI.ACCENT))
+	_over_t = 0.0
+
+func _end_race() -> void:
+	if race == null:
+		return
+	hud.set_race(null)
+	_sim.remove_child(race)
+	race.queue_free()
+	race = null
+
+func _race_results() -> void:
+	audio.stop_engine()
+	var rows := race.results()
+	var record: bool = Settings.set_race_best(world_id, vehicle.id, clampi(Settings.values["race_level"], 0, 2), race.place, race.me.time)
+	screens.show_race(rows, record)
+	_set_state(State.RESULTS)
 
 func pause() -> void:
 	if state == State.DRIVING or state == State.COUNTDOWN:
@@ -687,8 +754,11 @@ func reset_to_road() -> void:
 		_reset_ms = Time.get_ticks_msec()
 		_put_car(world.spawn_transform() if again else world.road_transform(car.global_position, _facing))
 	else:
-		_move_car(world.respawn_transform(_route_s if _is_open else _s))
+		_move_car(world.respawn_transform(race.me.s if race else _route_s if _is_open else _s))
 		_s = world.track_position(car.global_position).s
+		_route_s = _s
+		if race:
+			race.player_moved(_s)
 		timer.teleported(_s)
 		_road_tick = 0
 		camera.snap()
@@ -731,7 +801,7 @@ func travel(i: int) -> void:
 
 func _show_on_map() -> void:
 	var xf := car.global_transform
-	screens.world_map().show_car(Transform2D(atan2(-xf.basis.z.x, xf.basis.z.z), Vector2(xf.origin.x, xf.origin.z)), trial, roam)
+	screens.world_map().show_car(Transform2D(atan2(-xf.basis.z.x, xf.basis.z.z), Vector2(xf.origin.x, xf.origin.z)), trial or race != null, roam, race.spots() if race else PackedVector2Array())
 
 func _next_camera() -> void:
 	if state == State.DRIVING or state == State.COUNTDOWN:
@@ -817,6 +887,8 @@ func _countdown(dt: float) -> void:
 		_go_t = 0.9
 		_set_state(State.DRIVING)
 		timer.go(_s)
+		if race:
+			race.go()
 
 func _physics_process(dt: float) -> void:
 	if state != State.DRIVING or get_tree().paused:
@@ -853,6 +925,8 @@ func _physics_process(dt: float) -> void:
 		elif beside > 12.0 and not timer.wrong_way:
 			hud.message("Off the route", 0.4, Screens.UI.ACCENT)
 	timer.step(_s, car.speed, off, dt)
+	if race and _race_step(at, dt):
+		return
 	if trial and timer.running:
 		ghost.record(timer.lap_time, car.global_transform)
 	if timer.wrong_way and _down_t <= 0.0:
@@ -863,6 +937,27 @@ func _physics_process(dt: float) -> void:
 	_stuck = _stuck + dt if flipped or beached else 0.0
 	if _stuck > 2.2 or _lost(at):
 		reset_to_road()
+
+## True when the race has just put the car somewhere else or is over.
+func _race_step(at: Dictionary, dt: float) -> bool:
+	race.step(dt, at)
+	if race.me.finished:
+		_over_t -= dt
+		if _over_t <= 0.0:
+			_race_results()
+			return true
+	if race.cut:
+		reset_to_road()
+		hud.message("Shortcut: put back", 2.5, Screens.UI.ACCENT)
+		return true
+	# The way out of this world stays shut until the race is over.
+	if _road_tick == 8 and absf(at.lateral) > 25.0 and world.has_method("exit_distance"):
+		var i: int = world.nearest_exit(car.global_position)
+		if i >= 0 and world.exit_distance(car.global_position) < float((world.exits() as Array[Dictionary])[i].dark):
+			reset_to_road()
+			hud.message("Tunnel closed while racing", 2.5, Screens.UI.ACCENT)
+			return true
+	return false
 
 func _on_fell() -> void:
 	_down_t = 0.0

@@ -316,7 +316,22 @@ func _layouts() -> void:
 							bad += " %s(%s manual=%s dp %s)" % [k, mode, manual, dp]
 					if t._role_at(r.get_center()) != t.Role.NITRO:
 						bad += " dead(%s)" % mode
+					for race: bool in [false, true]:
+						main.hud.timing = not race
+						main.hud.race = main if race else null # only asked whether there is one
+						main.hud.layout()
+						var hs: Dictionary = main.hud.rects("Track limits" if race else "Wrong way")
+						main.hud.race = null
+						main.hud.timing = false
+						for h: String in hs:
+							for k: String in rs:
+								if (hs[h] as Rect2).intersects(rs[k]):
+									bad += " %s on %s(%s dp %s)" % [h, k, mode, dp]
+							for g: String in hs:
+								if g != h and (hs[h] as Rect2).intersects(hs[g]):
+									bad += " %s on %s" % [h, g]
 		ok(bad.is_empty(), "%dx%d (canvas %d wide): nitro clear of everything%s" % [size.x, size.y, int(view.size.x), bad])
+	main.hud.layout()
 	root.size = before
 	st.set_value("auto_gears", true)
 	st.set_value("steer_side", "right")

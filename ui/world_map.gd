@@ -15,6 +15,7 @@ var _spots := PackedVector2Array()
 var _car := Transform2D()
 var _k := 1.0
 var _pickable := true
+var _rivals := PackedVector2Array()
 
 func _ready() -> void:
 	clip_contents = true
@@ -30,8 +31,9 @@ func set_world(net: ArrayMesh, route: ArrayMesh, bounds: Rect2, spots: PackedVec
 	_spots = spots
 	_place()
 
-## car: map position and heading. picking: places can be travelled to.
-func show_car(car: Transform2D, route_on: bool, picking: bool) -> void:
+## car: map position and heading. picking: places can be travelled to. rivals: positions in a race.
+func show_car(car: Transform2D, route_on: bool, picking: bool, rivals := PackedVector2Array()) -> void:
+	_rivals = rivals
 	_car = car
 	_route.visible = route_on
 	_pickable = picking
@@ -70,6 +72,9 @@ func _draw_pins() -> void:
 		_pins.draw_circle(p, 19.0, UI.INK, true, -1.0, true)
 		_pins.draw_circle(p, 16.0, UI.ACCENT if _pickable else UI.MUTED, true, -1.0, true)
 		_pins.draw_string(f, p + Vector2(-20, 8), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 40, 23, UI.INK)
+	for r in _rivals:
+		_pins.draw_circle(at(r), 11.0, UI.INK, true, -1.0, true)
+		_pins.draw_circle(at(r), 8.0, UI.RIVAL, true, -1.0, true)
 	_pins.draw_set_transform(at(_car.origin), _car.get_rotation())
 	_pins.draw_circle(Vector2.ZERO, 17.0, UI.INK, true, -1.0, true)
 	_pins.draw_colored_polygon(PackedVector2Array([Vector2(0, -15), Vector2(10, 11), Vector2(0, 5.5), Vector2(-10, 11)]), UI.TEXT)

@@ -1,10 +1,14 @@
 extends RefCounted
 ## The list of worlds the player can pick, read from worlds/registry.gd. Without that file there is only the coast.
-## Every entry comes out as {id, name, blurb, scene, data, default_time, preview, dust}.
+## Every entry comes out as {id, name, blurb, scene, data, default_time, preview, dust, race}. race is null for a world without one.
 ## A world is either a scene of its own or baked data for the shared OpenWorld engine, which the registry creates.
 
 const REGISTRY := "res://worlds/registry.gd"
 const COAST := {"id": "coast", "name": "Coast Circuit", "blurb": "A closed mountain road above the sea", "scene": "res://world/world.tscn", "default_time": 0}
+
+## Worlds with a Race, and what is special about it: laps (else as many as fill about four minutes) and line, the start and finish in m along
+## the main route (else the straightest place near the world's own start). A "race" field in the world's registry entry takes precedence.
+const RACES := {"desert": {}, "coast": {}, "city": {}, "snow": {}, "island": {}, "country": {}, "hills": {}}
 
 ## Entries added by tests.
 static var extra: Array[Dictionary] = []
@@ -58,7 +62,7 @@ static func _normal(e: Dictionary) -> Dictionary:
 			preview = p
 			break
 	return {"id": id, "name": str(e.get("name", id.capitalize())), "blurb": str(e.get("blurb", "")), "scene": str(e.get("scene", COAST.scene if id == "coast" else "")), "data": str(e.get("data", "")),
-		"default_time": e.get("default_time", 0), "preview": preview, "dust": str(e.get("dust", ""))}
+		"default_time": e.get("default_time", 0), "preview": preview, "dust": str(e.get("dust", "")), "race": e.get("race", RACES.get(id))}
 
 ## default_time may be an index or one of the world's own time names.
 static func default_time(e: Dictionary, names: PackedStringArray) -> int:

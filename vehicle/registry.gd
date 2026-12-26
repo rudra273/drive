@@ -15,10 +15,12 @@ extends RefCounted
 ## trial    may drive Time Trial. nitro: has a bottle and a button
 ## facts    what the garage tells: label, number, unit, share of the bar 0..1. Measured by tests/vehicle_test.gd, bike_test.gd
 ##          and coach_drive_test.gd; measure again after changing a spec
+## race     how rivals drive against it: top speed m/s, then sideways grip, braking and launch in m/s2
 ## camera, sound, fx: see DEFAULTS
 
 const DEFAULTS := {
 	"spec": "", "dims": "", "cockpit": "", "ghost": ["Body"], "trial": true, "nitro": true, "facts": [], "blurb": "",
+	"race": {"top": 58.0, "grip": 9.0, "brake": 8.0, "acc": 6.5},
 	"camera": {
 		"names": ["Chase", "Far chase", "Hood", "Cockpit"],
 		"dist": [5.3, 7.6], "height": [1.62, 2.35], ## chase and far chase, m
@@ -48,21 +50,21 @@ const LIST: Array[Dictionary] = [
 		"facts": [["Top speed", 295, "km/h", 0.98], ["0 to 100 km/h", 4.7, "s", 0.80], ["Power", 380, "hp", 0.95], ["Weight", 1450, "kg", 0.12]]},
 	{"id": "bus", "name": "Touring Coach", "blurb": "Twelve and a half tonnes of diesel. Brake early, turn wide.",
 		"scene": "res://vehicle/vehicle.tscn", "spec": "res://vehicle/bus_spec.gd", "visual": "res://bus/bus_visual.tscn", "dims": "res://bus/bus_dims.json",
-		"models": "res://bus/bus_%s.glb", "cockpit": "res://bus/bus_cockpit.glb", "nitro": false,
+		"models": "res://bus/bus_%s.glb", "cockpit": "res://bus/bus_cockpit.glb", "nitro": false, "race": {"top": 32.0, "grip": 4.2, "brake": 5.0, "acc": 1.6},
 		"facts": [["Top speed", 122, "km/h", 0.41], ["0 to 100 km/h", 30, "s", 0.12], ["Power", 360, "hp", 0.90], ["Weight", 12500, "kg", 1.0]],
 		"camera": {"names": ["Chase", "Far chase", "Front", "Driver"], "dist": [13.2, 17.5], "height": [4.7, 6.2], "anchor": 2.3, "aim": [0.2, 0.0], "show": 2.6, "show_height": 1.0},
 		"sound": {"engine": "bus", "bands": [600, 1000, 1500, 1950, 2400], "ref": 1500.0, "loud": [600.0, 2100.0], "pops": 0.0, "air": true, "shift": 0.65, "tyre_load": 30000.0},
 		"fx": {"tread": 0.24, "puff": 1.45}},
 	{"id": "bike", "name": "Sport Twin", "blurb": "Two wheels, quick to lean. Slow down for the bend, not in it.",
 		"scene": "res://vehicle/bike.tscn", "visual": "res://bike/bike_visual.tscn", "dims": "res://bike/bike_dims.json",
-		"models": "res://bike/bike_%s.glb", "cockpit": "res://bike/bike_high.glb", "ghost": ["Body", "Fork", "Swing", "WheelF", "WheelR", "Rider"],
+		"models": "res://bike/bike_%s.glb", "cockpit": "res://bike/bike_high.glb", "ghost": ["Body", "Fork", "Swing", "WheelF", "WheelR", "Rider"], "race": {"top": 56.0, "grip": 8.2, "brake": 7.0, "acc": 7.5},
 		"facts": [["Top speed", 254, "km/h", 0.85], ["0 to 100 km/h", 3.4, "s", 1.0], ["Power", 118, "hp", 0.30], ["Weight", 200, "kg", 0.02]],
 		"camera": {"names": ["Chase", "Far chase", "Over the bars", "Rider"], "dist": [3.05, 5.0], "height": [1.66, 2.2], "anchor": 1.15, "lean": 0.55, "chase_lean": 0.16, "show": 0.62, "show_height": 0.22},
 		"sound": {"engine": "bike", "bands": [1400, 3400, 5600, 7800, 9800], "loud": [1200.0, 9000.0], "pops": 6000.0, "shift": 1.3, "tyre_load": 1350.0},
 		"fx": {"tread": 0.055, "puff": 0.8}},
 	{"id": "buggy", "name": "Desert Buggy", "blurb": "Long legs, loud pipes and a torn flag. Happiest off the road.",
 		"scene": "res://vehicle/vehicle.tscn", "spec": "res://buggy/buggy_spec.gd", "visual": "res://buggy/buggy_visual.tscn", "dims": "res://buggy/buggy_dims.json",
-		"models": "res://buggy/buggy_%s.glb", "cockpit": "res://buggy/buggy_cockpit.glb",
+		"models": "res://buggy/buggy_%s.glb", "cockpit": "res://buggy/buggy_cockpit.glb", "race": {"top": 50.0, "grip": 8.2, "brake": 7.5, "acc": 6.0},
 		"facts": [["Top speed", 190, "km/h", 0.63], ["0 to 100 km/h", 5.0, "s", 0.77], ["Power", 300, "hp", 0.75], ["Weight", 1100, "kg", 0.09]],
 		"camera": {"dist": [6.6, 9.0], "height": [2.7, 3.4], "anchor": 1.25, "aim": [0.2, 0.0], "lean": 0.7, "show": 1.15, "show_height": 0.2},
 		"sound": {"engine": "buggy", "bands": [800, 1800, 3000, 4300, 5700], "ref": 3000.0, "loud": [800.0, 6000.0], "pops": 3600.0, "shift": 0.9},

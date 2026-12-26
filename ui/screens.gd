@@ -46,6 +46,7 @@ var _results_box: VBoxContainer
 var _start: Button
 var _mode_btns := {}
 var _mode_hint: Label
+var _levels: Control
 var _quality_row: Control
 var _worlds: Array[Dictionary] = []
 var _world := {}
@@ -264,16 +265,22 @@ func _build_menu() -> void:
 	gap.size_flags_vertical = SIZE_EXPAND_FILL
 	gap.mouse_filter = MOUSE_FILTER_IGNORE
 	left.add_child(gap)
-	for m: Array in [["free", "Free Drive"], ["trial", "Time Trial"]]:
-		var b := _btn(m[1], func() -> void: _pick_mode(m[0]), "", 34, Vector2(0, 92))
+	for m: Array in [["free", "Free Drive"], ["trial", "Time Trial"], ["race", "Race"]]:
+		var b := _btn(m[1], func() -> void: _pick_mode(m[0]), "", 32, Vector2(0, 78))
 		b.toggle_mode = true
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		left.add_child(b)
 		_mode_btns[m[0]] = b
 	_mode_hint = UI.label("", 24, UI.MUTED)
 	_mode_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_mode_hint.custom_minimum_size.y = 66
+	_mode_hint.custom_minimum_size.y = 72
 	left.add_child(_mode_hint)
+	# A race has its difficulty where the other modes have their line of text.
+	_levels = _segment("race_level", ["Easy", "Normal", "Hard"], [0, 1, 2], _refresh_menu)
+	for b: Button in _levels.get_children():
+		b.custom_minimum_size = Vector2(0, 72)
+		b.size_flags_horizontal = SIZE_EXPAND_FILL
+	left.add_child(_levels)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	left.add_child(row)
@@ -336,10 +343,20 @@ func _pick_mode(m: String) -> void:
 func _refresh_menu() -> void:
 	var can_race: bool = _vehicle.get("trial", true)
 	(_mode_btns["trial"] as Button).disabled = not can_race
-	var m: String = Settings.values["mode"] if can_race else "free"
+	var rivals: bool = _world.get("race") != null
+	(_mode_btns["race"] as Button).disabled = not rivals
+	var m: String = Settings.values["mode"]
+	if (m == "trial" and not can_race) or (m == "race" and not rivals):
+		m = "free"
+	_mode_hint.visible = m != "race"
+	_levels.visible = m == "race"
 	for k: String in _mode_btns:
 		(_mode_btns[k] as Button).set_pressed_no_signal(k == m)
 	_mode_hint.text = "The %s is for driving without a clock." % _vehicle.name if not can_race else "No clock and no route. Leave the road anywhere." if m == "free" and _open_world else "No clock. Learn the road at your own pace." if m == "free" else "Rolling laps against your best and its ghost. Keep it on the road for the lap to count."
+	if m == "race":
+		var r := Settings.race_best(_world.id, _vehicle.get("id", "car"), Settings.values["race_level"])
+		_best.text = "Best race  %s in %s" % [UI.place_text(int(r.place)), UI.lap_text(r.time)] if not r.is_empty() else "No race finished yet"
+		return
 	var b := Settings.best_of(_world.id, _vehicle.get("id", "car")) if not _world.is_empty() else 0.0
 	_best.text = "Best lap  " + UI.lap_text(b) if b > 0.0 else "No lap time set yet"
 
@@ -542,7 +559,7 @@ func _build_countdown() -> void:
 	_light_box.add_theme_stylebox_override("panel", UI.box(Color(UI.INK, 0.92), 6, Vector2(24, 18)))
 	_light_box.set_anchors_and_offsets_preset(PRESET_CENTER_TOP)
 	_light_box.grow_horizontal = GROW_DIRECTION_BOTH
-	_light_box.offset_top = 200
+	_light_box.offset_top = 126 # over the cars on the grid, under the buttons
 	p.add_child(_light_box)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 18)
@@ -596,13 +613,14 @@ func _build_pause() -> void:
 		b.size_flags_horizontal = SIZE_EXPAND_FILL
 		last.add_child(b)
 
-func set_trial(on: bool) -> void:
+func set_trial(on: bool, race: bool = false) -> void:
 	_trial = on
 	_finish_btn.visible = on
+	on = on or race
 	_map_btn.visible = _open_world
-	_restart_btn.text = "Back to the start" if _open_world and not on else "Restart"
+	_restart_btn.text = "Restart race" if race else "Back to the start" if _open_world and not on else "Restart"
 	_place_grid.visible = not on
-	_map_hint.text = "The marked road is the Time Trial route. Quick travel works in Free Roam." if on else "Tap a place to go there."
+	_map_hint.text = ("The marked road is the race route" if race else "The marked road is the Time Trial route") + ". Quick travel works in Free Roam." if on else "Tap a place to go there."
 
 # --- full map --------------------------------------------------------------------------------------------
 
@@ -650,6 +668,39 @@ func _build_results() -> void:
 	_results_box.add_theme_constant_override("separation", 8)
 	s.add_child(_results_box)
 
+## rows: from game/race.gd. record: the best result was beaten.
+func show_race(rows: Array[Dictionary], record: bool) -> void:
+	for c in _results_box.get_children():
+		c.queue_free()
+	var mine: Dictionary = rows.filter(func(r: Dictionary) -> bool: return r.you)[0]
+	_results_box.add_child(UI.label("You won" if mine.place == 1 else "You finished " + UI.place_text(mine.place), 56, UI.ACCENT if mine.place == 1 else UI.TEXT, 700))
+	_results_box.add_child(UI.label("%s  %s" % ["New best result" if record else "Your time", UI.lap_text(mine.time)], 34, UI.TEXT, 700))
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 44)
+	grid.add_theme_constant_override("v_separation", 8)
+	grid.size_flags_vertical = SIZE_EXPAND_FILL
+	_results_box.add_child(grid)
+	for h: String in ["Place", "Driver", "Time", "Gap"]:
+		grid.add_child(UI.label(h, 24, UI.MUTED))
+	for r in rows:
+		var c := UI.ACCENT if r.you else UI.TEXT
+		var name_l := UI.label(r.name, 30, c)
+		name_l.custom_minimum_size.x = 210
+		grid.add_child(UI.label(str(r.place), 30, c))
+		grid.add_child(name_l)
+		grid.add_child(UI.label(UI.lap_text(r.time), 30, c))
+		grid.add_child(UI.label("+%.1f s" % r.gap if r.place > 1 else "", 30, c))
+	_result_buttons("Race again")
+	open("results")
+
+func _result_buttons(again: String) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	row.add_child(_btn(again, func() -> void: restart_requested.emit(), "Primary", 32, Vector2(280, 96)))
+	row.add_child(_btn("Main menu", func() -> void: menu_requested.emit(), "", 28, Vector2(220, 96)))
+	_results_box.add_child(row)
+
 func show_results(laps: Array[Dictionary], best: float) -> void:
 	for c in _results_box.get_children():
 		c.queue_free()
@@ -676,9 +727,5 @@ func show_results(laps: Array[Dictionary], best: float) -> void:
 		grid.add_child(UI.label("Best" if top else "Invalid" if not l.valid else UI.delta_text(l.diff) if l.diff != 0.0 else "", 28, c if l.valid else UI.BAD))
 	if laps.is_empty():
 		_results_box.add_child(UI.label("No full lap completed. Cross the line twice to set a time.", 28, UI.MUTED))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	row.add_child(_btn("Drive again", func() -> void: restart_requested.emit(), "Primary", 32, Vector2(280, 96)))
-	row.add_child(_btn("Main menu", func() -> void: menu_requested.emit(), "", 28, Vector2(220, 96)))
-	_results_box.add_child(row)
+	_result_buttons("Drive again")
 	open("results")

@@ -11,6 +11,7 @@ const MUTED := Color("aebabd")
 const ACCENT := Color("ffc21a")
 const GOOD := Color("3ddc84")
 const BAD := Color("ff5245")
+const RIVAL := Color(0.7, 0.92, 1.0)
 ## Corner kept for the rev ring, in canvas units from the safe edge.
 const GAUGE := Vector2(274, 300)
 
@@ -143,6 +144,9 @@ static func lap_text(t: float) -> String:
 		return "-:--.---"
 	var ms := int(round(t * 1000.0))
 	return "%d:%02d.%03d" % [ms / 60000, (ms / 1000) % 60, ms % 1000]
+
+static func place_text(p: int) -> String:
+	return "%d%s" % [p, ["th", "st", "nd", "rd"][p] if p < 4 else "th"]
 
 static func delta_text(d: float) -> String:
 	return "%s%.2f" % ["+" if d >= 0.0 else "−", absf(d)]

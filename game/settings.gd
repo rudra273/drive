@@ -11,6 +11,7 @@ var values := {
 	"auto_tier": -1, "seen_help": false, "camera_shake": true, "keep_clean": false,
 	"vehicle": "car", "vehicle_paint": {},
 	"world": "coast", "world_time": {}, "world_best": {}, "world_loading": "",
+	"race_level": 1, "race_best": {},
 }
 var _defaults := values.duplicate(true)
 var _path := PATH
@@ -55,6 +56,20 @@ func lap_file(world: String, vehicle: String = "car") -> String:
 ## Name of a record: just the world for the car, as in saves from before there were other vehicles.
 static func _record(world: String, vehicle: String) -> String:
 	return world if vehicle == "car" else "%s@%s" % [vehicle, world]
+
+## Best race so far: {place, time}, or {} without one. Kept per world, vehicle and difficulty (0 easy .. 2 hard).
+func race_best(world: String, vehicle: String, level: int) -> Dictionary:
+	return (values["race_best"] as Dictionary).get("%s:%d" % [_record(world, vehicle), level], {})
+
+## Stores the result if it beats the one before: a better place first, then a better time. True when it does.
+func set_race_best(world: String, vehicle: String, level: int, place: int, time: float) -> bool:
+	var old := race_best(world, vehicle, level)
+	if not old.is_empty() and (place > int(old.place) or (place == int(old.place) and time >= float(old.time))):
+		return false
+	var d := (values["race_best"] as Dictionary).duplicate()
+	d["%s:%d" % [_record(world, vehicle), level]] = {"place": place, "time": time}
+	set_value("race_best", d)
+	return true
 
 func paint_of(vehicle: String) -> int:
 	return int(values["paint"]) if vehicle == "car" else int((values["vehicle_paint"] as Dictionary).get(vehicle, 0))
