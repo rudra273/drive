@@ -392,10 +392,12 @@ func _push(o: Driver, out: Vector2, pen: float, away: Vector2, road: Vector2, f:
 			_car.apply_torque_impulse(Vector3(0.0, twist * _iy, 0.0))
 		var across := -theirs * out.dot(side)
 		o.shove(-theirs * out.dot(road), across, across * clampf((away + arm).dot(road), -2.0, 2.0) * 0.45)
-		if mine > 0.7 and _cool <= 0.0:
+		# A bus hardly notices, but the crunch is still there to be heard.
+		var felt := maxf(mine, theirs * 0.4)
+		if felt > 0.7 and _cool <= 0.0:
 			_cool = 0.15
 			var at := Vector3(arm.x, 0.6, arm.y) + _car.global_position
-			_car.emit_signal(&"impact", mine, at)
+			_car.emit_signal(&"impact", felt, at)
 	# What still overlaps: the rival gives way, and the player only as far as the rival cannot.
 	var give := pen * 0.4
 	var s_part := out.dot(side)
