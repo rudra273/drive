@@ -10,6 +10,7 @@ const LIST: Array[Dictionary] = [
 	{"id": "island", "name": "Tropical Island", "blurb": "Palms, beaches and the road up the volcano.", "scene": "", "data": "res://worlds/island/world.res", "open": true, "default_time": 0},
 	{"id": "country", "name": "Green Countryside", "blurb": "Rolling fields, stone walls and farm lanes.", "scene": "", "data": "res://worlds/country/world.res", "open": true, "default_time": 1},
 	{"id": "hills", "name": "Hill Town", "blurb": "Ghat roads with hairpins, tea gardens and a busy bazaar on the ridge.", "scene": "", "data": "res://worlds/hills/world.res", "open": true, "default_time": 1},
+	{"id": "forest", "name": "Forest Trails", "blurb": "Tall spruce, river fords and an old timber bridge. Half the roads are trails.", "scene": "", "data": "res://worlds/forest/world.res", "open": true, "default_time": 1},
 ]
 
 static func find(id: String) -> Dictionary:

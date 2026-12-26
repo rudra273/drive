@@ -402,7 +402,7 @@ func _pair(e: Dictionary) -> void:
 	var want: Transform3D = (b.arrive as Transform3D) * Transform3D(Basis.IDENTITY, Vector3(2, 0.4, 0)); turn = maxf((there.basis.x - want.basis.x).length(), (there.basis.z - want.basis.z).length())
 	var back := OpenWorld.carry(b, e, there); var trip := back.origin.distance_to(c.origin) + (back.basis.z - c.basis.z).length()
 	# the meshes themselves, vertex by vertex, pattern coordinates included
-	var ma: Array = (w._links[0].get_node("Tube") as MeshInstance3D).mesh.surface_get_arrays(0); var mb: Array = (o._links[0].get_node("Tube") as MeshInstance3D).mesh.surface_get_arrays(0)
+	var ma: Array = (w.get_node("Exit_%s" % e.id).get_node("Tube") as MeshInstance3D).mesh.surface_get_arrays(0); var mb: Array = (o.get_node("Exit_%s" % b.id).get_node("Tube") as MeshInstance3D).mesh.surface_get_arrays(0)
 	var at := {} # row -> indices of the other mesh
 	var va: PackedVector3Array = ma[Mesh.ARRAY_VERTEX]; var vb: PackedVector3Array = mb[Mesh.ARRAY_VERTEX]; var ua: PackedVector2Array = ma[Mesh.ARRAY_TEX_UV]; var ub: PackedVector2Array = mb[Mesh.ARRAY_TEX_UV]; var pa: PackedVector2Array = ma[Mesh.ARRAY_TEX_UV2]; var pb: PackedVector2Array = mb[Mesh.ARRAY_TEX_UV2]
 	for i in vb.size():

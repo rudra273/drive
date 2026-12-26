@@ -68,6 +68,7 @@ var _kshapes: Array = []
 var _solid: Dictionary = {}
 var _solid_at := Vector2i(-99, -99)
 var _water: Array[Dictionary] = []
+var _stream_cells := {}
 var _ext: Array[Node3D] = [] ## world extensions: nodes with setup, apply_tod, apply_quality, update, focus_at (worlds/README.md)
 var _last_pos := Vector3(1e9, 0, 0)
 var _tile_pos := Vector3(1e9, 0, 0)
@@ -330,6 +331,21 @@ func is_out_of_world(p: Vector3) -> bool:
 		if p.y < w.level - 0.55 and h < w.level - 0.9 and (w.poly.is_empty() or Geometry2D.is_point_in_polygon(Vector2(p.x, p.z), w.poly)): return true
 	return p.y < h - 4.0
 
+## Height of the water surface at p, or -INF where there is none. Lakes, the sea and streams (which fall towards the lake).
+func water_height(p: Vector3) -> float:
+	var best := -INF
+	for w in _water:
+		if w.level > -800.0 and w.level > best and terrain_height(p) < w.level and (w.poly.is_empty() or Geometry2D.is_point_in_polygon(Vector2(p.x, p.z), w.poly)): best = w.level
+	for q: Array in _stream_cells.get(Vector2i(floori(p.x / 32.0), floori(p.z / 32.0)), []):
+		var a: Vector3 = q[0]; var b: Vector3 = q[1]
+		var d := Vector2(b.x - a.x, b.z - a.z)
+		var t := clampf((Vector2(p.x - a.x, p.z - a.z)).dot(d) / maxf(d.length_squared(), 0.01), 0.0, 1.0)
+		if Vector2(p.x - a.x - d.x * t, p.z - a.z - d.y * t).length() < lerpf(q[2], q[3], t): best = maxf(best, lerpf(a.y, b.y, t))
+	return best
+
+## Metres of water above p, for example a wheel's contact point. 0 on dry ground and on bridges.
+func water_depth(p: Vector3) -> float: return maxf(water_height(p) - p.y, 0.0)
+
 ## Exact height of the visible ground, which is also the collision surface. Roads lie 0.1 m above it, bridges far above.
 func terrain_height(p: Vector3) -> float:
 	var fx := clampf((p.x + HALF) / CELL, 0.0, 1022.999)
@@ -457,8 +473,9 @@ func _body(surface: int) -> StaticBody3D:
 	var b := StaticBody3D.new()
 	b.collision_layer = 1
 	b.collision_mask = 0
-	b.set_meta("surface", surface)
-	b.name = ["Asphalt", "Kerb", "Gravel", "Grass", "Sand", "Barrier"][surface]
+	b.set_meta("surface", 2 if surface == 6 else surface) # 6 = the bed of a ford: gravel under water
+	if surface == 6: b.set_meta("water", true)
+	b.name = ["Asphalt", "Kerb", "Gravel", "Grass", "Sand", "Barrier", "Ford"][surface]
 	var pm := PhysicsMaterial.new()
 	pm.friction = 0.25 if surface == 5 else 0.8
 	b.physics_material_override = pm
@@ -945,6 +962,15 @@ func _update_covers(p: Vector3) -> void:
 # ---------------------------------------------------------------- water
 
 func _build_water() -> void:
+	for q: Dictionary in _d.get("streams", []): # 32 m cells with the stream pieces that reach into them, for water_height()
+		var c: PackedVector3Array = q.p; var hw: PackedFloat32Array = q.w
+		for i in c.size() - 1:
+			var m := maxf(hw[i], hw[i + 1])
+			for cx in range(floori((minf(c[i].x, c[i + 1].x) - m) / 32.0), floori((maxf(c[i].x, c[i + 1].x) + m) / 32.0) + 1):
+				for cz in range(floori((minf(c[i].z, c[i + 1].z) - m) / 32.0), floori((maxf(c[i].z, c[i + 1].z) + m) / 32.0) + 1):
+					var k := Vector2i(cx, cz)
+					if not _stream_cells.has(k): _stream_cells[k] = []
+					_stream_cells[k].append([c[i], c[i + 1], hw[i], hw[i + 1]])
 	for w: Dictionary in _d.water:
 		var m := _mat_plain(w.get("shader", "water"), {"waves": "waves", "noise_tex": "noise"})
 		_lit.append(m); _param(m)
@@ -956,7 +982,7 @@ func _build_water() -> void:
 			o.n = _inst(_disc(), m, Vector3(0, w.level, 0)); o.n.extra_cull_margin = 2000.0; o.sea = true
 		else:
 			for q: Vector3 in w.poly: o.poly.append(Vector2(q.x, q.z))
-			var ix := Geometry2D.triangulate_polygon(o.poly)
+			var ix: PackedInt32Array = w.tris if w.has("tris") else Geometry2D.triangulate_polygon(o.poly)
 			for i in range(0, ix.size(), 3): # clockwise from above
 				var a: Vector2 = o.poly[ix[i]]; var b: Vector2 = o.poly[ix[i + 1]]; var c: Vector2 = o.poly[ix[i + 2]]
 				if (b - a).cross(c - a) < 0.0: var t := ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = t

@@ -4,10 +4,13 @@ from owutil import *
 from owroads import *
 from owland import *
 SUNS = [(-.37, .559, 47.9), (-.756, .567, 19.1), (.795, .597, 7.0), (-.4, .9, 40.7), (-.37, .559, 47.9)]     # direction towards the sun (x, z), elevation: day, golden, dusk, overcast, night (moon)
-SURF = dict(asphalt=0, kerb=1, gravel=2, grass=3, sand=4, barrier=5)
+SURF = dict(asphalt=0, kerb=1, gravel=2, grass=3, sand=4, barrier=5, water=6)      # water: the bed of a stream that can be driven through. The engine reports gravel (2) with meta `water`
 from owprops import *
 def _count(pos): p = np.sort(pos, kind='stable'); k = np.r_[True, np.diff(p) > .25]; k[-1] = True; return int(k.sum())
 class World(Structures):
+    water_scale = 16.   # metres of depth at full white in water.png; shaders that read it need the same number
+    streams = ()        # rows of dict(p=centre line with water height, w=half width), for OpenWorld.water_depth()
+    fixed_places = False      # place_on() measures from the junctions as they were before exits were added
     coarse = None       # (metres from any road, steps of 1 cm): stores the ground out there in larger height steps. Saves data, moves it by half a step
     def __init__(s, id, seed=1, suns=None):
         s.id = id; s.rs = np.random.RandomState(seed); s.net = Net(); s.tiles = Tiles(); s.soups = []; s.strips = []; s.X, s.Z = grid_xz(); s.t0 = time.time(); s.suns = suns or SUNS; s.places = []; s.kinds = []; s.water = []; s.cliff_zone = np.zeros((N, N), bool); s.tunnels = []; s.covers = []; s.lamps = []; s.occ = None; s.ext = []; s.exits = []
@@ -23,7 +26,7 @@ class World(Structures):
         """base(x, z): ground height before roads. Afterwards s.D (metres to the nearest centre line), s.E (to its edge) and s.YR (road plane) exist.
         None of them knows the exits: a world is planned as if they were not there, and _dress_exits() clears their way at the end. So adding an exit changes nothing anywhere else."""
         s.net.layout(); s.net.profile(base)
-        for x in s.exits: x['e'] = e = s.net.add_exit(x['node'], x['id'], x['p'], x['d'], x['mids'], x['y']); s.net.finish_exit(e, base); x['y'] = s.net.nodes[e.b]['y']
+        for x in s.exits: x['e'] = e = s.net.add_exit(x['node'], x['id'], x['p'], x['d'], x['mids'], x['y'], x['r']); s.net.finish_exit(e, base); x['y'] = s.net.nodes[e.b]['y']
         s._stamp(); s.H = np.asarray(base(s.X, s.Z), np.float64); s.log("roads solved")
     def _stamp(s):
         s.R = s.net.samples(); s.D, s.IX, s.YR = stamp_roads(s.R); s.HW = s.R[s.IX, 7]; s.E = s._edge_dist(s.D, s.HW); Rb = s.net.samples(True); s.Dall = s.D if len(Rb) == len(s.R) else np.minimum(s.D, stamp_roads(Rb)[0]); s.full = (s.R, s.D, s.IX, s.YR, s.E); s.Ex = None
@@ -32,12 +35,13 @@ class World(Structures):
             for x in s.exits: d = np.minimum(d, polyline_dist(s.X, s.Z, x['e'].p[::4].tolist() + [x['e'].p[-1].tolist()])[0] - x['e'].c['hw'])
             s.Ex = d
     # ---- exits to other worlds
-    def exit(s, id, node, portal, heading, to, to_exit, mids=(), y=None, sign_node=70., sign_exit=None, col=None, verge=None, **surface):
+    def exit(s, id, node, portal, heading, to, to_exit, mids=(), y=None, sign_node=70., sign_exit=None, col=None, verge=None, r=None, **surface):
         """A road from an existing junction to a tunnel that leads to world `to`, where one comes out of its exit `to_exit`. Call before solve_roads().
         portal (x, z) and heading (degrees, 0 = north, 90 = east) of the tunnel mouth, y its floor height (default: the ground in front). The tunnel is worlds/link_tunnel.gd, the same in every world: 60 m straight, then a long bend to the
         right, about 870 m in all and level, so it may leave the map. It needs ground of 10 m and more above its floor. mids: points of the road. col: stone of the portal. verge: ground colour beside the road.
+        r: corner radius at the junction (default 8 m); smaller where it warns that the junction grows past the flat part of a road.
         sign_node: metres before the junction where the direction signs stand; sign_exit: metres before the portal for the last one."""
-        a = np.radians(heading); s.exits.append(dict(id=id, node=node, p=tuple(portal), d=np.array([np.sin(a), -np.cos(a)]), to=to, to_exit=to_exit, mids=[tuple(q) for q in mids], y=y, sn=sign_node, se=sign_exit, col=col, verge=verge, surface=surface.get('surface', 'gravel')))
+        a = np.radians(heading); s.exits.append(dict(id=id, node=node, p=tuple(portal), d=np.array([np.sin(a), -np.cos(a)]), to=to, to_exit=to_exit, mids=[tuple(q) for q in mids], y=y, sn=sign_node, se=sign_exit, col=col, verge=verge, r=r, surface=surface.get('surface', 'gravel')))
     def _edge_dist(s, D, HW, exits=False):
         """metres outside the asphalt, negative on it, junction areas included"""
         E = D - HW
@@ -220,7 +224,7 @@ class World(Structures):
     def place(s, name, x, z, look): d = np.array(look, float) - (x, z); d /= np.linalg.norm(d); s.places.append((name, x, z, d))
     def place_on(s, name, a, b, frac=.5, back=False, view=None):
         """a place on the road a-b, in the right-hand lane"""
-        e = s.edge(a, b); f = frac if e.a == a else 1 - frac; P, t, bk = s.net.at(e, np.array([e.cut0 + f * (e.L - e.cut0 - e.cut1)])); d = t[0] * (1 if (e.a == a) != back else -1); q = P[0, [0, 2]] + rgt(d) * (e.c['hw'] * .45 if e.c['lanes'] == 1 else e.c['hw'] * .25); s.places.append((name, q[0], q[1], d))
+        e = s.edge(a, b); f = frac if e.a == a else 1 - frac; c0, c1 = [getattr(e, 'rcut' + i, getattr(e, 'cut' + i)) if s.fixed_places else getattr(e, 'cut' + i) for i in '01']; P, t, bk = s.net.at(e, np.array([c0 + f * (e.L - c0 - c1)])); d = t[0] * (1 if (e.a == a) != back else -1); q = P[0, [0, 2]] + rgt(d) * (e.c['hw'] * .45 if e.c['lanes'] == 1 else e.c['hw'] * .25); s.places.append((name, q[0], q[1], d))
     def backdrop(s, height, color, r1=11000., rings=26, sink=26.):
         """ring from the map edge to the horizon. height(x, z), color(x, z, y, ny) -> rgb display colours"""
         na = 160; a = np.linspace(0, 2 * np.pi, na + 1); r = np.r_[.965, 1.0, 1.02, 1.05 * (r1 / 1536 / 1.05) ** np.linspace(0, 1, rings)]; dx, dz = np.cos(a), np.sin(a); sq = 1 / np.maximum(np.abs(dx), np.abs(dz)); f = 1536 * r[:, None] * (sq * smoothstep(3.2, 1., r)[:, None] + 1 * (1 - smoothstep(3.2, 1., r)[:, None])); x = f * dx; z = f * dz; y = np.asarray(height(x, z), float).copy(); y[0] -= sink; y[1] -= 5; V = np.stack([x, y, z], -1); n = grid_normals(V)
@@ -261,7 +265,7 @@ class World(Structures):
         d['classes'] = [dict(name=k, centre=CENTRE[c['centre']], edge=c['edge'], lanes=c['lanes'], look=c['look'], walk=c['walk'], hw=c['hw']) for k, c in net.cls.items()]
         d['route'] = net.route(route); d['route']['spawn'] = float(spawn)
         d['tubes'] = [dict(o=o.tolist(), u=[u[0], u[1]], hl=hl, hw=hw, g=tg, h=th_) for o, u, r, hl, hw, tg, th_, _ in s._tube_boxes()]
-        d['soups'] = [dict(surface=q['surface'], f=np.asarray(q['f'], float).reshape(-1, 3)) for q in s.soups]; d['strips'] = s.strips; d['tiles'] = s.tiles.pack({'cliff': 'nc'}); d['water'] = s.water; d['covers'] = s.covers
+        d['soups'] = [dict(surface=q['surface'], f=np.asarray(q['f'], float).reshape(-1, 3)) for q in s.soups]; d['strips'] = s.strips; d['tiles'] = s.tiles.pack({'cliff': 'nc'}); d['water'] = s.water; d.update(dict(streams=list(s.streams)) if len(s.streams) else {}); d['covers'] = s.covers
         d['places'] = []
         for nm, x, z, t in s.places: d['places'].append(dict(name=nm, pos=[x, s.surface_height(x, z), z], dir=[float(t[0]), float(t[1])]))
         if s.backdrop_mesh: s._backdrop_over_exits(); d['backdrop'] = s.backdrop_mesh
@@ -273,7 +277,7 @@ class World(Structures):
         d['ext'] = s.ext; d['kinds'] = K; s.log("%d instances" % tot)
         Pack(s.id).write(d); P = lambda n: os.path.join(s.dir, n + ".png"); write_png(P("macro"), s.color); write_png(P("control"), np.stack([s.rock, s.gravel, s.sand, np.where(s.E > s.R[s.IX, 9] + 1.6, s.cover, 0) if s.R[:, 9].max() > 0 else s.cover], -1)); write_png(P("light"), s.lightmap)
         if s.pool is not None: write_png(P("pools"), s.pool)
-        if s.water: write_png(P("water"), np.clip((s.water_level() - s.H) / 16., 0, 1))
+        if s.water: write_png(P("water"), np.clip((s.water_level() - s.H) / s.water_scale, 0, 1))
         json.dump(dict(pools=s.pool is not None, water=bool(s.water)), open(os.path.join(RAW, s.id + ".tex.json"), "w")); s.log("written")
     def water_level(s):
         L = np.full((N, N), -1e3)

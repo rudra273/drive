@@ -36,11 +36,20 @@ void fragment() {
 	vec3 gr = texture(ground, vec3(v_w.xz * 0.37, 3.0)).rgb * DET; vec3 gfar = mix(gr, vec3(1.0), smoothstep(40.0, 150.0, dist) * 0.8);
 	if (A.w > 0.5 && A.w < 1.5) { // dirt: two packed wheel tracks, loose stones between, ragged edge
 		float w = al + (nm.g - 0.5) * 1.5 + (nf.g - 0.5) * 0.7;
+		vec3 dc = dirt_col;
+#ifdef FOREST
+		float kind = fract(A.w + 0.01); float mud = step(0.3, kind); // look 1.2 = grey gravel, 1.4 = wet mud
+		dc = mix(dc, vec3(dot(dc, vec3(0.333))), 0.45) * vec3(0.98, 0.92, 0.84); // forest soil: brown, not red
+		dc = mix(mix(dc, vec3(0.50, 0.475, 0.42), step(0.1, kind) * (1.0 - mud)), dc * vec3(0.66, 0.62, 0.58), mud);
+#endif
 		float tr = exp(-pow((al - 1.15 - (nz.r - 0.5) * 0.5) / 0.55, 2.0)) * (1.0 - junc) + junc * 0.6;
-		col = mix(dirt_col * mix(0.80, 0.98, nm.r), dirt_col * 1.12, tr) * mix(gfar, vec3(1.0), tr * 0.55) * mix(0.92, 1.08, nf.b);
+		col = mix(dc * mix(0.80, 0.98, nm.r), dc * 1.12, tr) * mix(gfar, vec3(1.0), tr * 0.55) * mix(0.92, 1.08, nf.b);
 		float out_ = max(smoothstep(hw - 1.1, hw + 0.4, w), dust);
 		col = mix(col, mac * mix(0.92, 1.06, nf.r) * gfar, out_);
 		rough = 1.0;
+#ifdef FOREST
+		float pud = mud * smoothstep(0.52, 0.60, nm.b * 0.55 + nf.a * 0.45 + tr * 0.10) * (1.0 - out_); col *= 1.0 - 0.34 * pud; rough = mix(rough, 0.30, pud);
+#endif
 	} else {
 		vec4 a = texture(asphalt, v_w.xz * 0.25);
 #ifndef LOW

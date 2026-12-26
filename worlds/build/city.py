@@ -39,6 +39,7 @@ line("RW4 RN1", "ring", {"RW4": [(-852, -560), (-850, -690), (-818, -800), (-740
 line("RN3 RE4", "ring", {"RN3": [(700, -870), (850, -850), (926, -780), (950, -660), (950, -540)]}, "Ring Highway"); line("RE4 RE7", "ring", {"RE4": [(954, -170)]}, "Coast Highway"); line("RE7 RE8", "ring", {}, "Coast Highway")
 line("RE8 RS3", "ring", {"RE8": [(946, 430), (925, 540), (850, 620), (720, 642)]}, "Ring Highway"); line("RS3 RS2", "ring", {"RS3": [(220, 646)]}, "Ring Highway"); line("RS2 RS1", "ring", {"RS2": [(-180, 640)]}, "Ring Highway")
 line("RS1 RW8", "ring", {"RS1": [(-560, 642), (-740, 628), (-822, 556), (-846, 440)]}, "Ring Highway"); line("RW8 RW7", "ring", {}, "Ring Highway"); line("RW7 RW4", "ring", {"RW7": [(-856, -170)]}, "Ring Highway")
+w.exit("north", "RN2", (-20, -978), 0., to="forest", to_exit="east", col=(.66, .64, .60, 1.), verge=(.36, .36, .28)); w.exit("south", "RS2", (-20, 748), 180., to="island", to_exit="north", col=(.66, .64, .60, 1.), verge=(.36, .36, .28))
 # ------------------------------------------------------------------ 2. ground before roads: a river plain that rises gently to the north and west
 SEA = 0.
 def base(x, z): return 6.2 + 7.5 * smoothstep(20, -900, z) + 2.5 * smoothstep(-250, -900, x) + 1.2 * smoothstep(330, 700, z) + .5 * noise(x / 330., z / 330., 3)
@@ -434,6 +435,14 @@ for i, (pc, x, z, yaw, sx, sz, row) in enumerate(B):
     if SIGN.get(pc) and ds in ('core', 'old', 'mixed', 'river', 'south', 'loft') and rs.rand() < (.42 if ds != 'south' else .2) and pc not in ('corner', 'landmark'):
         p = np.array([x, z]) + f * (Dp / 2 + .02) + t * (W / 2 - .7) * choose(-1, 1); put(choose('neon_hotel', 'neon_bar', 'neon_cinema', 'neon_karaoke'), p[0], p[1], yaw, y + (4.9 if pc != 'shop_row' else 4.4))
     if pc in ('shop_row', 'brick_a', 'stone_b', 'town_house', 'warehouse_b') and rs.rand() < .13: c = PC[pc]['colliders'][0]; p = np.array([x, z]) + f * (Dp / 2 - 3.2); put(choose('roof_billboard_a', 'roof_billboard_b'), p[0], p[1], yaw, y + c['pos'][1] + c['size'][1] / 2)
+# the roads to other worlds came later than the plan: nothing stands on them
+off_link = lambda x, z, m: float(samp(np.minimum(w.Ex, 60), np.array([x]), np.array([z]))[0]) > m
+lost = [f for f in FX if not off_link(f[1], f[3], 5.)]; FX[:] = [f for f in FX if off_link(f[1], f[3], 5.)]; LAMPS[:] = [q for q in LAMPS if off_link(q[0] - q[2] * 2.2, q[1] - q[3] * 2.2, 5.)]; print("cleared from the exit roads:", sorted({f[0] for f in lost}), len(lost))
+def on_link(b, m=3.):      # does the footprint reach the road?
+    W, Dp = FP[b[0]][0] * b[4], FP[b[0]][1] * b[5]; a, q = np.meshgrid(np.linspace(-W / 2, W / 2, 9), np.linspace(-Dp / 2, Dp / 2, 9)); return float(samp(np.minimum(w.Ex, 60), *world_of(b[1], b[2], b[3], a.ravel(), q.ravel())).min()) < m
+off = {i for i, b in enumerate(B) if on_link(b)}; print("buildings taken away:", [B[i][:3] for i in sorted(off)])
+FX[:] = [f for f in FX if not (f[0].startswith("roof_") and any(np.hypot(f[1] - B[i][1], f[3] - B[i][2]) < 14 for i in off))]
+for q in (B, BX, BS): q[:] = [v for i, v in enumerate(q) if i not in off]
 print("street front height differences up to %.2f m" % drop); w.log("%d lamps, %d furniture pieces, %d parked cars" % (len(LAMPS), len(FX), sum(f[0] in CARS for f in FX)))
 w.light(ao=.8)
 LP = np.array(LAMPS); w.lamp_pools(LP[:, :2], radius=23., color=(1., .78, .50), power=.52); w.lamp_pools(LP[:, :2], radius=12.5, color=(1., .80, .53), power=.90)

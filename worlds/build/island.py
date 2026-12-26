@@ -1,6 +1,6 @@
 """Tropical Island: a green volcano in a turquoise lagoon. Sea all round, cliffs in the north, a harbour village in the east."""
 from ow import *
-w = World("island", seed=11); SPAWN = 4850.
+w = World("island", seed=11); w.fixed_places = True; SPAWN = 4850.
 C = (-60., -260.)      # volcano
 KIT = "res://worlds/kit_nature/"; MAP_ONLY = "map" in sys.argv
 # ------------------------------------------------------------------ 1. shape of the island
@@ -41,6 +41,7 @@ w.road("V2", "J6", "dirt", [sp(219.5, 448), sp(232, 466), sp(246, 482), sp(257, 
 w.road("J2", "I1", "country", [(105, 900), (135, 1040)], name="Lagoon Bridge"); w.road("I1", "I2", "dirt", [(85, 1200), (70, 1275), (110, 1335)], name="Islet Track"); w.road("I2", "I1", "dirt", [(255, 1320), (275, 1245), (230, 1180)])
 w.road("J5", "C1", "dirt", [(-840, -840)], name="Smugglers Cove", ys=[(0, 14), (.12, 13.3), (.9, 5), (1, 4.6)]); w.road("J7", "C2", "dirt", [(825, -850)], name="Turtle Cove", ys=[(0, 14), (.12, 13.3), (.9, 5), (1, 4.6)]); w.road("H3", "L", "dirt", [(1050, -95)], name="Lighthouse Track")
 w.road("J1", "P1", "dirt", [(890, 850), (1000, 770), (1070, 640)], name="Palm Beach Track"); w.road("P1", "H0", "dirt", [(1055, 455), (990, 470)])
+w.exit("north", "J7", (556, -654), 237., y=21., to="city", to_exit="south", col=(.42, .39, .37, 1.), verge=(.52, .44, .32))      # into the foot of the volcano
 def roadbed(x, z): return inland(x, z)
 w.solve_roads(roadbed); X, Z, D, E = w.X, w.Z, w.Dall, w.E
 # ------------------------------------------------------------------ 3. land, beaches, sea bed

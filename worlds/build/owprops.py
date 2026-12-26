@@ -16,10 +16,11 @@ def _posts(e, a0, a1, step): m = max(int(round((a1 - a0) / step)), 1); return np
 
 class Structures:
     # ------------------------------------------------ along a road
-    def structures(s, pier=22., parapet=.78, col=CONC, rails=True):
-        """builds every bridge and tunnel of the network. Call once, after carve()"""
+    def structures(s, pier=22., parapet=.78, col=CONC, rails=True, skip=()):
+        """builds every bridge and tunnel of the network. Call once, after carve(). skip: classes whose bridges the world builds itself"""
         for e in s.net.edges:
             for a0, a1 in e.bridge:
+                if e.cls in skip: continue
                 s._bridge(e, a0, a1, pier, parapet, col)
                 if rails:
                     for sd in (-1, 1): s.guard_rail(e, a0 - 26, a0 + .3, sd, near=e.c['hw'] + .46, end=1); s.guard_rail(e, a1 - .3, a1 + 26, sd, near=e.c['hw'] + .46, end=-1)

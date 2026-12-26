@@ -107,6 +107,16 @@ For the game: `exits()`, `exit_by_id(id)`, `exit_distance(p)`, `nearest_exit(p)`
 
 - `kit_hills/`: shops, tin-roof houses, bus shelter, tea stall, clock tower, parapet, tea rows and more for the hill town. Rebuild with `kit_hills/build/build.sh`; signs and textures come from `kit_hills/build/atlas.py`. All names on them are invented.
 
+- `kit_forest/`: log cabins, ranger lodge, lookout tower, saw shed, log piles, boards, tents, camp things, timber bridge pieces, logs and stumps for the forest. Rebuild with `kit_forest/build/build.sh`.
+
+## Rivers, fords and jumps (all optional, first used by `forest.py`)
+- `owshape.py`: `River` (points with level, half width, depth) and its water strip, `belt` (roads through bends with a given radius), `tps` (smooth ground through chosen heights).
+- `edge.shape` = `[("ford", s, height, half, ramp), ("bump", s, height, half)]` changes a road's profile after smoothing. The wet part of a ford becomes surface 6 in the data: a body named "Ford" with meta `surface` 2 (gravel) and meta `water` true.
+- `w.streams` = `[dict(p=centre line on the water, w=half widths)]` lets the engine know the falling water. `OpenWorld.water_height(p)` (-INF = none) and `water_depth(p)` (metres above p, 0 when dry or on a bridge) cover lakes, sea and streams.
+- `w.water_scale` = metres of depth at white in `water.png` (16; 4 for shallow water). `structures(skip=(edge names))` leaves bridges to a kit. `w.net.even = True` widens the wide corners of uneven forks.
+- Adding an exit to a finished world: set `w.fixed_places = True` so that `place_on` does not move, and `exit(r=)` for a smaller corner. The exit road must be nearly straight (radius over 400 m): the test drives it at 200 km/h.
+- Trees cost whole 64 m cells per level. A dense forest keeps the full mesh for the first row beside the road (`spruce_row`) and starts the rest at the light mesh.
+
 ## Extensions
 - `w.ext.append({"script": "res://worlds/<id>/x.gd", "data": {...}})` for what the engine cannot draw. The script extends Node3D and must have all of
   `setup(world, data)` (may await `world.get_tree()` signals only if `is_inside_tree()`: a world can be built before it is in the tree), `apply_tod(i)`, `apply_quality(tier)`, `update(camera_pos, jump)` every frame, `focus_at(p)` every physics step: return early when nothing changed. Its draws count in the budget.
