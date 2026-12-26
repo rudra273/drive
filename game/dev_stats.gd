@@ -29,6 +29,35 @@ func _ready() -> void:
 			var id := str(_auto.get("world", "coast"))
 			Settings.set_value("world", id)
 			Settings.set_time_of(id, int(_auto.get("time", 0)))
+			if _auto.has("steps"):
+				_steps.call_deferred()
+
+## {"steps":[{"world":id,"paint":n,"time":n,"glow":bool,"msaa":n,"car":bool,"only":"name part","drive":bool}],"hold":s} walks through the
+## menu like a player: switches world, then holds each state long enough for a picture.
+func _steps() -> void:
+	while _m.state != 1:
+		await get_tree().process_frame
+	var n := 0
+	for st: Dictionary in _auto.steps:
+		if st.has("world") and _m.world_id != str(st.world):
+			await _m.switch_world(str(st.world))
+			while _m.state != 1:
+				await get_tree().process_frame
+		if st.has("quality"): Settings.set_value("quality", int(st.quality))
+		if st.has("paint"): _m.visual.set_paint(int(st.paint))
+		if st.has("time"): _m._set_time(int(st.time))
+		if st.has("glow"): _m.world.env.glow_enabled = st.glow
+		if st.has("msaa"): get_viewport().msaa_3d = int(st.msaa) as Viewport.MSAA
+		if st.has("car"): _m.visual.visible = st.car
+		for c in _m.world.get_children():
+			if c is Node3D and st.has("hide"): (c as Node3D).visible = not (str(st.hide) == "all" or str(c.name).containsn(str(st.hide)))
+		if st.get("drive", false): _m.start_drive("free")
+		await get_tree().create_timer(1.0).timeout
+		print("STEP %d %s %s" % [n, _m.world_id, st])
+		await get_tree().create_timer(float(_auto.get("hold", 3.0))).timeout
+		if st.get("drive", false): _m.to_menu()
+		n += 1
+	print("TOUR DONE")
 
 func _tour(dt: float) -> void:
 	if _m.state == 1:
@@ -53,7 +82,7 @@ func _tour(dt: float) -> void:
 			_m._s = s
 
 func _physics_process(_dt: float) -> void:
-	if car == null or _auto.is_empty() or _m.state != 3:
+	if car == null or _auto.is_empty() or _auto.has("steps") or _m.state != 3:
 		return
 	# Same simple driver as tests/game_lap.gd.
 	var v: float = car.get("speed")
@@ -79,7 +108,7 @@ func mark(stage: String) -> void:
 func _process(dt: float) -> void:
 	if car == null:
 		return
-	if not _auto.is_empty():
+	if not _auto.is_empty() and not _auto.has("steps"):
 		_tour(dt)
 	_sum += dt
 	_n += 1

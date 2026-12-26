@@ -53,6 +53,20 @@ func set_tier(t: int) -> void:
 	_apply_scale()
 	tier_changed.emit(Settings.tier)
 
+## Makes the renderer allocate its 3D buffers afresh. While worlds are swapped there is no environment, so glow and its
+## buffers go away; when they return with 4x MSAA at full scale, Adreno drivers keep showing the old, black one.
+## Call it with the new world in place and the loading screen still up.
+func rebuild_buffers() -> void:
+	var vp := get_viewport()
+	var want: Viewport.MSAA = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][Settings.tier]
+	if want == Viewport.MSAA_DISABLED:
+		return
+	vp.msaa_3d = Viewport.MSAA_DISABLED
+	for i in 2:
+		await get_tree().process_frame
+	vp.msaa_3d = want
+	await get_tree().process_frame
+
 func _cap() -> void:
 	Engine.max_fps = target()
 

@@ -214,6 +214,7 @@ func switch_world(id: String) -> void:
 	var notice := await _open_world(id)
 	if world == null:
 		return
+	await quality.rebuild_buffers()
 	await _warm_up()
 	to_menu()
 	screens.notice(notice)
