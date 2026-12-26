@@ -157,7 +157,7 @@ The open-world engine already supports this: each world is one Python file in `w
 
 1. **Choose the places with the owner.** Suggestions that suit the new vehicles:
    - **Hill town and ghats:** hairpins, tea fields, bus stops. Good for the bus and the bike.
-   - **Big port and industrial city:** docks, containers, wide roads. Good for the bus.
+   - **Big port and industrial city:** docks, containers, wide roads. Good for the bus. *On hold for a later version (owner, 2026-12-27).*
    - **Forest and river trails:** dirt tracks, wooden bridges, shallow crossings. Good for the bike and buggy.
 2. **Build one, finish it, then start the next.** Follow `worlds/README.md`.
 3. **Use the phase 1 light and haze from the start**, so new worlds need no second pass.
@@ -200,7 +200,7 @@ and only one is fully loaded at a time, so a budget phone does not have to hold 
 
 **Link map** (each arrow is one tunnel, exit ids in brackets):
 desert (`east`) - (`west`) country (`north`) - (`south`) hills (`north`) - (`south`) snow (`east`) - (`west`) forest (`east`) - (`north`) city
-(`south`) - (`north`) port (`south`) - (`north`) island. The coast stays a race track. A link to a world that is not built yet
+(`south`) - (`north`) island. The coast stays a race track. A link to a world that is not built yet
 shows as a closed road, so worlds can be added one at a time.
 
 **Prototype first** with two worlds, desert and country, on a budget phone.
