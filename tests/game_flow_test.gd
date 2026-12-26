@@ -100,6 +100,8 @@ func _run() -> void:
 	await _wait(0.3)
 	ok(main.camera.global_position.y > low + 1.0, "dragging down looks from higher up")
 	_touch(4, empty, false)
+	await _wait(0.2)
+	ok(not main.camera.look_held and behind.call() > 60.0, "parked, the view stays where it was put")
 	main.camera._settle_look(10.0, 2.0)
 	for i in 60:
 		main.camera._settle_look(10.0, 0.05)
