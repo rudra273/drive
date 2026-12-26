@@ -48,7 +48,8 @@ First release: one car, five open worlds, a 7 km coast circuit, Free Roam and Ti
 ## Store settings
 - Type: Game. Category: Racing (or Simulation)
 - Price: Free. A free app can't be made paid later.
-- Contact email: yours. Google shows it publicly.
+- Developer: ROSMOX. Contact email: admin@rosmox.com. Google shows it publicly.
+- Package name: `com.driveodyssey.game`. It can never change after the first upload.
 
 ## Pictures
 | Play Console field | File |
@@ -60,7 +61,7 @@ First release: one car, five open worlds, a 7 km coast circuit, Free Roam and Ti
 ## App content answers
 These match how the game is built today. Check them again if you add ads, analytics, accounts or online features.
 
-- **Privacy policy:** needs a public web link. Text is in `PRIVACY_POLICY.md`.
+- **Privacy policy:** https://www.rosmox.com/products/drive-odyssey/privacy-policy. Text is in `PRIVACY_POLICY.md`.
 - **Ads:** No.
 - **App access:** all functions available without special access.
 - **Data safety:** no user data collected or shared. The game has no internet permission; settings, best lap and ghost stay on the phone.
