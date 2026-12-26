@@ -1,0 +1,893 @@
+{
+ "version": 1,
+ "front": "-Z",
+ "materials": {
+  "hills": "res://worlds/kit_hills/hills.tres"
+ },
+ "pieces": {
+  "shop_a": {
+   "lods": [
+    "res://worlds/kit_hills/mesh/shop_a_0.res",
+    "res://worlds/kit_hills/mesh/shop_a_1.res",
+    "res://worlds/kit_hills/mesh/shop_a_2.res"
+   ],
+   "tris": [
+    80,
+    52,
+    28
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      2.2,
+      3
+     ],
+     "size": [
+      8,
+      4.4,
+      6
+     ]
+    }
+   ],
+   "bounds": [
+    [
+     -4.4,
+     -5.0,
+     -1.25
+    ],
+    [
+     4.4,
+     4.7,
+     6.4
+    ]
+   ]
+  },
+  "shop_b": {
+   "lods": [
+    "res://worlds/kit_hills/mesh/shop_b_0.res",
+    "res://worlds/kit_hills/mesh/shop_b_1.res",
+    "res://worlds/kit_hills/mesh/shop_b_2.res"
+   ],
+   "tris": [
+    338,
+    114,
+    36
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      3.5,
+      3.5
+     ],
+     "size": [
+      8,
+      7,
+      7
+     ]
+    }
+   ],
+   "bounds": [
+    [
+     -4.5,
+     -5.0,
+     -1.25
+    ],
+    [
+     4.5,
+     8.34,
+     7.7
+    ]
+   ]
+  },
+  "shop_c": {
+   "lods": [
+    "res://worlds/kit_hills/mesh/shop_c_0.res",
+    "res://worlds/kit_hills/mesh/shop_c_1.res",
+    "res://worlds/kit_hills/mesh/shop_c_2.res"
+   ],
+   "tris": [
+    678,
+    208,
+    46
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      4.8,
+      4
+     ],
+     "size": [
+      9,
+      9.6,
+      8
+     ]
+    }
+   ],
+   "bounds": [
+    [
+     -4.62,
+     -5.0,
+     -1.25
+    ],
+    [
+     4.62,
+     11.6,
+     8.12
+    ]
+   ]
+  },
+  "shop_d": {
+   "lods": [
+    "res://worlds/kit_hills/mesh/shop_d_0.res",
+    "res://worlds/kit_hills/mesh/shop_d_1.res",
+    "res://worlds/kit_hills/mesh/shop_d_2.res"
+   ],
+   "tris": [
+    320,
+    142,
+    28
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      3.3,
+      3.5
+     ],
+     "size": [
+      6.4,
+      6.6,
+      7
+     ]
+    }
+   ],
+   "bounds": [
+    [
+     -3.32,
+     -5.0,
+     -1.25
+    ],
+    [
+     3.32,
+     8.6,
+     7.12
+    ]
+   ]
+  },
+  "shop_e": {
+   "lods": [
+    "res://worlds/kit_hills/mesh/shop_e_0.res",
+    "res://worlds/kit_hills/mesh/shop_e_1.res",
+    "res://worlds/kit_hills/mesh/shop_e_2.res"
+   ],
+   "tris": [
+    180,
+    76,
+    38
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      3.5,
+      3.5
+     ],
+     "size": [
+      8.4,
+      7,
+      7
+     ]
+    }
+   ],
+   "bounds": [
+    [
+     -4.7,
+     -5.0,
+     -1.25
+    ],
+    [
+     4.7,
+     8.34,
+     7.7
+    ]
+   ]
+  },
+  "shop_f": {
+   "lods": [
+    "res://worlds/kit_hills/mesh/shop_f_0.res",
+    "res://worlds/kit_hills/mesh/shop_f_1.res",
+    "res://worlds/kit_hills/mesh/shop_f_2.res"
+   ],
+   "tris": [
+    290,
+    104,
+    32
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      3.5,
+      3.5
+     ],
+     "size": [
+      6.8,
+      7,
+      7
+     ]
+    }
+   ],
+   "bounds": [
+    [
+     -3.9,
+     -5.0,
+     -1.25
+    ],
+    [
+     3.9,
+     8.44,
+     7.7
+    ]
+   ]
+  },
+  "hotel": {
+   "lods": [
+    "res://worlds/kit_hills/mesh/hotel_0.res",
+    "res://worlds/kit_hills/mesh/hotel_1.res",
+    "res://worlds/kit_hills/mesh/hotel_2.res"
+   ],
+   "tris": [
+    834,
+    214,
+    52
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      4.8,
+      4.5
+     ],
+     "size": [
+      12.4,
+      9.6,
+      9
+     ]
+    }
+   ],
+   "bounds": [
+    [
+     -6.32,
+     -5.0,
+     -1.25
+    ],
+    [
+     6.32,
+     12.35,
+     9.12
+    ]
+   ]
+  },
+  "lodge": {
+   "lods": [
+    "res://worlds/kit_hills/mesh/lodge_0.res",
+    "res://worlds/kit_hills/mesh/lodge_1.res",
+    "res://worlds/kit_hills/mesh/lodge_2.res"
+   ],
+   "tris": [
+    722,
+    170,
+    50
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      4.8,
+      4
+     ],
+     "size": [
+      10.8,
+      9.6,
+      8
+     ]
+    }
+   ],
+   "bounds": [
+    [
+     -5.9,
+     -5.0,
+     -1.25
+    ],
+    [
+     5.9,
+     11.24,
+     8.7
+    ]
+   ]
+  },
+  "house_a": {
+   "lods": [
+    "res://worlds/kit_hills/mesh/house_a_0.res",
+    "res://worlds/kit_hills/mesh/house_a_1.res",
+    "res://worlds/kit_hills/mesh/house_a_2.res"
+   ],
+   "tris": [
+    280,
+    92,
+    28
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      2.25,
+      -0.85
+     ],
+     "size": [
+      9.2,
+      4.5,
+      8.1
+     ]
+    }
+   ],
+   "bounds": [
+    [
+     -5.1,
+     -5.5,
+     -4.9
+    ],
+    [
+     5.1,
+     5.14,
+     3.9
+    ]
+   ]
+  },
+  "house_b": {
+   "lods": [
+    "res://worlds/kit_hills/mesh/house_b_0.res",
+    "res://worlds/kit_hills/mesh/house_b_1.res",
+    "res://worlds/kit_hills/mesh/house_b_2.res"
+   ],
+   "tris": [
+    244,
+    88,
+    26
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      2.0,
+      -0.85
+     ],
+     "size": [
+      7.2,
+      4,
+      7.3
+     ]
+    }
+   ],
+   "bounds": [
+    [
+     -4.1,
+     -5.5,
+     -4.5
+    ],
+    [
+     4.1,
+     4.64,
+     3.5
+    ]
+   ]
+  },
+  "house_c": {
+   "lods": [
+    "res://worlds/kit_hills/mesh/house_c_0.res",
+    "res://worlds/kit_hills/mesh/house_c_1.res",
+    "res://worlds/kit_hills/mesh/house_c_2.res"
+   ],
+   "tris": [
+    344,
+    108,
+    34
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      3.5,
+      -0.85
+     ],
+     "size": [
+      8.4,
+      7,
+      8.5
+     ]
+    }
+   ],
+   "bounds": [
+    [
+     -4.7,
+     -5.5,
+     -5.1
+    ],
+    [
+     4.7,
+     7.74,
+     4.1
+    ]
+   ]
+  },
+  "bungalow": {
+   "lods": [
+    "res://worlds/kit_hills/mesh/bungalow_0.res",
+    "res://worlds/kit_hills/mesh/bungalow_1.res",
+    "res://worlds/kit_hills/mesh/bungalow_2.res"
+   ],
+   "tris": [
+    443,
+    115,
+    32
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      2.75,
+      -1.0
+     ],
+     "size": [
+      14.8,
+      5.5,
+      10.4
+     ]
+    }
+   ],
+   "bounds": [
+    [
+     -7.9,
+     -3.0,
+     -6.4
+    ],
+    [
+     7.9,
+     7.58,
+     4.9
+    ]
+   ]
+  },
+  "factory": {
+   "lods": [
+    "res://worlds/kit_hills/mesh/factory_0.res"
+   ],
+   "tris": [
+    387
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      5.5,
+      0.0
+     ],
+     "size": [
+      34,
+      11,
+      12
+     ]
+    },
+    {
+     "type": "box",
+     "pos": [
+      22.0,
+      2.5,
+      0.5
+     ],
+     "size": [
+      10,
+      5,
+      9
+     ]
+    }
+   ],
+   "bounds": [
+    [
+     -17.5,
+     -5.0,
+     -6.9
+    ],
+    [
+     27.5,
+     15.5,
+     6.9
+    ]
+   ]
+  },
+  "tea_stall": {
+   "lods": [
+    "res://worlds/kit_hills/mesh/tea_stall_0.res",
+    "res://worlds/kit_hills/mesh/tea_stall_1.res"
+   ],
+   "tris": [
+    172,
+    40
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      1.4,
+      0.0
+     ],
+     "size": [
+      4.2,
+      2.8,
+      3.2
+     ]
+    }
+   ],
+   "bounds": [
+    [
+     -2.75,
+     -0.8,
+     -2.46
+    ],
+    [
+     2.66,
+     3.5,
+     1.8
+    ]
+   ]
+  },
+  "bus_shelter": {
+   "lods": [
+    "res://worlds/kit_hills/mesh/bus_shelter_0.res",
+    "res://worlds/kit_hills/mesh/bus_shelter_1.res"
+   ],
+   "tris": [
+    86,
+    38
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      1.4,
+      1.0
+     ],
+     "size": [
+      6.4,
+      2.8,
+      0.4
+     ]
+    }
+   ],
+   "bounds": [
+    [
+     -3.4,
+     -0.5,
+     -1.36
+    ],
+    [
+     3.4,
+     3.66,
+     1.3
+    ]
+   ]
+  },
+  "clock_tower": {
+   "lods": [
+    "res://worlds/kit_hills/mesh/clock_tower_0.res",
+    "res://worlds/kit_hills/mesh/clock_tower_1.res"
+   ],
+   "tris": [
+    466,
+    108
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      0.35,
+      0.0
+     ],
+     "size": [
+      6,
+      0.7,
+      6
+     ]
+    },
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      7.0,
+      0.0
+     ],
+     "size": [
+      3.5,
+      14,
+      3.5
+     ]
+    }
+   ],
+   "bounds": [
+    [
+     -3.0,
+     -1.5,
+     -3.0
+    ],
+    [
+     3.0,
+     17.2,
+     3.0
+    ]
+   ]
+  },
+  "bandstand": {
+   "lods": [
+    "res://worlds/kit_hills/mesh/bandstand_0.res",
+    "res://worlds/kit_hills/mesh/bandstand_1.res",
+    "res://worlds/kit_hills/mesh/bandstand_2.res"
+   ],
+   "tris": [
+    508,
+    172,
+    54
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      0.9,
+      0
+     ],
+     "radius": 3.5,
+     "height": 1.8
+    }
+   ],
+   "bounds": [
+    [
+     -4.0,
+     -1.5,
+     -4.0
+    ],
+    [
+     4.0,
+     6.0,
+     4.0
+    ]
+   ]
+  },
+  "fruit_cart": {
+   "lods": [
+    "res://worlds/kit_hills/mesh/fruit_cart_0.res"
+   ],
+   "tris": [
+    84
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      0.5,
+      0.0
+     ],
+     "size": [
+      2.0,
+      1.0,
+      1.2
+     ]
+    }
+   ],
+   "bounds": [
+    [
+     -1.35,
+     0.0,
+     -1.05
+    ],
+    [
+     1.35,
+     2.55,
+     1.65
+    ]
+   ]
+  },
+  "parapet": {
+   "lods": [
+    "res://worlds/kit_hills/mesh/parapet_0.res",
+    "res://worlds/kit_hills/mesh/parapet_1.res"
+   ],
+   "tris": [
+    10,
+    4
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      0.27499999999999997,
+      0.0
+     ],
+     "size": [
+      3.02,
+      0.95,
+      0.36
+     ]
+    }
+   ],
+   "bounds": [
+    [
+     -1.15,
+     -0.7,
+     -0.2
+    ],
+    [
+     1.15,
+     0.72,
+     0.2
+    ]
+   ]
+  },
+  "milestone": {
+   "lods": [
+    "res://worlds/kit_hills/mesh/milestone_0.res",
+    "res://worlds/kit_hills/mesh/milestone_1.res"
+   ],
+   "tris": [
+    28,
+    20
+   ],
+   "colliders": [],
+   "bounds": [
+    [
+     -0.24,
+     -0.3,
+     -0.1
+    ],
+    [
+     0.24,
+     0.78,
+     0.1
+    ]
+   ]
+  },
+  "bend_sign": {
+   "lods": [
+    "res://worlds/kit_hills/mesh/bend_sign_0.res"
+   ],
+   "tris": [
+    39
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      1.15,
+      0.0
+     ],
+     "size": [
+      0.9,
+      2.3,
+      0.15
+     ]
+    }
+   ],
+   "bounds": [
+    [
+     -0.6,
+     -0.4,
+     -0.08
+    ],
+    [
+     0.6,
+     2.4,
+     0.04
+    ]
+   ]
+  },
+  "pole": {
+   "lods": [
+    "res://worlds/kit_hills/mesh/pole_0.res",
+    "res://worlds/kit_hills/mesh/pole_1.res"
+   ],
+   "tris": [
+    112,
+    51
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      3.5,
+      0
+     ],
+     "radius": 0.15,
+     "height": 7
+    }
+   ],
+   "bounds": [
+    [
+     -0.8,
+     -0.5,
+     -1.8
+    ],
+    [
+     0.8,
+     7.6,
+     0.11
+    ]
+   ]
+  },
+  "bunting": {
+   "lods": [
+    "res://worlds/kit_hills/mesh/bunting_0.res"
+   ],
+   "tris": [
+    44
+   ],
+   "colliders": [],
+   "bounds": [
+    [
+     -6.6,
+     4.78,
+     0.0
+    ],
+    [
+     6.42,
+     6.1,
+     0.0
+    ]
+   ]
+  },
+  "tea_row": {
+   "lods": [
+    "res://worlds/kit_hills/mesh/tea_row_0.res",
+    "res://worlds/kit_hills/mesh/tea_row_1.res"
+   ],
+   "tris": [
+    18,
+    6
+   ],
+   "colliders": [],
+   "bounds": [
+    [
+     -1.6,
+     -0.35,
+     -0.87
+    ],
+    [
+     1.6,
+     0.87,
+     0.9
+    ]
+   ]
+  }
+ }
+}

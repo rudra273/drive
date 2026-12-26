@@ -4,7 +4,7 @@ extends SceneTree
 ## part=2/3: only the second third of the route. Fails on any knock, when the bus leaves the road by more than 1.5 m, and when it does not arrive.
 const Registry := preload("res://vehicle/registry.gd")
 const DT := 1.0 / 120.0
-var a := {"id": "hills", "part": "1/1", "back": "0", "stand": ""}
+var a := {"id": "hills", "part": "1/1", "back": "0", "stand": "", "v": "0"}
 var bus: RigidBody3D
 var w: OpenWorld
 var hits: Array[String] = []
@@ -36,12 +36,11 @@ func _run() -> void:
 	print("RESULT: ", "PASS" if fails == 0 else "%d FAILED" % fails)
 	quit(1 if fails > 0 else 0)
 
-## Point on the route in the lane of somebody driving in direction d.
+## Point on the route in the lane of somebody driving in direction d: right of the centre line, the outer wheels 1.4 m from the edge of a ghat road.
+const LANE := 1.25
 func _at(s: float, d: float) -> Vector3:
 	var x: Transform3D = w.respawn_transform(wrapf(s, 0.0, w.track_length))
-	if d > 0.0: return x.origin
-	var tp: Dictionary = w.track_position(x.origin, wrapf(s, 0.0, w.track_length))
-	return x.origin - x.basis.x * 2.0 * float(tp.lateral)
+	return x.origin + x.basis.x * LANE * d
 
 func _bend(s: float) -> float:
 	var p := _at(s - 6.0, 1.0); var q := _at(s, 1.0); var r := _at(s + 6.0, 1.0)
@@ -53,7 +52,8 @@ func _hold(v: float) -> void:
 
 func _steer_to(p: Vector3) -> void:
 	var aim := bus.global_transform.affine_inverse() * p
-	bus.steer = clampf(atan(2.0 * aim.x / maxf(aim.x * aim.x + aim.z * aim.z, 1.0) * bus.spec.wheelbase) / bus.spec.steer_max, -1.0, 1.0)
+	var v: float = bus.speed; var lim: float = minf(bus.spec.steer_max, bus.spec.wheelbase * bus.spec.steer_lat / maxf(v * v, 1.0) + bus.spec.steer_grip_angle) # full lock shrinks with speed
+	bus.steer = clampf(atan(2.0 * aim.x / maxf(aim.x * aim.x + aim.z * aim.z, 1.0) * bus.spec.wheelbase * (1.0 + v * v / 1100.0)) / lim, -1.0, 1.0)
 
 func _route(from: float, metres: float, d: float) -> void:
 	if d < 0.0: from = wrapf(from + metres, 0.0, w.track_length)
@@ -80,8 +80,12 @@ func _route(from: float, metres: float, d: float) -> void:
 			if inside and not b: slow = minf(slow, low)
 			if b: low = minf(low, bus.speed)
 			inside = b
+		if a.v == "1" and t % 60 == 0: print("   s=%.0f lateral %.2f lane %.2f speed %.1f want %.1f steer %.2f slope %.2f" % [_s, tp.lateral, w.track_position(_at(_s, d), _s).lateral, bus.speed, bus.get_meta("v"), bus.steer, bus.global_basis.z.y])
 		_hold(bus.get_meta("v"))
-		_steer_to(_at(_s + d * (5.5 + bus.speed * 0.45), d))
+		var aim := _at(_s + d * (5.5 + bus.speed * 0.45), d)
+		# like a driver: when the bus runs wide of its lane, steer back
+		var here := _at(_s, d); var off := bus.global_basis.x.dot(bus.global_position - here)
+		_steer_to(aim - bus.global_basis.x * clampf(off, -1.5, 1.5) * 0.7)
 		await physics_frame
 		t += 1
 		roll = maxf(roll, absf(rad_to_deg(asin(clampf(bus.global_basis.x.y, -1.0, 1.0))))); top = maxf(top, bus.speed)

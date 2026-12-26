@@ -1,0 +1,16 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://worlds/kit_hills/shaders/hill.gdshader" id="1_unmu1"]
+[ext_resource type="CompressedTexture2DArray" path="res://worlds/kit_hills/tex/hills.png" id="2_2usnt"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_unmu1")
+shader_parameter/sun_sel = null
+shader_parameter/cam_pos = null
+shader_parameter/rt_shadow = null
+shader_parameter/lamps = null
+shader_parameter/lod_lo = null
+shader_parameter/lod_hi = null
+shader_parameter/lod_last = null
+shader_parameter/atlas = ExtResource("2_2usnt")

@@ -345,7 +345,9 @@ func _exits() -> void:
 				for z in space.intersect_shape(qy, 4): stuck += 1; bad += " s=%.0f lat=%.0f %s" % [s, lat, z.collider.name]
 			if s > 4.0:
 				var c := _out(e, s, 0.3); ray.from = c + Vector3.UP; ray.to = c + Vector3.UP * 20.0; var z := space.intersect_ray(ray)
+				if z.is_empty(): ray.from.x += 0.02; ray.to.x += 0.02; z = space.intersect_ray(ray) # exactly on a seam between two triangles
 				low = minf(low, z.position.y - c.y if not z.is_empty() else 0.0)
+				if z.is_empty(): bad += " no roof at s=%.0f" % s
 				if s > 12.0 and absf(c.x) < 1530.0 and absf(c.z) < 1530.0: cover = minf(cover, w.terrain_height(c) - c.y)
 			s += 2.0
 			if int(s) % 40 == 0: await physics_frame
