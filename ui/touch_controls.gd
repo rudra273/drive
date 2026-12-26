@@ -7,9 +7,12 @@ signal camera_pressed
 signal look_back_changed(on: bool)
 signal reset_pressed
 signal pause_pressed
+## A finger on an empty part of the screen turns the camera: canvas units moved, and when it lands and lifts.
+signal look_moved(by: Vector2)
+signal look_held(on: bool)
 
 const UI := preload("res://ui/apex_ui.gd")
-enum Role { NONE, WHEEL, STEER_BTN, PEDAL, HAND, UP, DOWN, CAMERA, RESET, PAUSE, NITRO }
+enum Role { NONE, WHEEL, STEER_BTN, PEDAL, HAND, UP, DOWN, CAMERA, RESET, PAUSE, NITRO, LOOK }
 const WHEEL_LOCK := 2.1
 const SHEET := preload("res://ui/art/controls.png")
 ## Regions printed by tools/make_controls.py, without the shadow or glow around each part.
@@ -234,6 +237,8 @@ func point_of(what: String) -> Vector2:
 	return _pause_r.get_center()
 
 func release_all() -> void:
+	if _looking_around():
+		look_held.emit(false)
 	_fingers.clear()
 	throttle = 0.0
 	brake = 0.0
@@ -263,7 +268,10 @@ func _input(event: InputEvent) -> void:
 func _press(id: int, p: Vector2) -> void:
 	var r := _role_at(p)
 	if r == Role.NONE:
-		return
+		if _near_control(p):
+			return
+		r = Role.LOOK
+		look_held.emit(true)
 	_fingers[id] = {"role": r, "pos": p}
 	match r:
 		Role.WHEEL:
@@ -302,6 +310,8 @@ func _move(id: int, p: Vector2) -> void:
 		# Near the hub the angle is meaningless: scale it down there instead of jumping.
 		_wheel_angle = clampf(_wheel_angle + d * clampf(v.length() / (_wheel_r * 0.4), 0.0, 1.0), -_lock(), _lock())
 		_wheel_last = a
+	elif f.role == Role.LOOK:
+		look_moved.emit(p - (f.pos as Vector2))
 	f.pos = p
 
 func _lift(id: int) -> void:
@@ -314,7 +324,24 @@ func _lift(id: int) -> void:
 		elif _cam_t >= 0.0:
 			camera_pressed.emit()
 		_cam_t = -1.0
+	var looked: bool = _fingers[id].role == Role.LOOK
 	_fingers.erase(id)
+	if looked and not _looking_around():
+		look_held.emit(false)
+
+func _looking_around() -> bool:
+	for id: int in _fingers:
+		if _fingers[id].role == Role.LOOK:
+			return true
+	return false
+
+## A thumb that just misses a pedal or the wheel must not swing the camera.
+func _near_control(p: Vector2) -> bool:
+	var all := rects()
+	for k: String in all:
+		if (all[k] as Rect2).grow(22.0 * _u).has_point(p):
+			return true
+	return false
 
 func _lock() -> float:
 	return WHEEL_LOCK / float(Settings.values["steer_sens"])

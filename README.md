@@ -6,7 +6,8 @@ A realistic 3D driving simulator for Android, made with Godot 4.8. A rear-drive 
 Install `builds/drive-odyssey.apk` on an Android phone (32- or 64-bit ARM). To install from this Mac: `adb install -r --user 0 builds/drive-odyssey.apk`.
 
 - **Free Drive**: no clock. **Time Trial**: three sectors, saved best lap and a ghost.
-- **Steering**: on-screen wheel, `<` `>` arrows, or tilting the phone, on the right or left side (Settings, Controls). Pedals respond to how far up you press.
+- **Steering**: on-screen wheel, `<` `>` arrows, or tilting the phone, on the right or left side (Settings, Controls).
+- **Look around**: drag on an empty part of the screen. The view returns behind the vehicle when you drive on. Pedals respond to how far up you press.
 - **Automatic gears**: hold the brake while stopped to select reverse. Manual paddles are in Settings.
 - ABS, traction control and stability control can be switched off for a harder drive.
 - **On a computer**: WASD or arrows, Space handbrake, Q/E gears, C camera, R reset, Esc pause.

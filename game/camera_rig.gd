@@ -3,6 +3,11 @@ extends Camera3D
 ## Distances, heights and lean come from the vehicle's "camera" entry in vehicle/registry.gd.
 
 enum View { CHASE, FAR, HOOD, COCKPIT }
+## Looking around by finger: radians per canvas unit, how long the view stays after the finger lifts, and how far it goes.
+const LOOK_RATE := 0.0062
+const LOOK_STAY := 1.6
+const LOOK_UP := Vector2(-0.10, 1.10) ## outside: lowest and highest camera
+const LOOK_IN := Vector2(1.9, 0.55) ## on board: sideways, and up or down
 
 var car: RigidBody3D
 var visual: Node3D
@@ -18,6 +23,11 @@ var boost := false
 ## The rider is down: on-board views change to the chase view until they are up again.
 var fallen := false
 var names: Array = ["Chase", "Far chase", "Hood", "Cockpit"]
+
+## A finger is turning the view.
+var look_held := false
+var _look := Vector2.ZERO ## turned to the left, camera raised (outside) or view lowered (on board)
+var _look_t := 0.0
 
 var _want_dist := Vector2(5.3, 7.6) ## chase, far chase
 var _want_height := Vector2(1.62, 2.35)
@@ -85,6 +95,7 @@ func snap() -> void:
 	_dist = _want_dist.x + 0.1
 	_pull = 1.0
 	_side = 0.0
+	_look = Vector2.ZERO
 	_head = Vector3.ZERO
 	_head_v = Vector3.ZERO
 
@@ -98,6 +109,27 @@ func cycle() -> int:
 	view = ((view + 1) % View.size()) as View
 	snap()
 	return view
+
+## The view follows the finger: right looks right, down looks down from higher up.
+func look_by(units: Vector2) -> void:
+	var inside := not (view == View.CHASE or view == View.FAR or fallen)
+	var by := units * LOOK_RATE * (0.6 if inside else 1.0)
+	_look += Vector2(-by.x, by.y)
+	if inside:
+		_look = _look.clamp(-LOOK_IN, LOOK_IN)
+	else:
+		_look = Vector2(wrapf(_look.x, -PI, PI), clampf(_look.y, LOOK_UP.x, LOOK_UP.y))
+
+## Goes back behind the vehicle a little after the finger lifts, but only once it is moving: parked, the view stays put.
+func _settle_look(speed: float, dt: float) -> void:
+	if look_held:
+		_look_t = LOOK_STAY
+	elif _look != Vector2.ZERO and speed > 2.0:
+		_look_t -= dt
+		if _look_t <= 0.0:
+			_look *= exp(-dt * 3.5)
+			if _look.length_squared() < 0.00001:
+				_look = Vector2.ZERO
 
 func kick(strength: float) -> void:
 	_shake = minf(_shake + strength, 1.0)
@@ -118,6 +150,7 @@ func _process(delta: float) -> void:
 	_shake = maxf(0.0, _shake - dt * 2.2)
 	_push = lerpf(_push, 1.0 if boost and shake_on else 0.0, 1.0 - exp(-dt * (6.0 if boost else 2.5)))
 	var speed: float = absf(car.speed)
+	_settle_look(speed, dt)
 	if view == View.CHASE or view == View.FAR or fallen:
 		_chase(xf, speed, dt)
 	else:
@@ -144,15 +177,16 @@ func _chase(xf: Transform3D, speed: float, dt: float) -> void:
 	var want := (_want_dist.y if far_view else _want_dist.x) + speed * 0.010 + clampf(-car.accel_g.z, -1.2, 1.2) * 0.28
 	_dist = lerpf(_dist, want, 1.0 - exp(-dt * 4.0))
 	var height := _want_height.y if far_view else _want_height.x
-	var yaw := _yaw + (PI if look_back else 0.0)
+	var yaw := _yaw + _look.x + (PI if look_back else 0.0)
 	var back := Vector3(sin(yaw), 0.0, cos(yaw))
 	var right := Vector3(back.z, 0.0, -back.x)
 	_side = lerpf(_side, clampf(car.steer_angle * 2.2, -1.0, 1.0) * smoothstep(3.0, 20.0, speed), 1.0 - exp(-dt * 2.6))
 	var anchor := xf.origin + Vector3.UP * _anchor
-	var pos := anchor + back * _dist + Vector3.UP * (height - _anchor) - right * _side * 0.35
+	var arm := (back * _dist + Vector3.UP * (height - _anchor)).rotated(right, -_look.y)
+	var pos := anchor + arm - right * _side * 0.35
 	var space := car.get_world_3d().direct_space_state
 	_ray.from = anchor
-	_ray.to = pos + back * 0.3
+	_ray.to = pos + arm.normalized() * 0.3
 	var hit := space.intersect_ray(_ray)
 	var limit := 1.0
 	if hit:
@@ -170,7 +204,9 @@ func _chase(xf: Transform3D, speed: float, dt: float) -> void:
 	var buzz := 0.006 * smoothstep(25.0, 80.0, speed) + 0.022 * _rough * smoothstep(3.0, 20.0, speed) + 0.16 * _shake * _shake + 0.012 * _push
 	# Slow sway, like a camera car working to keep up. A few centimetres at most.
 	pos += _jitter(buzz, 22.0) + _jitter(0.045 * smoothstep(22.0, 75.0, speed), 1.3)
-	var aim := anchor - back * (3.0 if not look_back else 0.5) + Vector3.UP * (_aim.x if not far_view else _aim.y) + right * _side * 1.5
+	# Turned away, the vehicle itself is the subject instead of the road ahead.
+	var ahead := lerpf(3.0, 0.0, smoothstep(0.1, 0.9, _look.length())) if not look_back else 0.5
+	var aim := anchor - back * ahead + Vector3.UP * (_aim.x if not far_view else _aim.y) + right * _side * 1.5
 	var roll := _side * 0.018
 	if _chase_lean > 0.0 and shake_on and not fallen:
 		roll += atan2(-xf.basis.x.y, xf.basis.y.y) * _chase_lean * (-1.0 if look_back else 1.0)
@@ -201,7 +237,7 @@ func _onboard(xf: Transform3D, speed: float, dt: float) -> void:
 			out.basis = level.rotated(ahead, roll) * local.basis
 	out.origin += xf.basis * (_head + _jitter(buzz, 26.0))
 	var turn := -_side * (1.0 if cockpit else 0.35) + (PI if look_back else 0.0)
-	out.basis = out.basis * Basis(Vector3.UP, turn) * Basis(Vector3.FORWARD, _g.x * (0.012 if cockpit else 0.0)) * Basis(Vector3.RIGHT, -_g.z * 0.006)
+	out.basis = out.basis * Basis(Vector3.UP, turn + _look.x) * Basis(Vector3.RIGHT, -_look.y) * Basis(Vector3.FORWARD, _g.x * (0.012 if cockpit else 0.0)) * Basis(Vector3.RIGHT, -_g.z * 0.006)
 	global_transform = out.orthonormalized()
 	fov = lerpf(fov, lerpf(52.0, 60.0, smoothstep(5.0, 75.0, speed)) + 3.5 * _push, 1.0 - exp(-dt * 3.0))
 

@@ -539,6 +539,8 @@ func _wire() -> void:
 		src.connect("reset_pressed", reset_to_road)
 		src.connect("look_back_changed", func(on: bool) -> void: camera.look_back = on)
 	touch.pause_pressed.connect(pause)
+	touch.look_moved.connect(camera.look_by)
+	touch.look_held.connect(func(on: bool) -> void: camera.look_held = on)
 	timer.lap_started.connect(func() -> void: ghost.begin())
 	timer.lap_finished.connect(_on_lap)
 	timer.sector_done.connect(func(_i: int, _t: float, _d: float) -> void:
