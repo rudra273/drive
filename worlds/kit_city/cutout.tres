@@ -1,0 +1,14 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://worlds/kit_city/shaders/cutout.gdshader" id="1_o85vo"]
+[ext_resource type="Texture2D" path="res://worlds/kit_city/tex/cutout.png" id="2_4rr01"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_o85vo")
+shader_parameter/lamps = null
+shader_parameter/lamp_col = null
+shader_parameter/sky_top = null
+shader_parameter/sky_hor = null
+shader_parameter/night_amb = null
+shader_parameter/atlas = ExtResource("2_4rr01")

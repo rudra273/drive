@@ -9,7 +9,7 @@ var _n := 0
 var _worst := 0.0
 var _slow := 0
 
-## Set by tools/phone_test.sh through user://autopilot.json: {"quality":0-2,"time":0-3,"camera":0-3,"spots":n,"hold":seconds}
+## Set by tools/phone_test.sh through user://autopilot.json: {"quality":0-2,"time":0-3,"camera":0-3,"world":id,"spots":n,"hold":seconds}
 var _auto := {}
 var _spot := -1
 var _spot_t := 0.0
@@ -26,10 +26,14 @@ func _ready() -> void:
 			for k: String in ["quality", "time", "camera", "paint"]:
 				Settings.set_value(k, int(_auto.get(k, 0)))
 			Settings.set_value("show_fps", true)
+			var id := str(_auto.get("world", "coast"))
+			Settings.set_value("world", id)
+			Settings.set_time_of(id, int(_auto.get("time", 0)))
 
 func _tour(dt: float) -> void:
 	if _m.state == 1:
-		_m.start_drive("free")
+		# The spots are along the main route, which Free Roam does not follow.
+		_m.start_drive("trial" if _m.world.has_method("is_open") else "free")
 	if _m.state != 3:
 		return
 	_m.input.active = false

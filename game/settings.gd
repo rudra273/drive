@@ -8,7 +8,8 @@ var values := {
 	"abs": true, "tc": true, "esc": true, "camera": 0, "paint": 0, "time": 0,
 	"master_vol": 0.9, "haptics": true, "units_kmh": true, "show_fps": false, "best_lap": 0.0,
 	"mode": "free", "fps30": false, "engine_vol": 1.0, "tilt_zero": 0.0, "tilt_invert": false,
-	"auto_tier": -1, "seen_help": false,
+	"auto_tier": -1, "seen_help": false, "camera_shake": true,
+	"world": "coast", "world_time": {}, "world_best": {}, "world_loading": "",
 }
 var _defaults := values.duplicate(true)
 var _path := PATH
@@ -29,6 +30,32 @@ func use_profile(p: String) -> void:
 
 func save_path(base: String) -> String:
 	return "user://%s%s.dat" % [base, "" if profile.is_empty() else "_" + profile]
+
+# Per world. The coast keeps the keys and the lap file it had before there were other worlds.
+
+## Chosen time of day, or `fallback` when this world was never opened.
+func time_of(world: String, fallback: int = 0) -> int:
+	return int(values["time"]) if world == "coast" else int((values["world_time"] as Dictionary).get(world, fallback))
+
+func set_time_of(world: String, i: int) -> void:
+	_set_of("time", "world_time", world, i)
+
+func best_of(world: String) -> float:
+	return float(values["best_lap"]) if world == "coast" else float((values["world_best"] as Dictionary).get(world, 0.0))
+
+func set_best_of(world: String, t: float) -> void:
+	_set_of("best_lap", "world_best", world, t)
+
+func lap_file(world: String) -> String:
+	return save_path("best_lap" if world == "coast" else "best_lap_" + world)
+
+func _set_of(coast_key: String, key: String, world: String, v: Variant) -> void:
+	if world == "coast":
+		set_value(coast_key, v)
+		return
+	var d := (values[key] as Dictionary).duplicate()
+	d[world] = v
+	set_value(key, d)
 
 func _read() -> void:
 	var c := ConfigFile.new()

@@ -1,0 +1,15 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://worlds/kit_city/shaders/street.gdshader" id="1_0i11o"]
+[ext_resource type="Texture2D" path="res://worlds/kit_city/tex/street.png" id="2_483gm"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_0i11o")
+shader_parameter/lamps = null
+shader_parameter/lamp_col = null
+shader_parameter/sky_top = null
+shader_parameter/sky_hor = null
+shader_parameter/night_amb = null
+shader_parameter/atlas = ExtResource("2_483gm")
+shader_parameter/signal_time = null

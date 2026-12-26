@@ -3,6 +3,9 @@ extends SceneTree
 ## Touches go through Input.parse_input_event, the same path real fingers take.
 
 const LapTimer := preload("res://game/lap_timer.gd")
+const Worlds := preload("res://game/worlds.gd")
+const Stub := preload("res://tests/stub_open_world.gd")
+const STUB := "res://tests/stub_open_world.gd"
 var fails := 0
 var main: Node
 var st: Node
@@ -18,10 +21,12 @@ func ok(cond: bool, what: String) -> void:
 func _run() -> void:
 	st = root.get_node("Settings")
 	var real_before := FileAccess.get_md5("user://settings.cfg") if FileAccess.file_exists("user://settings.cfg") else ""
-	for f: String in ["settings_flowtest.cfg", "best_lap_flowtest.dat"]:
+	for f: String in ["settings_flowtest.cfg", "best_lap_flowtest.dat", "best_lap_stub_a_flowtest.dat", "best_lap_stub_b_flowtest.dat"]:
 		if FileAccess.file_exists("user://" + f):
 			DirAccess.remove_absolute("user://" + f)
 	st.use_profile("flowtest")
+	Worlds.extra = [{"id": "stub_a", "name": "Stub A", "blurb": "Grid", "scene": STUB, "default_time": "Night"}, {"id": "stub_b", "name": "Stub B", "blurb": "Grid", "scene": STUB},
+		{"id": "gone", "name": "Gone", "blurb": "", "scene": "res://worlds/gone/none.tscn"}]
 	_lap_logic()
 	_quality_logic()
 	await _boot()
@@ -144,12 +149,210 @@ func _run() -> void:
 	main.start_drive("trial")
 	await _wait(0.5)
 	ok(main.audio.voices() <= 10, "at most 10 voices (%d)" % main.audio.voices())
+	await _worlds(best)
 	var real_after := FileAccess.get_md5("user://settings.cfg") if FileAccess.file_exists("user://settings.cfg") else ""
 	ok(real_before == real_after, "real settings untouched")
 	main.queue_free()
 	await process_frame
 	print("%s: %d failed" % ["PASS" if fails == 0 else "FAIL", fails])
 	quit(1 if fails > 0 else 0)
+
+## Picking, switching, free roam, travel, records and fallback, on the stub worlds.
+func _worlds(coast_best: float) -> void:
+	print("Worlds")
+	ok(not Worlds.list().any(func(e: Dictionary) -> bool: return e.id == "gone"), "a world that is not installed is not offered")
+	ok(Worlds.find("coast").id == "coast", "the coast is always there")
+	main.to_menu()
+	main.screens._world_btn.pressed.emit()
+	ok(main.screens.page == "worlds" and main.screens._cards.size() == Worlds.list().size(), "picker opens with %d worlds" % main.screens._cards.size())
+	main.go_back()
+	ok(main.screens.page == "menu" and main.state == 1, "back closes the picker")
+	var car: Node = main.car
+	var links := _links()
+	var coast: WeakRef = weakref(main.world)
+	main.screens._world_btn.pressed.emit()
+	await _pick("stub_a")
+	ok(main.state == 1 and main.world_id == "stub_a" and st.get_value("world") == "stub_a", "picking a world opens and stores it")
+	ok(coast.get_ref() == null, "the old world is gone")
+	ok(main.car == car, "same car")
+	ok(main.world._tod == 1 and st.time_of("coast", 9) == 0, "first visit uses the world's default time")
+	main.screens._time_paint.call()
+	st.set_time_of("stub_a", 0)
+	main._set_time(0)
+	ok(main.screens._mode_btns["free"].text == "Free Roam", "menu says Free Roam")
+
+	# back and forth: count what is left behind once everything has been loaded once
+	await _pick("coast")
+	var orphans := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+	Node.print_orphan_nodes()
+	var nodes: Array[int] = []
+	var mem: Array[float] = []
+	for i in 3:
+		await _pick("stub_a")
+		ok(main.world._tod == 0, "round %d: chosen time remembered" % (i + 1))
+		await _pick("coast")
+		await _wait(0.3)
+		nodes.append(int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)))
+		mem.append(OS.get_static_memory_usage() / 1048576.0)
+	print("  nodes %s, memory MB %s" % [nodes, mem])
+	ok(nodes[0] == nodes[2], "no nodes left behind (%d, %d)" % [nodes[0], nodes[2]])
+	var lost := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+	if lost > orphans:
+		Node.print_orphan_nodes()
+	ok(lost <= orphans, "no new orphan nodes (%d, was %d)" % [lost, orphans])
+	ok(absf(mem[2] - mem[0]) < 2.0, "memory steady (%.1f MB)" % (mem[2] - mem[0]))
+	ok(_links() == links, "no signal connected twice (%d)" % links)
+	ok(main.world_id == "coast" and absf(main.timer.best_time - coast_best) < 0.001, "coast record still there")
+
+	# free roam
+	await _pick("stub_a")
+	ok(main.timer.best_time == 0.0 and main.ghost.playback.is_empty(), "a new world starts without a record")
+	main.start_drive("free")
+	ok(main.state == 3 and not main.car.controls_locked, "Free Roam starts at once")
+	ok(main.hud._frame.visible and not main.hud._map.visible, "open-world map in the HUD")
+	_key(KEY_W, true)
+	await _wait(1.2)
+	ok(main.car.speed > 3.0, "drives off (%.1f m/s)" % main.car.speed)
+	_key(KEY_W, false)
+	ok(not main.timer.running, "no clock")
+	main.car.reset_to(Transform3D(Basis(Vector3.UP, 0.3), Vector3(70, 0.1, 90)))
+	await _wait(3.0)
+	ok(main.car.global_position.distance_to(Vector3(70, 0, 90)) < 3.0, "parked off the road: left alone")
+	_key(KEY_W, true)
+	await _wait(1.0)
+	_key(KEY_W, false)
+	ok(main.car.global_position.x < 72.0 and main.car.speed > 1.0, "drives across open land")
+	main.reset_to_road()
+	await _wait(0.4)
+	var road: Dictionary = main.world.nearest_road(main.car.global_position)
+	ok(road.dist < 5.0, "reset goes to the closest road (%.1f m)" % road.dist)
+	ok((-main.car.global_basis.z).dot(Vector3.FORWARD) > 0.95, "and keeps the car's direction")
+	main.car.reset_to(Transform3D(Basis(Vector3.BACK, PI), Vector3(60, 1.2, 60)))
+	await _wait(3.4)
+	ok(main.car.global_basis.y.y > 0.9 and main.world.nearest_road(main.car.global_position).dist < 5.0, "a flipped car is put back")
+	main.car.reset_to(Transform3D(Basis.IDENTITY, Vector3(60, -20, 60)))
+	await _wait(0.3)
+	ok(main.car.global_position.y > -1.0, "a car below the ground is put back")
+	main._forget_held()
+	main.car.freeze = true
+	main.input.active = false
+	main.car.set_physics_process(false)
+	var spot: Vector3 = main.car.global_position
+	main.car.gear = 1
+	main.car.throttle = 1.0
+	await _wait(3.0)
+	ok(main._tried_ahead > 2.0 and main.car.global_position.distance_to(spot) < 0.1, "blocked ahead only: left to reverse out")
+	main.car.gear = -1
+	main.car.throttle = 0.0
+	main.car.brake = 1.0
+	await _wait(1.8)
+	ok(main._tried_ahead == 0.0 and main._tried_back < 1.0, "blocked both ways: put back")
+	main.car.freeze = false
+	main.car.set_physics_process(true)
+	main.input.active = true
+
+	# places
+	main.pause()
+	ok(main.screens._map_btn.visible, "pause offers the map")
+	main.screens.open("map")
+	ok(main.screens._place_grid.get_child_count() == 4, "map lists the places")
+	(main.screens._place_grid.get_child(2) as Button).pressed.emit()
+	await _wait(0.4)
+	ok(main.state == 3 and main.car.global_position.distance_to(main.world.places()[2].transform.origin) < 2.0, "quick travel to a place")
+
+	# time trial and records of its own
+	main.start_drive("trial")
+	ok(main.state == 2 and main.hud._route.visible, "Time Trial has the countdown and shows the route")
+	main.pause()
+	main.screens.open("map")
+	var before: Vector3 = main.car.global_position
+	main.travel(1)
+	ok(main.car.global_position.is_equal_approx(before) and not main.screens._place_grid.visible, "no quick travel in a Time Trial")
+	main.go_back()
+	main.resume()
+	main.set_physics_process(false)
+	main.timer.restart()
+	_run_laps(main.timer, main.ghost, main.world, main.world.track_length, 50.0)
+	main.set_physics_process(true)
+	var own: float = main.timer.best_time
+	ok(absf(own - main.world.track_length / 50.0) < 0.02 and absf(st.best_of("stub_a") - own) < 0.001, "record saved for this world")
+	ok(absf(st.get_value("best_lap") - coast_best) < 0.001, "coast record untouched")
+	main.to_menu()
+	await _pick("stub_b")
+	ok(main.timer.best_time == 0.0, "the other world has none")
+	await _pick("stub_a")
+	ok(absf(main.timer.best_time - own) < 0.001 and main.ghost.playback.size() > 80, "record and ghost come back")
+
+	# fallback
+	await _pick("coast")
+	print("  (errors about stub_b not building are expected)")
+	Stub.broken = true
+	await _pick("stub_b")
+	Stub.broken = false
+	ok(main.state == 1 and main.world_id == "coast" and st.get_value("world") == "coast", "a world that fails falls back to the coast")
+	ok(main.screens._notice.visible and "Stub B" in main.screens._notice.text, "with a message: " + main.screens._notice.text)
+	ok(st.get_value("world_loading") == "", "nothing marked as loading")
+	st.set_value("world", "stub_a")
+	st.set_value("world_loading", "stub_a")
+	main.queue_free()
+	await process_frame
+	await process_frame
+	await _boot()
+	ok(main.world_id == "coast" and main.screens._notice.visible, "after dying while loading a world: starts on the coast")
+	var real := Worlds.list().filter(func(e: Dictionary) -> bool: return not e.id in ["coast", "stub_a", "stub_b"])
+	for e: Dictionary in real:
+		await _real(e)
+
+## A finished world from worlds/, checked against the same contract.
+func _real(e: Dictionary) -> void:
+	print("Real world: " + e.id)
+	await _pick(e.id)
+	ok(main.world_id == e.id, "opens")
+	if main.world_id != e.id:
+		return
+	main.start_drive("free")
+	await _wait(1.0)
+	ok(main.car.wheels.any(func(w: RefCounted) -> bool: return w.grounded), "stands on the ground")
+	_key(KEY_W, true)
+	await _wait(1.5)
+	_key(KEY_W, false)
+	ok(main.car.speed > 3.0, "drives")
+	for i in main._places.size():
+		main.pause()
+		main.travel(i)
+		await _wait(0.6)
+		var want: Vector3 = main._places[i].transform.origin
+		ok(main.car.global_position.distance_to(want) < 2.5 and main.car.global_basis.y.y > 0.8, "place: %s (%.1f m off)" % [main._places[i].name, main.car.global_position.distance_to(want)])
+	main.car.reset_to(main.car.global_transform.translated(main.car.global_basis.x * 25.0 + Vector3.UP * 3.0))
+	main.reset_to_road()
+	await _wait(0.6)
+	ok(main.world.nearest_road(main.car.global_position).dist < 8.0, "reset to the closest road")
+	main.to_menu()
+	var nodes: Array[int] = []
+	var mem: Array[float] = []
+	for i in 3:
+		await _pick("coast")
+		await _wait(0.3)
+		nodes.append(int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)))
+		mem.append(OS.get_static_memory_usage() / 1048576.0)
+		await _pick(e.id)
+		ok(main.world_id == e.id and main.world.terrain_height(main.car.global_position) < main.car.global_position.y + 1.0, "opens again (%d)" % (i + 1))
+	print("  nodes %s, memory MB %s" % [nodes, mem])
+	ok(nodes[0] == nodes[2] and absf(mem[2] - mem[0]) < 3.0, "nothing left behind (%d nodes, %.2f MB)" % [nodes[2] - nodes[0], mem[2] - mem[0]])
+	await _pick("coast")
+
+func _pick(id: String) -> void:
+	main.screens.world_picked.emit(id)
+	await process_frame
+	await _until(func() -> bool: return main.state == 1, 60.0)
+
+## All connections of the objects that outlive a world.
+func _links() -> int:
+	var n := 0
+	for o: Object in [main.car, main.timer, main.screens, main.hud, main.touch, main.input, main.quality, st, main.effects, main.audio]:
+		for s: Dictionary in o.get_signal_list():
+			n += o.get_signal_connection_list(s.name).size()
+	return n
 
 func _boot() -> void:
 	main = (load("res://game/main.tscn") as PackedScene).instantiate()

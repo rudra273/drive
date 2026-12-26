@@ -16,11 +16,15 @@ const NO_SHADOW_SUN := 1.9
 ## Below this height nothing is drivable: treat as fallen out of the world.
 const KILL_HEIGHT := -6.0
 
+## Metres covered by the sharp first shadow range on High: the car and its shadow as seen by the chase camera.
+const SHADOW_NEAR := 14.5
+
 ## Per tier: tree lod0 / lod1 ranges, grass range + density, shrub range + density, rock range, terrain lod distances.
+## shadow: realtime distance for times 0-2, shorter when a low sun stretches each shadow pixel; baked shadows take over.
 const TIER := [
-	{"t0": 0.0, "t1": 26.0, "grass": 24.0, "gd": 0.35, "shrub": 30.0, "sd": 0.5, "rock": 0.0, "td": 0.8, "l1": 130.0, "l2": 135.0, "sup": 135.0, "shadow": 0.0, "wind": 0.0, "imp": 560.0, "road": 170.0, "props": 110.0, "cliff": 110.0},
-	{"t0": 15.0, "t1": 44.0, "grass": 36.0, "gd": 0.7, "shrub": 80.0, "sd": 0.8, "rock": 70.0, "td": 0.9, "l1": 170.0, "l2": 300.0, "sup": 260.0, "shadow": 55.0, "wind": 1.0, "imp": 1500.0, "road": 260.0, "props": 260.0, "cliff": 240.0},
-	{"t0": 19.0, "t1": 54.0, "grass": 50.0, "gd": 1.0, "shrub": 115.0, "sd": 1.0, "rock": 120.0, "td": 1.0, "l1": 220.0, "l2": 400.0, "sup": 380.0, "shadow": 85.0, "wind": 1.0, "imp": 3000.0, "road": 330.0, "props": 380.0, "cliff": 380.0},
+	{"t0": 0.0, "t1": 26.0, "grass": 24.0, "gd": 0.35, "shrub": 30.0, "sd": 0.5, "rock": 0.0, "td": 0.8, "l1": 130.0, "l2": 135.0, "sup": 135.0, "shadow": [0.0, 0.0, 0.0], "wind": 0.0, "imp": 560.0, "road": 170.0, "props": 110.0, "cliff": 110.0},
+	{"t0": 15.0, "t1": 44.0, "grass": 36.0, "gd": 0.7, "shrub": 80.0, "sd": 0.8, "rock": 70.0, "td": 0.9, "l1": 170.0, "l2": 300.0, "sup": 260.0, "shadow": [50.0, 42.0, 36.0], "wind": 1.0, "imp": 1500.0, "road": 260.0, "props": 260.0, "cliff": 240.0},
+	{"t0": 16.0, "t1": 48.0, "grass": 50.0, "gd": 1.0, "shrub": 115.0, "sd": 1.0, "rock": 120.0, "td": 1.0, "l1": 220.0, "l2": 400.0, "sup": 380.0, "shadow": [65.0, 56.0, 50.0], "wind": 1.0, "imp": 3000.0, "road": 330.0, "props": 380.0, "cliff": 380.0},
 ]
 ## Sun energy, sky gain, ambient, exposure, fog density, aerial perspective, fog colour, glint
 const TOD := [
@@ -188,7 +192,7 @@ func _mat(n: String, shader: String, tex := {}) -> ShaderMaterial:
 func _make_materials() -> void:
 	var g := {"macro_tex": "macro", "control_tex": "control", "ground": "ground", "ground_n": "ground_n", "noise_tex": "noise"}
 	_mat("terrain", "terrain_1", g)
-	_mat("terrain_far", "terrain_far", {"macro_tex": "macro"})
+	_mat("terrain_far", "terrain_far", {"macro_tex": "macro", "control_tex": "control", "noise_tex": "noise"})
 	_mat("road", "road_1", {"asphalt": "asphalt", "asphalt_n": "asphalt_n", "noise_tex": "noise"}).set_shader_parameter("track_len", track_length)
 	_mat("kerb", "kerb", {"noise_tex": "noise"})
 	_mat("struct", "struct", {"ground": "ground", "noise_tex": "noise"})
@@ -428,15 +432,15 @@ func _apply_tod() -> void:
 	_apply_shadow()
 
 func _apply_shadow() -> void:
-	var sd: float = TIER[_tier].shadow
-	if _tod == 3: sd = 0.0
+	var sd: float = 0.0 if _tod == 3 else TIER[_tier].shadow[_tod]
 	sun.shadow_enabled = sd > 0.0
 	# A shadowed sun is added in its own pass after tone mapping, which reads brighter than the single-pass sun Low uses.
 	sun.light_energy = TOD[_tod].e * (NO_SHADOW_SUN if sd <= 0.0 and _tod != 3 else 1.0)
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if _tier < 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = maxf(sd, 10.0)
-	sun.directional_shadow_split_1 = 0.22
+	sun.directional_shadow_split_1 = SHADOW_NEAR / maxf(sd, SHADOW_NEAR * 2.0)
 	sun.directional_shadow_fade_start = 0.75
+	_last_pos = Vector3(1e9, 0, 0) # the range decides which casters are drawn
 	for m in _lit: m.set_shader_parameter("rt_shadow", sd)
 
 func _apply_quality() -> void:
@@ -578,7 +582,7 @@ func _update_visibility(c: Vector3) -> void:
 		var d := Vector2(cell.pos.x - c.x, cell.pos.z - c.z).length()
 		_show(cell.trees0, d < q.t0 + 38.0 and q.t0 > 0.0)
 		_show(cell.trees1, d < q.t1 + 40.0)
-		_show(cell.casters, d < q.shadow + 40.0 and q.shadow > 0.0)
+		_show(cell.casters, d < q.shadow[mini(_tod, 2)] + 40.0 and q.shadow[0] > 0.0)
 		_show(cell.grass, d < q.grass + 36.0)
 		_show(cell.shrubs, d < q.shrub + 40.0)
 		_show(cell.rocks, q.rock > 0.0 and d < q.rock + 50.0)

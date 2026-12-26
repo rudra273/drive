@@ -1,39 +1,9 @@
 extends Node3D
 ## Tyre smoke, dust, sparks and skid marks. One draw call each, fixed pools, no allocation while driving.
 
-const PUFF_SHADER := """
-shader_type spatial;
-render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
-uniform sampler2D puff : filter_linear_mipmap, repeat_disable;
-uniform vec3 light = vec3(1.0);
-varying flat vec4 tint;
-void vertex() {
-	float s = length(MODEL_MATRIX[0].xyz);
-	float a = fract(float(INSTANCE_ID) * 0.6180) * 6.2831 + s * 0.5;
-	mat2 r = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a)));
-	vec4 c = VIEW_MATRIX * vec4(MODEL_MATRIX[3].xyz, 1.0);
-	c.xy += r * VERTEX.xy * s;
-	POSITION = PROJECTION_MATRIX * c;
-	// Depth of a point nearer the eye: the flat puff then rarely slices through the car or road.
-	vec4 n = PROJECTION_MATRIX * vec4(c.xyz * (1.0 - min(s * 0.6, 1.3) / max(-c.z, 2.0)), 1.0);
-	POSITION.z = n.z / n.w * POSITION.w;
-	tint = COLOR;
-}
-void fragment() {
-	ALBEDO = tint.rgb * light;
-	ALPHA = texture(puff, UV).r * tint.a;
-}
-"""
-const SPARK_SHADER := """
-shader_type spatial;
-render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled;
-varying flat vec4 tint;
-void vertex() { tint = COLOR; }
-void fragment() {
-	float e = (1.0 - abs(UV.x * 2.0 - 1.0)) * UV.y;
-	ALBEDO = tint.rgb * e * tint.a * 2.0;
-}
-"""
+const PUFF_SHADER := preload("res://game/fx/puff.gdshader")
+const PUFF_SHEET := preload("res://game/fx/puffs.res")
+const BITS_SHADER := preload("res://game/fx/bits.gdshader")
 const SKID_SHADER := """
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
@@ -49,18 +19,44 @@ void fragment() {
 	ALPHA = COLOR.a * smoothstep(1.0, 0.72, x) * groove;
 }
 """
+## Floats per instance in the puff and bits buffers.
+const PF := 20
 const F := 16
 const PUFFS := [36, 72, 120]
 const SPARKS := [12, 28, 48]
 const SKID_QUADS := [384, 768, 1280]
 const ROUGH := [0.0, 0.9, 0.7, 0.5, 0.45, 0.0]
+## Largest puff width as a share of its distance: caps how much of the screen one puff can fill.
+const MAX_VIEW := [0.55, 0.7, 0.8]
+## Few puffs on Low: start them wider so the trail has no gaps, and end them sooner to pay for it.
+const WIDER := [1.75, 1.2, 1.0]
+const LASTS := [0.72, 0.9, 1.0]
+const MIN_SHARE := 0.40
+const GRAVITY := 9.8
+## A light breeze off the sea. Smoke and dust end up drifting with it.
+const WIND := Vector3(0.9, 0.0, 0.5)
+## Per surface (smoke, kerb, gravel, grass, sand): colour, start width, growth, rise, life.
+const DUST: Array[Color] = [Color(0.96, 0.97, 1.0), Color(0.96, 0.97, 1.0), Color(0.74, 0.67, 0.56), Color(0.66, 0.62, 0.46), Color(0.92, 0.82, 0.64)]
+const START: Array[float] = [0.42, 0.42, 0.55, 0.40, 0.70]
+const GROW: Array[float] = [2.5, 2.5, 2.7, 1.7, 3.2]
+const RISE: Array[float] = [0.55, 0.55, 0.12, 0.10, 0.02]
+const LIFE: Array[float] = [1.45, 1.45, 1.30, 0.95, 1.25]
+## Wheels this close to the edge of the asphalt lift a thin trail above EDGE_SPEED (m/s).
+const EDGE_WIDTH := 0.7
+const EDGE_SPEED := 22.0
 
 var car: RigidBody3D
 ## Loudest roughness under the wheels this tick, 0..1: shared with camera, audio and haptics.
 var roughness := 0.0
 var on_kerb := false
+## Car's metres right of the road centre and half the road width, set by the game each tick. half 0 = unknown.
+var road_lateral := 0.0
+var road_half := 0.0
 
 var _puff_n := 72
+var _share := 0.6
+var _wider := 1.2
+var _lasts := 0.9
 var _mm := MultiMesh.new()
 var _buf := PackedFloat32Array()
 var _pos := PackedVector3Array()
@@ -70,10 +66,21 @@ var _life := PackedFloat32Array()
 var _size := PackedFloat32Array()
 var _grow := PackedFloat32Array()
 var _col := PackedColorArray()
+var _rise := PackedFloat32Array()
+var _turn := PackedFloat32Array()
+var _spin := PackedFloat32Array()
+var _shape := PackedFloat32Array()
+var _ground := PackedFloat32Array()
 var _next := 0
 var _alive := 0
 var _owed := PackedFloat32Array([0, 0, 0, 0])
 var _puff_mat := ShaderMaterial.new()
+
+## Rough brightness of a lit surface, for the unlit stones and grass bits.
+var _day := Color.WHITE
+var _sun_col := Vector3.ZERO
+var _sky_col := Vector3.ZERO
+var _shade := 1.0
 
 var _spark_n := 28
 var _smm := MultiMesh.new()
@@ -81,6 +88,8 @@ var _sbuf := PackedFloat32Array()
 var _spos := PackedVector3Array()
 var _svel := PackedVector3Array()
 var _sage := PackedFloat32Array()
+var _slife := PackedFloat32Array()
+var _scol := PackedColorArray()
 var _snext := 0
 var _slive := 0
 
@@ -100,27 +109,49 @@ func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	process_physics_priority = 50
 	_puff_mat = _material(PUFF_SHADER, 2)
-	_puff_mat.set_shader_parameter("puff", _puff_texture())
-	_add_pool(_mm, _puff_mat)
-	_add_pool(_smm, _material(SPARK_SHADER, 3))
-	_skid_node.material_override = _material(SKID_SHADER, 1)
+	_puff_mat.set_shader_parameter("puff", PUFF_SHEET)
+	_mm.use_custom_data = true
+	_add_pool(_mm, _puff_mat, _octagon())
+	_add_pool(_smm, _material(BITS_SHADER, 3), QuadMesh.new())
+	var skid := Shader.new()
+	skid.code = SKID_SHADER
+	_skid_node.material_override = _material(skid, 1)
 	_skid_node.mesh = _skid
 	_skid_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_skid_node)
 	set_tier(1)
 
-func _material(code: String, priority: int) -> ShaderMaterial:
-	var sh := Shader.new()
-	sh.code = code
+func _material(sh: Shader, priority: int) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = sh
 	m.render_priority = priority
 	return m
 
-func _add_pool(mm: MultiMesh, mat: Material) -> void:
+## The puff fits in a circle, so cutting the corners off its square saves 17% of the see-through pixels.
+func _octagon() -> ArrayMesh:
+	var v := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var idx := PackedInt32Array()
+	for i in 8:
+		var a := (i + 0.5) * TAU / 8.0
+		var p := Vector2(cos(a), sin(a)) * 0.5 / cos(TAU / 16.0)
+		v.append(Vector3(p.x, p.y, 0.0))
+		uv.append(Vector2(p.x + 0.5, 0.5 - p.y))
+		if i > 1:
+			idx.append_array([0, i - 1, i])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_TEX_UV] = uv
+	arr[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return m
+
+func _add_pool(mm: MultiMesh, mat: Material, mesh: Mesh) -> void:
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
-	mm.mesh = QuadMesh.new()
+	mm.mesh = mesh
 	var n := MultiMeshInstance3D.new()
 	n.multimesh = mm
 	n.material_override = mat
@@ -132,18 +163,51 @@ func setup(c: RigidBody3D) -> void:
 	car = c
 	car.connect("impact", _on_impact)
 
-func set_dark(dark: bool) -> void:
-	_puff_mat.set_shader_parameter("light", Vector3(0.20, 0.22, 0.27) if dark else Vector3(0.92, 0.92, 0.92))
+## tod: the current entry of World.TOD. to_sun: unit vector towards the sun.
+func set_light(tod: Dictionary, to_sun: Vector3) -> void:
+	var sun: Color = tod.sun
+	var haze: Color = tod.fogc
+	# Softer than the sky picture's own gain: at dusk smoke still catches the bright horizon.
+	var gain := pow(float(tod.gain), 0.4)
+	var amb: float = tod.amb
+	# Smoke scatters light many times over, so its shaded side is close to the grey of the whole sky.
+	var sky := (Color(haze.v, haze.v, haze.v).lerp(haze, 0.45) * Color(0.95, 0.98, 1.06)) * (gain * lerpf(0.62, 1.0, clampf((amb - 0.62) / 0.26, 0.0, 1.0)))
+	var direct := sun * (float(tod.e) * lerpf(0.16, 0.48, clampf(gain, 0.0, 1.0)))
+	_sky_col = Vector3(sky.r, sky.g, sky.b)
+	_sun_col = Vector3(direct.r, direct.g, direct.b)
+	_day = sky + direct * 0.6
+	_puff_mat.set_shader_parameter("sun_dir", to_sun)
+	_apply_light()
+
+## 1 in the open, 0 under a roof: smoke in the tunnel must not glow as if in the sun.
+func set_open(k: float) -> void:
+	if absf(k - _shade) > 0.01:
+		_shade = k
+		_apply_light()
+
+func _apply_light() -> void:
+	_puff_mat.set_shader_parameter("sun_col", _sun_col * _shade)
+	_puff_mat.set_shader_parameter("sky_col", _sky_col * lerpf(0.5, 1.0, _shade))
 
 func set_tier(t: int) -> void:
 	_puff_n = PUFFS[t]
+	_share = maxf(_puff_n / 120.0, MIN_SHARE)
+	_wider = WIDER[t]
+	_lasts = LASTS[t]
 	_mm.instance_count = 0
 	_mm.instance_count = _puff_n
-	_buf.resize(_puff_n * F)
+	_buf.resize(_puff_n * PF)
 	_buf.fill(0.0)
 	_pos.resize(_puff_n)
 	_vel.resize(_puff_n)
 	_col.resize(_puff_n)
+	_rise.resize(_puff_n)
+	_turn.resize(_puff_n)
+	_spin.resize(_puff_n)
+	_shape.resize(_puff_n)
+	_ground.resize(_puff_n)
+	_puff_mat.set_shader_parameter("two_shapes", t > 0)
+	_puff_mat.set_shader_parameter("max_view", MAX_VIEW[t])
 	_age.resize(_puff_n)
 	_life.resize(_puff_n)
 	_size.resize(_puff_n)
@@ -161,6 +225,9 @@ func set_tier(t: int) -> void:
 	_spos.resize(_spark_n)
 	_svel.resize(_spark_n)
 	_sage.resize(_spark_n)
+	_slife.resize(_spark_n)
+	_scol.resize(_spark_n)
+	_slife.fill(1.0)
 	_sage.fill(9.0)
 	_smm.buffer = _sbuf
 	_smm.visible_instance_count = 0
@@ -175,8 +242,8 @@ func clear() -> void:
 
 ## Puts one of everything in view so the shaders compile behind the loading screen.
 func prewarm(at: Vector3) -> void:
-	_puff(at, Vector3.ZERO, 0.4, 0.3, 0.0, Color(1, 1, 1, 0.01))
-	_spark(at, Vector3.UP * 0.1)
+	_puff(at, Vector3.ZERO, 0.4, 0.3, 0.0, 0.0, at.y, Color(1, 1, 1, 0.2))
+	_bit(at, Vector3.UP * 0.1, 0.4, SPARK)
 	var r := Vector3.RIGHT * 0.1
 	_quad(at - r, at + r, at - r + Vector3.BACK, at + r + Vector3.BACK, 0.01, 0.01, Color.BLACK)
 
@@ -201,19 +268,25 @@ func _physics_process(dt: float) -> void:
 			on_kerb = true
 		rough = maxf(rough, ROUGH[surf])
 		var rate := 0.0
+		var drift := 0.48
+		var thin := false
 		if loose:
 			rate = clampf(speed * 1.1 + slip * 14.0, 0.0, 40.0) if speed > 3.0 or slip > 0.3 else 0.0
+			drift = 0.62
 		elif slip > 0.6:
 			rate = clampf((slip - 0.6) * 38.0, 0.0, 30.0)
-		_owed[i] += rate * dt * _puff_n / 120.0
+		elif speed > EDGE_SPEED and road_half > 0.0:
+			# Grit collects at the edge of the asphalt.
+			var side: float = road_lateral + (w.hub_local as Vector3).x
+			thin = absf(side) > road_half - EDGE_WIDTH
+			rate = 18.0 if thin else 0.0
+		_owed[i] += rate * dt * _share
 		if _owed[i] >= 1.0:
 			_owed[i] = fmod(_owed[i], 1.0)
-			var kick := vel * (0.62 if loose else 0.48) + Vector3(randf_range(-0.6, 0.6), randf_range(0.5, 1.2), randf_range(-0.6, 0.6))
-			if loose:
-				var c := Color("a3937c") if surf == 2 else Color("7f7a5c") if surf == 3 else Color("c5b28d")
-				_puff(at + Vector3.UP * 0.15, kick, randf_range(0.7, 1.3), 0.5, 2.3, Color(c, clampf(speed / 32.0 + slip * 0.25, 0.2, 0.62)))
+			if thin:
+				_edge_puff(at, vel * 0.45, speed)
 			else:
-				_puff(at + Vector3.UP * 0.12, kick, randf_range(0.9, 1.7), 0.45, 2.5, Color(0.93, 0.94, 0.95, clampf((slip - 0.5) * 0.6, 0.05, 0.5)))
+				emit_wheel(at, vel * drift, slip, speed, surf)
 		_mark(i, w, at, loose, slip, body, speed)
 	roughness = lerpf(roughness, rough * smoothstep(0.5, 6.0, speed), 0.2)
 
@@ -221,7 +294,58 @@ func _process(dt: float) -> void:
 	_draw_puffs(dt)
 	_draw_sparks(dt)
 
-func _puff(p: Vector3, v: Vector3, life: float, size: float, grow: float, c: Color) -> void:
+## Colours of the loose ground in this world: "" (default), "snow" or "red" (desert).
+func set_ground(kind: String) -> void:
+	_dust = DUST.duplicate()
+	_chip = STONE
+	_blade = GRASS
+	_rut = Color(0.15, 0.12, 0.09)
+	match kind:
+		"snow":
+			_dust[2] = Color(0.90, 0.93, 0.98)
+			_dust[3] = Color(0.95, 0.97, 1.0)
+			_dust[4] = _dust[3]
+			_chip = Color(0.86, 0.90, 0.96, 3.0)
+			_blade = _chip
+			_rut = Color(0.50, 0.55, 0.63)
+		"red":
+			_dust[2] = Color(0.78, 0.58, 0.42)
+			_dust[3] = Color(0.80, 0.62, 0.45)
+			_dust[4] = Color(0.86, 0.70, 0.52)
+			_chip = Color(0.52, 0.36, 0.26, 3.0)
+			_blade = _chip
+
+var _dust: Array[Color] = DUST.duplicate()
+var _chip := STONE
+var _blade := GRASS
+var _rut := Color(0.15, 0.12, 0.09)
+
+## One puff from a tyre, plus the odd stone or blade of grass. velocity: how fast the air behind the tyre is moving.
+func emit_wheel(at: Vector3, velocity: Vector3, slip: float, speed: float, surface: int) -> void:
+	var k := surface if surface >= 0 and surface <= 4 else 0
+	var loose := k >= 2
+	var v := velocity + Vector3(randf_range(-0.9, 0.9), randf_range(0.1, 0.9) if loose else randf_range(0.1, 1.3), randf_range(-0.9, 0.9))
+	v += velocity * randf_range(-0.25, 0.25)
+	var c := _dust[k]
+	# Real dust is never one flat colour.
+	var tone := randf_range(0.93, 1.04)
+	c = Color(c.r * tone, c.g * tone, c.b * tone)
+	if loose:
+		c.a = clampf(speed / 34.0 + slip * 0.22, 0.18, 0.62) * (0.7 if k == 3 else 1.0)
+	else:
+		c.a = clampf((slip - 0.45) * 0.62, 0.05, 0.62)
+	_puff(at + Vector3.UP * 0.14, v, LIFE[k] * _lasts * randf_range(0.75, 1.25), START[k] * _wider * randf_range(0.8, 1.3), GROW[k] * randf_range(0.7, 1.25), RISE[k], at.y, c)
+	if (k == 2 or k == 3) and speed + slip * 6.0 > 9.0 and randf() < 0.4:
+		var up := clampf(speed * 0.09 + slip * 0.7, 0.8, 3.6)
+		var fling := velocity * randf_range(0.7, 1.1) + Vector3(randf_range(-1.3, 1.3), randf_range(0.5, 1.0) * up, randf_range(-1.3, 1.3))
+		_bit(at + Vector3.UP * 0.06, fling, randf_range(0.5, 0.8), _chip if k == 2 else _blade)
+
+## Thin trail from grit at the edge of the asphalt.
+func _edge_puff(at: Vector3, v: Vector3, speed: float) -> void:
+	_puff(at + Vector3.UP * 0.1, v + Vector3(randf_range(-0.4, 0.4), 0.3, randf_range(-0.4, 0.4)), randf_range(0.6, 0.9), 0.4, 1.8, 0.1, at.y,
+		Color(_dust[2], 0.38 * smoothstep(EDGE_SPEED, EDGE_SPEED + 12.0, speed) + 0.06))
+
+func _puff(p: Vector3, v: Vector3, life: float, size: float, grow: float, rise: float, ground: float, c: Color) -> void:
 	var i := _next
 	_next = (_next + 1) % _puff_n
 	_pos[i] = p
@@ -231,41 +355,67 @@ func _puff(p: Vector3, v: Vector3, life: float, size: float, grow: float, c: Col
 	_size[i] = size
 	_grow[i] = grow
 	_col[i] = c
+	_rise[i] = rise
+	_ground[i] = ground
+	_turn[i] = randf() * TAU
+	_spin[i] = randf_range(-0.7, 0.7)
+	var a := randi() & 3
+	_shape[i] = a + 4 * ((a + 1 + randi() % 3) & 3)
 	_alive = _puff_n
 
 func _draw_puffs(dt: float) -> void:
 	if _alive == 0:
 		return
 	var n := 0
-	var drag := exp(-dt * 2.4)
-	for i in _puff_n:
+	var drag := exp(-dt * 2.2)
+	# Slots are in order of birth. Draw from the far end of the trail to the near one, so puffs overlap correctly.
+	var cam := get_viewport().get_camera_3d()
+	var newest := posmod(_next - 1, _puff_n)
+	var forward := cam == null or cam.global_position.distance_squared_to(_pos[newest]) < cam.global_position.distance_squared_to(_pos[_oldest()])
+	for q in _puff_n:
+		var i := (_next + q) % _puff_n if forward else posmod(newest - q, _puff_n)
 		if _age[i] >= _life[i]:
 			continue
 		_age[i] += dt
 		var k := minf(_age[i] / _life[i], 1.0)
-		var v := _vel[i] * drag
-		v.y += dt * 0.35
+		# Slows down to the speed of the breeze, not to a stop.
+		var v := WIND + (_vel[i] - WIND) * drag
+		v.y += dt * _rise[i] * 2.2
 		_vel[i] = v
 		var p := _pos[i] + v * dt
 		_pos[i] = p
-		var s := _size[i] + _grow[i] * sqrt(k)
-		var o := n * F
+		_turn[i] += _spin[i] * dt
+		# Bursts open, then swells slowly.
+		var s := _size[i] + _grow[i] * (1.0 - (1.0 - k) * (1.0 - k)) * (0.75 + 0.25 * k)
+		var o := n * PF
 		var c := _col[i]
+		var y := p.y + s * 0.17
 		_buf[o] = s
 		_buf[o + 3] = p.x
 		_buf[o + 5] = s
-		_buf[o + 7] = p.y + s * 0.25
+		_buf[o + 7] = y
 		_buf[o + 10] = s
 		_buf[o + 11] = p.z
 		_buf[o + 12] = c.r
 		_buf[o + 13] = c.g
 		_buf[o + 14] = c.b
-		_buf[o + 15] = c.a * (1.0 - k) * minf(k * 18.0, 1.0)
+		_buf[o + 15] = c.a * (1.0 - k) * minf(k * 16.0, 1.0) * (1.35 - 0.35 * k)
+		_buf[o + 16] = _turn[i]
+		_buf[o + 17] = _shape[i]
+		_buf[o + 18] = k
+		_buf[o + 19] = y - _ground[i]
 		n += 1
 	_alive = n
 	_mm.visible_instance_count = n
 	if n > 0:
 		_mm.buffer = _buf
+
+func _oldest() -> int:
+	for q in _puff_n:
+		var i := (_next + q) % _puff_n
+		if _age[i] < _life[i]:
+			return i
+	return _next
 
 func _on_impact(strength: float, at: Vector3) -> void:
 	if strength < 0.7:
@@ -274,12 +424,22 @@ func _on_impact(strength: float, at: Vector3) -> void:
 	away.y = 0.0
 	away = away.normalized()
 	for i in clampi(int(strength * 3.0), 3, _spark_n / 2):
-		_spark(at, car.linear_velocity * randf_range(0.3, 0.8) + (away + Vector3(randf_range(-1, 1), randf_range(0.2, 1.4), randf_range(-1, 1))) * randf_range(1.0, 4.0))
+		_bit(at, car.linear_velocity * randf_range(0.3, 0.8) + (away + Vector3(randf_range(-1, 1), randf_range(0.2, 1.4), randf_range(-1, 1))) * randf_range(1.0, 4.0), randf_range(0.4, 0.55), SPARK)
 
-func _spark(p: Vector3, v: Vector3) -> void:
+## Colour alpha 1 = glowing spark, 3 = solid bit.
+const SPARK := Color(1.0, 0.72, 0.32, 1.0)
+const STONE := Color(0.50, 0.46, 0.40, 3.0)
+const GRASS := Color(0.42, 0.47, 0.22, 3.0)
+
+func _bit(p: Vector3, v: Vector3, life: float, c: Color) -> void:
 	_spos[_snext] = p
 	_svel[_snext] = v
-	_sage[_snext] = randf_range(0.0, 0.15)
+	_sage[_snext] = 0.0
+	_slife[_snext] = life
+	if c.a > 1.5:
+		var tone := randf_range(0.65, 1.1)
+		c = Color(c.r * _day.r * tone, c.g * _day.g * tone, c.b * _day.b * tone, c.a)
+	_scol[_snext] = c
 	_snext = (_snext + 1) % _spark_n
 	_slive = 1
 
@@ -291,15 +451,19 @@ func _draw_sparks(dt: float) -> void:
 	if cam == null:
 		return
 	for i in _spark_n:
-		if _sage[i] > 0.55:
+		if _sage[i] > _slife[i]:
 			continue
 		_sage[i] += dt
-		var v := _svel[i] + Vector3.DOWN * 9.8 * dt
+		var v := _svel[i] + Vector3.DOWN * GRAVITY * dt
 		_svel[i] = v
 		var p := _spos[i] + v * dt
 		_spos[i] = p
-		var y := v * 0.03 + Vector3.UP * 0.01
-		var x := y.cross(cam.global_position - p).normalized() * 0.018
+		var c := _scol[i]
+		var solid := c.a > 1.5
+		# Sparks are long streaks, stones barely longer than wide.
+		var width := 0.010 + 0.006 * (i & 3) if solid else 0.018
+		var y := v.normalized() * (width + v.length() * 0.003) if solid else v * 0.03 + Vector3.UP * 0.01
+		var x := y.cross(cam.global_position - p).normalized() * width
 		var o := n * F
 		_sbuf[o] = x.x
 		_sbuf[o + 1] = y.x
@@ -311,10 +475,11 @@ func _draw_sparks(dt: float) -> void:
 		_sbuf[o + 9] = y.z
 		_sbuf[o + 10] = 1.0
 		_sbuf[o + 11] = p.z
-		_sbuf[o + 12] = 1.0
-		_sbuf[o + 13] = 0.72
-		_sbuf[o + 14] = 0.32
-		_sbuf[o + 15] = maxf(0.0, 1.0 - _sage[i] / 0.55)
+		_sbuf[o + 12] = c.r
+		_sbuf[o + 13] = c.g
+		_sbuf[o + 14] = c.b
+		var left := maxf(0.0, 1.0 - _sage[i] / _slife[i])
+		_sbuf[o + 15] = 2.0 + minf(left * 5.0, 1.0) if solid else left
 		n += 1
 	_slive = n
 	_smm.visible_instance_count = n
@@ -369,7 +534,7 @@ func _mark(i: int, w: RefCounted, at: Vector3, loose: bool, slip: float, body: T
 	if gap < 0.32 + speed * 0.006:
 		return
 	if gap < 3.5:
-		var c := Color(0.025, 0.025, 0.028) if not loose else Color(0.15, 0.12, 0.09)
+		var c := Color(0.025, 0.025, 0.028) if not loose else _rut
 		_quad(_last[i] - _last_half[i], _last[i] + _last_half[i], p - half, p + half, _last_a[i], a, c)
 	_last[i] = p
 	_last_half[i] = half
@@ -395,17 +560,3 @@ func _vert(k: int, p: Vector3, alpha: float, col: Color) -> void:
 	_ab.encode_u8(o + 3, int(alpha * 255.0))
 	_ab.encode_float(o + 4, float(k & 1))
 	_ab.encode_float(o + 8, float(k >> 1))
-
-func _puff_texture() -> ImageTexture:
-	var n := FastNoiseLite.new()
-	n.frequency = 0.045
-	n.fractal_octaves = 3
-	n.seed = 4
-	var img := Image.create(64, 64, false, Image.FORMAT_R8)
-	for y in 64:
-		for x in 64:
-			var d := Vector2(x - 31.5, y - 31.5).length() / 32.0
-			var v := smoothstep(1.0, 0.15, d + n.get_noise_2d(x, y) * 0.38) * (0.72 + 0.5 * n.get_noise_2d(x * 1.7 + 90.0, y * 1.7))
-			img.set_pixel(x, y, Color(clampf(v * smoothstep(1.0, 0.8, d), 0.0, 1.0), 0, 0))
-	img.generate_mipmaps()
-	return ImageTexture.create_from_image(img)

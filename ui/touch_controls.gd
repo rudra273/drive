@@ -103,7 +103,7 @@ func _ready() -> void:
 			p.set_meta("stencil", st)
 			p.image.material = _premult
 			p.image.region_enabled = true
-			p.add_child(p.image)
+		p.add_child(p.image) # the tilt bar has no picture, but the node must still be freed with it
 	get_tree().root.size_changed.connect(layout)
 	visibility_changed.connect(release_all)
 	layout()

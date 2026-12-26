@@ -1,10 +1,11 @@
 extends SceneTree
 ## Store screenshots from the real game, driven by the debug autopilot.
 ## tools/heavy.sh godot --resolution 1920x1080 -s tests/store_shots.gd -- out=<dir> [only=1,2]
-## name, metres along the lap, time of day, paint, camera, seconds driven before the shot
+## name, world, where (metres along the route, or a place's name), time of day, paint, camera, seconds driven before the shot
 const SHOTS := [
-	["1_coast_straight", 60.0, 0, 0, 0, 5.0], ["2_viaduct", 1830.0, 0, 3, 0, 4.0], ["3_hairpins", 3515.0, 0, 8, 0, 4.0], ["4_pine_forest", 3850.0, 0, 1, 0, 4.0],
-	["5_tunnel", 4430.0, 0, 2, 0, 3.0], ["6_cockpit", 900.0, 0, 0, 3, 4.0], ["7_golden_hour", 6080.0, 1, 1, 0, 3.5], ["8_sunset", 1010.0, 2, 3, 0, 3.0],
+	["1_night_city", "city", "Old Town", 4, 0, 0, 3.5], ["2_snow_mountains", "snow", "Village Square", 0, 0, 0, 3.0], ["3_desert_canyon", "desert", 300.0, 1, 3, 0, 4.0],
+	["4_tropical_island", "island", "Palm Beach", 0, 1, 0, 4.0], ["5_green_countryside", "country", "Green Lane", 1, 0, 0, 3.0], ["6_coast_viaduct", "coast", 1830.0, 0, 3, 0, 4.0],
+	["7_cockpit", "city", "Central Avenue", 4, 0, 3, 4.0], ["8_coast_sunset", "coast", 1010.0, 2, 3, 0, 3.0],
 ]
 var out := "user://"
 var only := PackedStringArray()
@@ -36,13 +37,6 @@ func _run() -> void:
 	for c in main.get_children():
 		if c.has_method("mark"): dev = c
 	print("menu; helper ", dev)
-	main.start_drive("free")
-	while main.state != 3:
-		await process_frame
-		if Time.get_ticks_msec() - t0 > 60000:
-			print("FAIL: stuck in state ", main.state, " paused ", paused)
-			quit(1)
-			return
 	dev._auto = {"spots": 0}
 	main.quality.active = false
 	main.quality.set_process(false)
@@ -51,14 +45,41 @@ func _run() -> void:
 	for q: Array in SHOTS:
 		if not only.is_empty() and not only.has((q[0] as String).left(1)):
 			continue
-		main._set_time(q[2])
-		main.visual.set_paint(q[3])
-		st.set_value("camera", q[4])
-		var x: Transform3D = main.world.respawn_transform(q[1])
+		if main.state != 1 and main.world_id != q[1]:
+			main.to_menu()
+		while main.state != 1 and main.world_id != q[1]:
+			await process_frame
+		if main.world_id != q[1]:
+			await main.switch_world(q[1])
+			while main.state != 1:
+				await process_frame
+		if main.state == 1:
+			main.start_drive("free")
+		t0 = Time.get_ticks_msec()
+		while main.state != 3:
+			await process_frame
+			if Time.get_ticks_msec() - t0 > 20000:
+				print("FAIL: stuck in state ", main.state)
+				quit(1)
+				return
+		main._set_time(q[3])
+		main.visual.set_paint(q[4])
+		st.set_value("camera", q[5])
+		var s: float = q[2] if q[2] is float else 0.0
+		if q[2] is String:
+			for pl in main.world.places():
+				if pl.name == q[2]: s = main.world.track_position((pl.transform as Transform3D).origin).s
+		var x: Transform3D = main.world.respawn_transform(s)
+		if main.world.has_method("focus_at"):
+			main.world.focus_at(x.origin)
 		main.car.reset_to(x)
-		main._s = q[1]
+		main._s = s
 		main.camera.snap()
-		await create_timer(q[5]).timeout
+		# The autopilot steers along the route, which free roam does not track by itself.
+		var until := Time.get_ticks_msec() + int(q[6] * 1000.0)
+		while Time.get_ticks_msec() < until:
+			await physics_frame
+			main._s = main.world.track_position(main.car.global_position).s
 		main.touch.set_process(false) # hold the pedal picture while its redraw is flushed
 		main.touch._p_throttle.put(clampf(main.car.throttle, 0.0, 0.92))
 		for i in 3:

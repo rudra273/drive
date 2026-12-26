@@ -8,5 +8,6 @@ void vertex() {
 void fragment() {
 	ALBEDO = vec3(0.0);
 	float s = texture(tex, UV).r;
-	ALPHA = clamp(s * 1.05, 0.0, 1.0) * strength;
+	s = min(s * 1.05, 1.0);
+	ALPHA = (1.0 - (1.0 - s) * sqrt(1.0 - s)) * strength; // fuller penumbra: on Low this is the car's only shadow
 }

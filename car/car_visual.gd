@@ -44,6 +44,7 @@ var _cockpit: MeshInstance3D
 var _contact: MeshInstance3D
 var _flares: MeshInstance3D
 var _beam: SpotLight3D
+var _glow: OmniLight3D ## street and moon light on the bodywork at night, which is otherwise nearly black
 var _wheels: Array[MeshInstance3D] = []
 var _calipers: Array[MeshInstance3D] = []
 var _hubs: PackedVector3Array = PackedVector3Array()
@@ -134,6 +135,10 @@ func set_quality(t: int) -> void:
 	root.free()
 	_update_beam()
 
+
+func set_night(on: bool) -> void:
+	if _glow != null:
+		_glow.visible = on
 
 func set_headlights(on: bool) -> void:
 	headlights = on
@@ -441,6 +446,15 @@ func _make_nodes() -> void:
 	_flares.mesh = _flare_mesh()
 	_flares.material_override = _m_flare
 	_flares.custom_aabb = AABB(Vector3(-2.0, 0.0, -3.0), Vector3(4.0, 2.0, 6.0))
+	_glow = OmniLight3D.new()
+	_glow.name = "NightGlow"
+	_glow.position = Vector3(0.6, 3.0, 4.6)
+	_glow.omni_range = 7.0
+	_glow.light_color = Color(1.0, 0.90, 0.78)
+	_glow.light_energy = 4.0
+	_glow.light_specular = 0.6
+	_glow.visible = false
+	add_child(_glow)
 	_beam = SpotLight3D.new()
 	_beam.name = "Beam"
 	_beam.position = Vector3(0.0, 1.35, -2.45)

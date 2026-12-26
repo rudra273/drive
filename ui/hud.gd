@@ -2,9 +2,13 @@ extends Control
 ## Driving display. Split into small layers; each redraws only when what it shows has changed.
 
 const UI := preload("res://ui/apex_ui.gd")
+const RoadMap := preload("res://ui/road_map.gd")
 const ARC_R := 620.0
 const ARC_HALF := 0.375
 const SEGS := 40
+## Open-world map: canvas units per metre standing still and at speed.
+const ZOOM_NEAR := 0.46
+const ZOOM_FAR := 0.27
 
 var car: RigidBody3D
 var timer: RefCounted
@@ -44,6 +48,15 @@ var _map_pts := PackedVector2Array()
 var _map_scale := 1.0
 var _map_off := Vector2.ZERO
 var _red_from := SEGS
+## Open worlds: one ready-made road mesh inside a clipping frame. Driving only moves, turns and scales it.
+var _open := false
+var _frame := Control.new()
+var _net := MeshInstance2D.new()
+var _route := MeshInstance2D.new()
+var _open_me := Layer.new()
+var _open_rival := Layer.new()
+var _zoom := ZOOM_NEAR
+var _view := Transform2D()
 var _t := 0.0
 
 func _ready() -> void:
@@ -56,14 +69,25 @@ func _ready() -> void:
 	_lap.painter = _draw_lap
 	_delta.painter = _draw_delta
 	_map.painter = _draw_map
-	_me.painter = func(n: Node2D) -> void:
-		n.draw_circle(Vector2.ZERO, 11.0, UI.INK, true, -1.0, true)
-		n.draw_colored_polygon(PackedVector2Array([Vector2(0, -11), Vector2(7.5, 8), Vector2(0, 4), Vector2(-7.5, 8)]), UI.ACCENT)
-	_rival.painter = func(n: Node2D) -> void: n.draw_circle(Vector2.ZERO, 6.0, Color(0.7, 0.92, 1.0), true, -1.0, true)
+	_me.painter = _draw_me
+	_open_me.painter = _draw_me
+	_rival.painter = _draw_rival
+	_open_rival.painter = _draw_rival
 	for l: Layer in [_tacho, _speed, _bars, _lamps, _lap, _delta, _map]:
 		add_child(l)
 	_map.add_child(_rival)
 	_map.add_child(_me)
+	_frame.clip_contents = true
+	_frame.mouse_filter = MOUSE_FILTER_IGNORE
+	_frame.draw.connect(func() -> void: _frame.draw_style_box(UI.box(Color(UI.PLATE, 0.62), 4), Rect2(Vector2.ZERO, _frame.size)))
+	_frame.hide()
+	add_child(_frame)
+	var m := RoadMap.material(8.0, 5.0, 17.0)
+	for n: Node2D in [_net, _route, _open_rival, _open_me]:
+		if n is MeshInstance2D:
+			n.material = m
+		_frame.add_child(n)
+	_open_me.scale = Vector2.ONE * 1.3
 	for l: Label in [_msg, _fps]:
 		l.mouse_filter = MOUSE_FILTER_IGNORE
 		add_child(l)
@@ -78,10 +102,9 @@ func _ready() -> void:
 	get_tree().root.size_changed.connect(layout)
 	layout()
 
-func setup(c: RigidBody3D, t: RefCounted, points: PackedVector2Array) -> void:
+func setup(c: RigidBody3D, t: RefCounted) -> void:
 	car = c
 	timer = t
-	_map_pts = points
 	timer.sector_done.connect(func(i: int, time: float, diff: float) -> void:
 		_split_text = "S%d  %.2f" % [i + 1, time] + ("  " + UI.delta_text(diff) if diff != 0.0 else "")
 		_split_good = diff <= 0.0
@@ -92,8 +115,20 @@ func setup(c: RigidBody3D, t: RefCounted, points: PackedVector2Array) -> void:
 			message(why + ": lap will not count", 2.5, UI.BAD))
 	layout()
 
+## A closed circuit shows its whole outline. An open world passes its road mesh and shows the part around the car.
+func set_world(points: PackedVector2Array, net: ArrayMesh = null, route: ArrayMesh = null) -> void:
+	_open = net != null
+	_map_pts = points
+	_net.mesh = net
+	_route.mesh = route
+	_map.visible = not _open
+	_frame.visible = _open
+	_msg.hide()
+	layout()
+
 func set_timing(on: bool) -> void:
 	timing = on
+	_route.visible = on
 	_lap.visible = on
 	_delta.visible = on
 	_split_t = 0.0
@@ -105,7 +140,19 @@ func layout() -> void:
 		l.position = Vector2(mid, s.position.y)
 	_lap.position = s.position
 	_fps.position = Vector2(s.position.x, s.position.y + 172)
-	if _map_pts.size() > 2:
+	if _open:
+		# Free Roam has no lap panel, so the map takes its place and can be bigger.
+		_frame.size = Vector2(200, 160) if timing else Vector2(286, 206)
+		_frame.position = s.position
+		if timing:
+			_frame.position = Vector2(minf(right_limit, s.end.x) - _frame.size.x - 22, s.position.y)
+			if _frame.position.x < mid + 270.0:
+				_frame.position = Vector2(s.end.x - _frame.size.x, s.position.y + 112)
+		else:
+			_fps.position.y = s.position.y + 216
+		_open_me.position = _frame.size * 0.5
+		_frame.queue_redraw()
+	elif _map_pts.size() > 2:
 		var box := Rect2(_map_pts[0], Vector2.ZERO)
 		for p in _map_pts:
 			box = box.expand(p)
@@ -171,8 +218,17 @@ func _process(dt: float) -> void:
 		if _msg_t <= 0.0:
 			_msg.hide()
 	var xf := car.get_global_transform_interpolated()
-	_me.position = Vector2(xf.origin.x, xf.origin.z) * _map_scale + _map_off
-	_me.rotation = atan2(-xf.basis.z.x, xf.basis.z.z)
+	var heading := atan2(-xf.basis.z.x, xf.basis.z.z)
+	if _open:
+		_zoom = lerpf(_zoom, lerpf(ZOOM_NEAR, ZOOM_FAR, smoothstep(8.0, 45.0, car.speed)), 1.0 - exp(-dt * 1.5))
+		_view = Transform2D(-heading, Vector2(_zoom, _zoom), 0.0, Vector2.ZERO)
+		_view.origin = _frame.size * 0.5 - _view.basis_xform(Vector2(xf.origin.x, xf.origin.z))
+		_net.transform = _view
+		if _route.visible:
+			_route.transform = _view
+	else:
+		_me.position = Vector2(xf.origin.x, xf.origin.z) * _map_scale + _map_off
+		_me.rotation = heading
 	_slow += dt
 	if _slow > 0.5:
 		_slow = 0.0
@@ -183,7 +239,10 @@ func _process(dt: float) -> void:
 
 func set_rival(p: Vector3, on: bool) -> void:
 	_rival.visible = on
-	if on:
+	_open_rival.visible = on
+	if on and _open:
+		_open_rival.position = _view * Vector2(p.x, p.z)
+	elif on:
 		_rival.position = Vector2(p.x, p.z) * _map_scale + _map_off
 
 func _arc_pt(a: float, r: float) -> Vector2:
@@ -297,6 +356,13 @@ func _draw_delta(n: Node2D) -> void:
 	if _split_t > 0.0:
 		n.draw_style_box(UI.box(UI.PLATE, 4), Rect2(72, 178, 226, 42))
 		n.draw_string(UI.font(600), Vector2(84, 208), _split_text, HORIZONTAL_ALIGNMENT_LEFT, 210, 27, UI.GOOD if _split_good else UI.BAD)
+
+func _draw_me(n: Node2D) -> void:
+	n.draw_circle(Vector2.ZERO, 11.0, UI.INK, true, -1.0, true)
+	n.draw_colored_polygon(PackedVector2Array([Vector2(0, -11), Vector2(7.5, 8), Vector2(0, 4), Vector2(-7.5, 8)]), UI.ACCENT)
+
+func _draw_rival(n: Node2D) -> void:
+	n.draw_circle(Vector2.ZERO, 6.0, Color(0.7, 0.92, 1.0), true, -1.0, true)
 
 func _draw_map(n: Node2D) -> void:
 	if _map_pts.size() < 3:

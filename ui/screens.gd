@@ -10,9 +10,15 @@ signal finish_requested
 signal reset_requested
 signal paint_changed(i: int)
 signal time_changed(i: int)
+signal world_picked(id: String)
+signal travel_requested(place: int)
+signal map_opened
 signal click
 
 const UI := preload("res://ui/apex_ui.gd")
+const WorldCard := preload("res://ui/world_card.gd")
+const WorldMap := preload("res://ui/world_map.gd")
+const Worlds := preload("res://game/worlds.gd")
 const TOUCH := preload("res://ui/touch_controls.gd")
 const CREDITS := """Car model based on "Car Concept" by Eric Chadwick, (c) 2024 Darmstadt Graphics Group GmbH, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Based on a public domain (CC0) model by Unity Fan. Modified: logos removed, geometry optimised, materials replaced. Source: Khronos glTF Sample Assets.
 
@@ -41,6 +47,21 @@ var _start: Button
 var _mode_btns := {}
 var _mode_hint: Label
 var _quality_row: Control
+var _worlds: Array[Dictionary] = []
+var _world := {}
+var _open_world := false
+var _trial := false
+var _cards: Array[Button] = []
+var _world_btn: Button
+var _notice: Label
+var _notice_t := 0.0
+var _time_paint: Callable
+var _map := WorldMap.new()
+var _map_btn: Button
+var _map_title: Label
+var _map_hint: Label
+var _place_grid: GridContainer
+var _restart_btn: Button
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -50,16 +71,42 @@ func _ready() -> void:
 	_build_loading()
 	get_tree().root.size_changed.connect(_fit)
 
-func build(paints: PackedStringArray, times: PackedStringArray, colors: Array[Color]) -> void:
+func build(paints: PackedStringArray, colors: Array[Color], worlds: Array[Dictionary]) -> void:
 	_colors = colors
 	_paint_names = paints
-	_time_names = times
+	_worlds = worlds
 	_build_menu()
+	_build_worlds()
 	_build_settings()
 	_build_countdown()
 	_build_pause()
+	_build_map()
 	_build_results()
 	_fit()
+
+## Called for every world that opens. places: names in the order of the map pins.
+func set_world(entry: Dictionary, times: PackedStringArray, is_open: bool, places: PackedStringArray) -> void:
+	_world = entry
+	_time_names = times
+	_open_world = is_open
+	_time_paint.call()
+	(_mode_btns["free"] as Button).text = "Free Roam" if is_open else "Free Drive"
+	WorldCard.fill(_world_btn, entry)
+	for i in _cards.size():
+		WorldCard.mark(_cards[i], _worlds[i].id == entry.id)
+	for c in _place_grid.get_children():
+		_place_grid.remove_child(c)
+		c.queue_free()
+	for i in places.size():
+		var b := _btn("%d   %s" % [i + 1, places[i]], func() -> void: travel_requested.emit(i), "", 25, Vector2(272, 88))
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		b.clip_text = true
+		_place_grid.add_child(b)
+	set_trial(_trial)
+
+func world_map() -> Control:
+	return _map
 
 func open(p: String) -> void:
 	if p == "settings" and page != "settings":
@@ -73,12 +120,23 @@ func open(p: String) -> void:
 			_start.grab_focus.call_deferred()
 		"settings":
 			show_tab("Driving")
+		"map":
+			_map_title.text = _world.name
+			map_opened.emit()
+		"worlds":
+			for i in _cards.size():
+				if _worlds[i].id == _world.id:
+					_cards[i].grab_focus.call_deferred()
 
 ## Back button or Esc. True when a page used it.
 func go_back() -> bool:
 	if page == "settings":
 		click.emit()
 		open(_settings_from)
+		return true
+	if page == "worlds" or page == "map":
+		click.emit()
+		open("menu" if page == "worlds" else "pause")
 		return true
 	return false
 
@@ -214,8 +272,45 @@ func _build_menu() -> void:
 	right.grow_vertical = GROW_DIRECTION_BEGIN
 	right.add_theme_constant_override("separation", 22)
 	s.add_child(right)
-	right.add_child(_stepper("Paint", _paint_names, "paint", func(i: int) -> void: paint_changed.emit(i)))
-	right.add_child(_stepper("Time of day", _time_names, "time", func(i: int) -> void: time_changed.emit(i)))
+	var paint: Array = _stepper("Paint", func() -> PackedStringArray: return _paint_names, func() -> int: return Settings.values["paint"], func(i: int) -> void:
+		Settings.set_value("paint", i)
+		paint_changed.emit(i), _colors)
+	var time: Array = _stepper("Time of day", func() -> PackedStringArray: return _time_names, _time_now, func(i: int) -> void:
+		Settings.set_time_of(_world.id, i)
+		time_changed.emit(i))
+	_time_paint = time[1]
+	right.add_child(paint[0])
+	right.add_child(time[0])
+	_world_btn = WorldCard.small(func() -> void:
+		click.emit()
+		open("worlds"))
+	_world_btn.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT)
+	_world_btn.grow_horizontal = GROW_DIRECTION_BEGIN
+	s.add_child(_world_btn)
+	_notice = UI.label("", 26)
+	_notice.add_theme_stylebox_override("normal", UI.box(Color(UI.INK, 0.92), 4, Vector2(24, 14)))
+	_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_notice.custom_minimum_size.x = 440
+	_notice.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT)
+	_notice.grow_horizontal = GROW_DIRECTION_BEGIN
+	_notice.offset_top = 132
+	_notice.hide()
+	s.add_child(_notice)
+
+func _time_now() -> int:
+	return Settings.time_of(_world.id, Worlds.default_time(_world, _time_names)) if not _world.is_empty() else 0
+
+## Something the player should know, shown on the menu for a while.
+func notice(text: String, seconds: float = 8.0) -> void:
+	_notice.text = text
+	_notice.visible = not text.is_empty()
+	_notice_t = seconds
+
+func _process(dt: float) -> void:
+	if _notice_t > 0.0 and page == "menu":
+		_notice_t -= dt
+		if _notice_t <= 0.0:
+			_notice.hide()
 
 func _pick_mode(m: String) -> void:
 	Settings.set_value("mode", m)
@@ -225,18 +320,18 @@ func _refresh_menu() -> void:
 	var m: String = Settings.values["mode"]
 	for k: String in _mode_btns:
 		(_mode_btns[k] as Button).set_pressed_no_signal(k == m)
-	_mode_hint.text = "No clock. Learn the road at your own pace." if m == "free" else "Rolling laps against your best and its ghost. Keep it on the road for the lap to count."
-	var b: float = Settings.values["best_lap"]
+	_mode_hint.text = "No clock and no route. Leave the road anywhere." if m == "free" and _open_world else "No clock. Learn the road at your own pace." if m == "free" else "Rolling laps against your best and its ghost. Keep it on the road for the lap to count."
+	var b := Settings.best_of(_world.id) if not _world.is_empty() else 0.0
 	_best.text = "Best lap  " + UI.lap_text(b) if b > 0.0 else "No lap time set yet"
 
-func _stepper(title: String, names: PackedStringArray, key: String, cb: Callable) -> Control:
+## [the control, a Callable that shows the current value again]. now() gives the index, pick(i) stores a new one.
+func _stepper(title: String, names: Callable, now: Callable, pick: Callable, colors: Array[Color] = []) -> Array:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
 	v.add_child(UI.label(title, 24))
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 0)
 	v.add_child(h)
-	var n := maxi(names.size(), 1)
 	var name_l := UI.label("", 28)
 	name_l.custom_minimum_size = Vector2(196, 88)
 	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -244,25 +339,57 @@ func _stepper(title: String, names: PackedStringArray, key: String, cb: Callable
 	name_l.clip_text = true
 	name_l.add_theme_stylebox_override("normal", UI.box(UI.RAISED, 0, Vector2(4, 4)))
 	var chip := ColorRect.new()
-	chip.visible = key == "paint"
+	chip.visible = not colors.is_empty()
 	chip.mouse_filter = MOUSE_FILTER_IGNORE
 	name_l.add_child(chip)
 	chip.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE)
 	chip.offset_top = -10
-	var paint := func() -> void:
-		var i: int = clampi(Settings.values[key], 0, n - 1)
-		name_l.text = names[i] if names.size() > 0 else "-"
-		if key == "paint" and i < _colors.size():
-			chip.color = _colors[i]
+	var show := func() -> void:
+		var all: PackedStringArray = names.call()
+		var i := clampi(now.call(), 0, maxi(all.size() - 1, 0))
+		name_l.text = all[i] if i < all.size() else "-"
+		if i < colors.size():
+			chip.color = colors[i]
 	var move := func(d: int) -> void:
-		Settings.set_value(key, posmod(int(Settings.values[key]) + d, n))
-		paint.call()
-		cb.call(Settings.values[key])
+		pick.call(posmod(int(now.call()) + d, maxi((names.call() as PackedStringArray).size(), 1)))
+		show.call()
 	h.add_child(_btn("‹", func() -> void: move.call(-1), "", 44, Vector2(76, 88)))
 	h.add_child(name_l)
 	h.add_child(_btn("›", func() -> void: move.call(1), "", 44, Vector2(76, 88)))
-	paint.call()
-	return v
+	show.call()
+	return [v, show]
+
+# --- world picker ----------------------------------------------------------------------------------------
+
+func _build_worlds() -> void:
+	var p := _page("worlds")
+	var bg := ColorRect.new()
+	bg.color = Color(UI.INK, 0.95)
+	bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	p.add_child(bg)
+	var s := _safe(p)
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	v.add_theme_constant_override("separation", 14)
+	s.add_child(v)
+	var top := HBoxContainer.new()
+	v.add_child(top)
+	var title := UI.label("Choose a world", 48, UI.TEXT, 700)
+	title.size_flags_horizontal = SIZE_EXPAND_FILL
+	top.add_child(title)
+	top.add_child(_btn("Back", go_back, "", 28, Vector2(170, 88)))
+	var grid := GridContainer.new()
+	grid.columns = clampi(_worlds.size(), 1, 3)
+	grid.size_flags_vertical = SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 16)
+	grid.add_theme_constant_override("v_separation", 16)
+	v.add_child(grid)
+	for w in _worlds:
+		var c := WorldCard.big(w, func() -> void:
+			click.emit()
+			world_picked.emit(w.id))
+		_cards.append(c)
+		grid.add_child(c)
 
 # --- settings --------------------------------------------------------------------------------------------
 
@@ -311,6 +438,7 @@ func _build_settings() -> void:
 	g.add_child(_row("Frame rate", _segment("fps30", ["60 fps", "30 fps, saves battery"], [false, true])))
 	g.add_child(_row("Speed units", _segment("units_kmh", ["km/h", "mph"], [true, false])))
 	g.add_child(_row("Frame rate counter", _segment("show_fps", ["On", "Off"], [true, false])))
+	g.add_child(_row("Camera shake", _segment("camera_shake", ["On", "Off"], [true, false])))
 	var a: VBoxContainer = _tabs["Sound"]
 	a.add_child(_row("Volume", _slider("master_vol", 0.0, 1.0)))
 	a.add_child(_row("Engine level", _slider("engine_vol", 0.0, 1.0)))
@@ -417,17 +545,65 @@ func _build_pause() -> void:
 	v.custom_minimum_size.x = 440
 	v.add_theme_constant_override("separation", 10)
 	s.add_child(v)
-	v.add_child(UI.label("Paused", 56, UI.TEXT, 700))
+	v.add_child(UI.label("Paused", 48, UI.TEXT, 700))
 	v.add_child(_btn("Resume", func() -> void: resume_requested.emit(), "Primary", 34, Vector2(0, 96)))
-	v.add_child(_btn("Restart", func() -> void: restart_requested.emit()))
-	v.add_child(_btn("Reset to road", func() -> void: reset_requested.emit()))
+	_map_btn = _btn("Map and places", func() -> void: open("map"))
+	_restart_btn = _btn("Restart", func() -> void: restart_requested.emit())
 	_finish_btn = _btn("Finish session", func() -> void: finish_requested.emit())
-	v.add_child(_finish_btn)
-	v.add_child(_btn("Settings", func() -> void: open("settings")))
-	v.add_child(_btn("Main menu", func() -> void: menu_requested.emit()))
+	var reset := _btn("Reset to road", func() -> void: reset_requested.emit())
+	for b: Button in [_map_btn, _restart_btn, reset, _finish_btn]:
+		v.add_child(b)
+	# Two side by side: with the map button there are too many for one column.
+	var last := HBoxContainer.new()
+	last.add_theme_constant_override("separation", 10)
+	v.add_child(last)
+	for b: Button in [_btn("Settings", func() -> void: open("settings")), _btn("Main menu", func() -> void: menu_requested.emit())]:
+		b.size_flags_horizontal = SIZE_EXPAND_FILL
+		last.add_child(b)
 
 func set_trial(on: bool) -> void:
+	_trial = on
 	_finish_btn.visible = on
+	_map_btn.visible = _open_world
+	_restart_btn.text = "Back to the start" if _open_world and not on else "Restart"
+	_place_grid.visible = not on
+	_map_hint.text = "The marked road is the Time Trial route. Quick travel works in Free Roam." if on else "Tap a place to go there."
+
+# --- full map --------------------------------------------------------------------------------------------
+
+func _build_map() -> void:
+	var p := _page("map")
+	var bg := ColorRect.new()
+	bg.color = Color(UI.INK, 0.95)
+	bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	p.add_child(bg)
+	var s := _safe(p)
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(PRESET_LEFT_WIDE)
+	v.custom_minimum_size.x = 554
+	v.add_theme_constant_override("separation", 12)
+	s.add_child(v)
+	_map_title = UI.label("Map", 48, UI.TEXT, 700)
+	v.add_child(_map_title)
+	_map_hint = UI.label("", 26, UI.MUTED)
+	_map_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(_map_hint)
+	_place_grid = GridContainer.new()
+	_place_grid.columns = 2
+	_place_grid.add_theme_constant_override("h_separation", 10)
+	_place_grid.add_theme_constant_override("v_separation", 10)
+	v.add_child(_place_grid)
+	var gap := Control.new()
+	gap.size_flags_vertical = SIZE_EXPAND_FILL
+	gap.mouse_filter = MOUSE_FILTER_IGNORE
+	v.add_child(gap)
+	v.add_child(_btn("Back", go_back, "Primary", 30, Vector2(0, 92)))
+	_map.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_map.offset_left = 586
+	_map.place_picked.connect(func(i: int) -> void:
+		click.emit()
+		travel_requested.emit(i))
+	s.add_child(_map)
 
 func _build_results() -> void:
 	var p := _page("results")

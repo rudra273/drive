@@ -1,0 +1,2731 @@
+{
+ "version": 1,
+ "front": "-Z",
+ "materials": {
+  "facade": "res://worlds/kit_city/facade.tres",
+  "facade_low": "res://worlds/kit_city/facade_low.tres",
+  "street": "res://worlds/kit_city/street.tres",
+  "cutout": "res://worlds/kit_city/cutout.tres",
+  "halo": "res://worlds/kit_city/halo.tres"
+ },
+ "pieces": {
+  "tower_a": {
+   "category": "tower",
+   "lods": [
+    "res://worlds/kit_city/mesh/tower_a_0.res",
+    "res://worlds/kit_city/mesh/tower_a_1.res",
+    "res://worlds/kit_city/mesh/tower_a_2.res"
+   ],
+   "tris": [
+    440,
+    68,
+    18
+   ],
+   "lod_end": [
+    142,
+    494,
+    0
+   ],
+   "footprint": [
+    30,
+    30
+   ],
+   "height": 107.4,
+   "bounds": [
+    [
+     -15.35,
+     0.0,
+     -15.35
+    ],
+    [
+     15.35,
+     107.4,
+     15.35
+    ]
+   ],
+   "street_sides": [
+    "-Z",
+    "-X",
+    "+X"
+   ],
+   "surfaces": [
+    "facade"
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0,
+      50.5,
+      0
+     ],
+     "size": [
+      30,
+      101,
+      30
+     ]
+    }
+   ]
+  },
+  "tower_b": {
+   "category": "tower",
+   "lods": [
+    "res://worlds/kit_city/mesh/tower_b_0.res",
+    "res://worlds/kit_city/mesh/tower_b_1.res",
+    "res://worlds/kit_city/mesh/tower_b_2.res"
+   ],
+   "tris": [
+    306,
+    46,
+    18
+   ],
+   "lod_end": [
+    117,
+    407,
+    0
+   ],
+   "footprint": [
+    36,
+    22
+   ],
+   "height": 80.3,
+   "bounds": [
+    [
+     -18.7,
+     0.0,
+     -11.7
+    ],
+    [
+     18.7,
+     80.3,
+     11.7
+    ]
+   ],
+   "street_sides": [
+    "-Z"
+   ],
+   "surfaces": [
+    "facade"
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0,
+      39.45,
+      0
+     ],
+     "size": [
+      36,
+      78.9,
+      22
+     ]
+    }
+   ]
+  },
+  "office_mid": {
+   "category": "office",
+   "lods": [
+    "res://worlds/kit_city/mesh/office_mid_0.res",
+    "res://worlds/kit_city/mesh/office_mid_1.res",
+    "res://worlds/kit_city/mesh/office_mid_2.res"
+   ],
+   "tris": [
+    344,
+    76,
+    18
+   ],
+   "lod_end": [
+    82,
+    281,
+    0
+   ],
+   "footprint": [
+    30,
+    20
+   ],
+   "height": 40.9,
+   "bounds": [
+    [
+     -15.3,
+     0.0,
+     -12.4
+    ],
+    [
+     15.3,
+     40.9,
+     10.3
+    ]
+   ],
+   "street_sides": [
+    "-Z"
+   ],
+   "surfaces": [
+    "facade"
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0,
+      16.8,
+      0
+     ],
+     "size": [
+      30,
+      33.6,
+      20
+     ]
+    }
+   ]
+  },
+  "brick_a": {
+   "category": "oldtown",
+   "lods": [
+    "res://worlds/kit_city/mesh/brick_a_0.res",
+    "res://worlds/kit_city/mesh/brick_a_1.res",
+    "res://worlds/kit_city/mesh/brick_a_2.res"
+   ],
+   "tris": [
+    366,
+    56,
+    14
+   ],
+   "lod_end": [
+    71,
+    242,
+    0
+   ],
+   "footprint": [
+    18.6,
+    15
+   ],
+   "height": 28.66,
+   "bounds": [
+    [
+     -9.85,
+     0.0,
+     -8.79
+    ],
+    [
+     9.85,
+     28.66,
+     8.2
+    ]
+   ],
+   "street_sides": [
+    "-Z"
+   ],
+   "surfaces": [
+    "facade"
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0,
+      11.6,
+      0
+     ],
+     "size": [
+      18.6,
+      23.2,
+      15
+     ]
+    }
+   ]
+  },
+  "brick_b": {
+   "category": "oldtown",
+   "lods": [
+    "res://worlds/kit_city/mesh/brick_b_0.res",
+    "res://worlds/kit_city/mesh/brick_b_1.res",
+    "res://worlds/kit_city/mesh/brick_b_2.res"
+   ],
+   "tris": [
+    410,
+    58,
+    12
+   ],
+   "lod_end": [
+    77,
+    263,
+    0
+   ],
+   "footprint": [
+    25,
+    17
+   ],
+   "height": 35.25,
+   "bounds": [
+    [
+     -13.2,
+     0.0,
+     -9.79
+    ],
+    [
+     13.2,
+     35.25,
+     9.2
+    ]
+   ],
+   "street_sides": [
+    "-Z"
+   ],
+   "surfaces": [
+    "facade"
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0,
+      14.97,
+      0
+     ],
+     "size": [
+      25,
+      29.95,
+      17
+     ]
+    }
+   ]
+  },
+  "town_house": {
+   "category": "oldtown",
+   "lods": [
+    "res://worlds/kit_city/mesh/town_house_0.res",
+    "res://worlds/kit_city/mesh/town_house_1.res",
+    "res://worlds/kit_city/mesh/town_house_2.res"
+   ],
+   "tris": [
+    273,
+    52,
+    14
+   ],
+   "lod_end": [
+    64,
+    219,
+    0
+   ],
+   "footprint": [
+    12.4,
+    14
+   ],
+   "height": 21.55,
+   "bounds": [
+    [
+     -6.7,
+     0.0,
+     -8.29
+    ],
+    [
+     6.7,
+     21.55,
+     7.7
+    ]
+   ],
+   "street_sides": [
+    "-Z"
+   ],
+   "surfaces": [
+    "facade"
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0,
+      10.77,
+      0
+     ],
+     "size": [
+      12.4,
+      21.55,
+      14
+     ]
+    }
+   ]
+  },
+  "stone_a": {
+   "category": "oldtown",
+   "lods": [
+    "res://worlds/kit_city/mesh/stone_a_0.res",
+    "res://worlds/kit_city/mesh/stone_a_1.res",
+    "res://worlds/kit_city/mesh/stone_a_2.res"
+   ],
+   "tris": [
+    380,
+    52,
+    14
+   ],
+   "lod_end": [
+    77,
+    265,
+    0
+   ],
+   "footprint": [
+    22.4,
+    19
+   ],
+   "height": 36.09,
+   "bounds": [
+    [
+     -12.05,
+     0.0,
+     -10.35
+    ],
+    [
+     12.05,
+     36.09,
+     10.35
+    ]
+   ],
+   "street_sides": [
+    "-Z"
+   ],
+   "surfaces": [
+    "facade"
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0,
+      17.38,
+      0
+     ],
+     "size": [
+      22.4,
+      34.75,
+      19
+     ]
+    }
+   ]
+  },
+  "stone_b": {
+   "category": "oldtown",
+   "lods": [
+    "res://worlds/kit_city/mesh/stone_b_0.res",
+    "res://worlds/kit_city/mesh/stone_b_1.res",
+    "res://worlds/kit_city/mesh/stone_b_2.res"
+   ],
+   "tris": [
+    394,
+    60,
+    14
+   ],
+   "lod_end": [
+    72,
+    245,
+    0
+   ],
+   "footprint": [
+    28.8,
+    18
+   ],
+   "height": 29.82,
+   "bounds": [
+    [
+     -15.2,
+     0.0,
+     -10.29
+    ],
+    [
+     15.2,
+     29.82,
+     9.8
+    ]
+   ],
+   "street_sides": [
+    "-Z"
+   ],
+   "surfaces": [
+    "facade"
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0,
+      14.2,
+      0
+     ],
+     "size": [
+      28.8,
+      28.4,
+      18
+     ]
+    }
+   ]
+  },
+  "corner": {
+   "category": "corner",
+   "lods": [
+    "res://worlds/kit_city/mesh/corner_0.res",
+    "res://worlds/kit_city/mesh/corner_1.res",
+    "res://worlds/kit_city/mesh/corner_2.res"
+   ],
+   "tris": [
+    468,
+    87,
+    23
+   ],
+   "lod_end": [
+    77,
+    263,
+    0
+   ],
+   "footprint": [
+    22,
+    22
+   ],
+   "height": 35.4,
+   "bounds": [
+    [
+     -12.29,
+     0.0,
+     -12.29
+    ],
+    [
+     11.8,
+     35.4,
+     11.8
+    ]
+   ],
+   "street_sides": [
+    "-Z",
+    "-X"
+   ],
+   "surfaces": [
+    "facade"
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      2.3,
+      14.8,
+      0
+     ],
+     "size": [
+      17.4,
+      29.6,
+      22
+     ]
+    },
+    {
+     "type": "box",
+     "pos": [
+      -8.7,
+      14.8,
+      2.3
+     ],
+     "size": [
+      4.6,
+      29.6,
+      17.4
+     ]
+    },
+    {
+     "type": "cylinder",
+     "pos": [
+      -6.4,
+      14.8,
+      -6.4
+     ],
+     "radius": 3.25,
+     "height": 29.6
+    }
+   ]
+  },
+  "apartment_a": {
+   "category": "residential",
+   "lods": [
+    "res://worlds/kit_city/mesh/apartment_a_0.res",
+    "res://worlds/kit_city/mesh/apartment_a_1.res",
+    "res://worlds/kit_city/mesh/apartment_a_2.res"
+   ],
+   "tris": [
+    468,
+    106,
+    20
+   ],
+   "lod_end": [
+    75,
+    256,
+    0
+   ],
+   "footprint": [
+    25.6,
+    15
+   ],
+   "height": 33.0,
+   "bounds": [
+    [
+     -13.0,
+     0.0,
+     -8.95
+    ],
+    [
+     13.0,
+     33.0,
+     7.7
+    ]
+   ],
+   "street_sides": [
+    "-Z"
+   ],
+   "surfaces": [
+    "facade"
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0,
+      16.1,
+      0
+     ],
+     "size": [
+      25.6,
+      32.2,
+      15
+     ]
+    }
+   ]
+  },
+  "apartment_b": {
+   "category": "residential",
+   "lods": [
+    "res://worlds/kit_city/mesh/apartment_b_0.res",
+    "res://worlds/kit_city/mesh/apartment_b_1.res",
+    "res://worlds/kit_city/mesh/apartment_b_2.res"
+   ],
+   "tris": [
+    570,
+    114,
+    22
+   ],
+   "lod_end": [
+    91,
+    315,
+    0
+   ],
+   "footprint": [
+    19.2,
+    19
+   ],
+   "height": 51.6,
+   "bounds": [
+    [
+     -9.8,
+     0.0,
+     -11.8
+    ],
+    [
+     9.8,
+     51.6,
+     9.7
+    ]
+   ],
+   "street_sides": [
+    "-Z"
+   ],
+   "surfaces": [
+    "facade"
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0,
+      25.4,
+      0
+     ],
+     "size": [
+      19.2,
+      50.8,
+      19
+     ]
+    }
+   ]
+  },
+  "garage": {
+   "category": "garage",
+   "lods": [
+    "res://worlds/kit_city/mesh/garage_0.res",
+    "res://worlds/kit_city/mesh/garage_1.res",
+    "res://worlds/kit_city/mesh/garage_2.res"
+   ],
+   "tris": [
+    250,
+    36,
+    18
+   ],
+   "lod_end": [
+    69,
+    235,
+    0
+   ],
+   "footprint": [
+    34,
+    24
+   ],
+   "height": 26.5,
+   "bounds": [
+    [
+     -17.14,
+     0.0,
+     -12.3
+    ],
+    [
+     17.14,
+     26.5,
+     12.14
+    ]
+   ],
+   "street_sides": [
+    "-Z"
+   ],
+   "surfaces": [
+    "facade"
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0,
+      13.25,
+      0
+     ],
+     "size": [
+      34,
+      26.5,
+      24
+     ]
+    }
+   ]
+  },
+  "warehouse_a": {
+   "category": "industrial",
+   "lods": [
+    "res://worlds/kit_city/mesh/warehouse_a_0.res",
+    "res://worlds/kit_city/mesh/warehouse_a_1.res",
+    "res://worlds/kit_city/mesh/warehouse_a_2.res"
+   ],
+   "tris": [
+    204,
+    24,
+    14
+   ],
+   "lod_end": [
+    54,
+    184,
+    0
+   ],
+   "footprint": [
+    32,
+    22
+   ],
+   "height": 10.5,
+   "bounds": [
+    [
+     -16.4,
+     0.0,
+     -12.6
+    ],
+    [
+     16.4,
+     10.5,
+     11.5
+    ]
+   ],
+   "street_sides": [
+    "-Z"
+   ],
+   "surfaces": [
+    "facade"
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0,
+      4.8,
+      0
+     ],
+     "size": [
+      32,
+      9.6,
+      22
+     ]
+    }
+   ]
+  },
+  "warehouse_b": {
+   "category": "industrial",
+   "lods": [
+    "res://worlds/kit_city/mesh/warehouse_b_0.res",
+    "res://worlds/kit_city/mesh/warehouse_b_1.res",
+    "res://worlds/kit_city/mesh/warehouse_b_2.res"
+   ],
+   "tris": [
+    200,
+    54,
+    10
+   ],
+   "lod_end": [
+    59,
+    201,
+    0
+   ],
+   "footprint": [
+    24,
+    18
+   ],
+   "height": 15.8,
+   "bounds": [
+    [
+     -12.22,
+     0.0,
+     -10.2
+    ],
+    [
+     12.22,
+     15.8,
+     9.18
+    ]
+   ],
+   "street_sides": [
+    "-Z"
+   ],
+   "surfaces": [
+    "facade"
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0,
+      4.4,
+      0
+     ],
+     "size": [
+      24,
+      8.8,
+      18
+     ]
+    }
+   ]
+  },
+  "landmark": {
+   "category": "landmark",
+   "lods": [
+    "res://worlds/kit_city/mesh/landmark_0.res",
+    "res://worlds/kit_city/mesh/landmark_1.res",
+    "res://worlds/kit_city/mesh/landmark_2.res"
+   ],
+   "tris": [
+    956,
+    166,
+    58
+   ],
+   "lod_end": [
+    200,
+    701,
+    0
+   ],
+   "footprint": [
+    40,
+    36
+   ],
+   "height": 172.1,
+   "bounds": [
+    [
+     -20.42,
+     0.0,
+     -20.62
+    ],
+    [
+     20.42,
+     172.1,
+     18.42
+    ]
+   ],
+   "street_sides": [
+    "-Z",
+    "-X",
+    "+X"
+   ],
+   "surfaces": [
+    "facade"
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0,
+      14.4,
+      0
+     ],
+     "size": [
+      40,
+      28.8,
+      36
+     ]
+    },
+    {
+     "type": "box",
+     "pos": [
+      0,
+      86,
+      0
+     ],
+     "size": [
+      31,
+      115,
+      28
+     ]
+    }
+   ]
+  },
+  "shop_row": {
+   "category": "retail",
+   "lods": [
+    "res://worlds/kit_city/mesh/shop_row_0.res",
+    "res://worlds/kit_city/mesh/shop_row_1.res",
+    "res://worlds/kit_city/mesh/shop_row_2.res"
+   ],
+   "tris": [
+    290,
+    46,
+    18
+   ],
+   "lod_end": [
+    55,
+    186,
+    0
+   ],
+   "footprint": [
+    25.2,
+    13
+   ],
+   "height": 11.4,
+   "bounds": [
+    [
+     -12.7,
+     0.0,
+     -7.79
+    ],
+    [
+     12.7,
+     11.4,
+     7.2
+    ]
+   ],
+   "street_sides": [
+    "-Z"
+   ],
+   "surfaces": [
+    "facade"
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0,
+      4.4,
+      0
+     ],
+     "size": [
+      25.2,
+      8.8,
+      13
+     ]
+    }
+   ]
+  },
+  "lamp_single": {
+   "category": "lamp",
+   "lods": [
+    "res://worlds/kit_city/mesh/lamp_single_0.res",
+    "res://worlds/kit_city/mesh/lamp_single_1.res"
+   ],
+   "tris": [
+    82,
+    24
+   ],
+   "lod_end": [
+    46,
+    278
+   ],
+   "footprint": [
+    0.42,
+    2.86
+   ],
+   "height": 9.1,
+   "bounds": [
+    [
+     -0.21,
+     0.0,
+     -2.65
+    ],
+    [
+     0.21,
+     9.1,
+     0.21
+    ]
+   ],
+   "surfaces": [
+    "street"
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      4.3,
+      0
+     ],
+     "radius": 0.18,
+     "height": 8.6
+    }
+   ],
+   "lights": [
+    {
+     "pos": [
+      0,
+      8.9,
+      -2.2
+     ],
+     "color": [
+      1.0,
+      0.8,
+      0.52
+     ],
+     "range": 16.0
+    }
+   ],
+   "spacing": 28
+  },
+  "lamp_double": {
+   "category": "lamp",
+   "lods": [
+    "res://worlds/kit_city/mesh/lamp_double_0.res",
+    "res://worlds/kit_city/mesh/lamp_double_1.res"
+   ],
+   "tris": [
+    120,
+    42
+   ],
+   "lod_end": [
+    46,
+    278
+   ],
+   "footprint": [
+    0.42,
+    5.3
+   ],
+   "height": 9.1,
+   "bounds": [
+    [
+     -0.21,
+     0.0,
+     -2.65
+    ],
+    [
+     0.21,
+     9.1,
+     2.65
+    ]
+   ],
+   "surfaces": [
+    "street"
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      4.3,
+      0
+     ],
+     "radius": 0.18,
+     "height": 8.6
+    }
+   ],
+   "lights": [
+    {
+     "pos": [
+      0,
+      8.9,
+      -2.2
+     ],
+     "color": [
+      1.0,
+      0.8,
+      0.52
+     ],
+     "range": 16.0
+    },
+    {
+     "pos": [
+      0,
+      8.9,
+      2.2
+     ],
+     "color": [
+      1.0,
+      0.8,
+      0.52
+     ],
+     "range": 16.0
+    }
+   ],
+   "spacing": 28
+  },
+  "traffic_light_pole": {
+   "category": "traffic_light",
+   "lods": [
+    "res://worlds/kit_city/mesh/traffic_light_pole_0.res",
+    "res://worlds/kit_city/mesh/traffic_light_pole_1.res"
+   ],
+   "tris": [
+    82,
+    28
+   ],
+   "lod_end": [
+    27,
+    149
+   ],
+   "footprint": [
+    0.72,
+    0.55
+   ],
+   "height": 3.7,
+   "bounds": [
+    [
+     -0.29,
+     0.0,
+     -0.32
+    ],
+    [
+     0.43,
+     3.7,
+     0.23
+    ]
+   ],
+   "surfaces": [
+    "street"
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      1.85,
+      0.12
+     ],
+     "radius": 0.12,
+     "height": 3.7
+    }
+   ]
+  },
+  "traffic_light_mast": {
+   "category": "traffic_light",
+   "lods": [
+    "res://worlds/kit_city/mesh/traffic_light_mast_0.res",
+    "res://worlds/kit_city/mesh/traffic_light_mast_1.res"
+   ],
+   "tris": [
+    150,
+    34
+   ],
+   "lod_end": [
+    37,
+    216
+   ],
+   "footprint": [
+    6.49,
+    0.78
+   ],
+   "height": 6.4,
+   "bounds": [
+    [
+     -0.29,
+     0.0,
+     -0.57
+    ],
+    [
+     6.2,
+     6.4,
+     0.21
+    ]
+   ],
+   "surfaces": [
+    "street"
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      3.2,
+      0
+     ],
+     "radius": 0.2,
+     "height": 6.4
+    }
+   ],
+   "note": "arm reaches 6.2 m towards +X, 5.0 m clear below"
+  },
+  "sign_speed_50": {
+   "category": "road_sign",
+   "lods": [
+    "res://worlds/kit_city/mesh/sign_speed_50_0.res"
+   ],
+   "tris": [
+    38
+   ],
+   "lod_end": [
+    135
+   ],
+   "footprint": [
+    0.82,
+    0.08
+   ],
+   "height": 3.13,
+   "bounds": [
+    [
+     -0.41,
+     0.0,
+     0.0
+    ],
+    [
+     0.41,
+     3.13,
+     0.08
+    ]
+   ],
+   "surfaces": [
+    "street"
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      1.5,
+      0
+     ],
+     "radius": 0.06,
+     "height": 3.0
+    }
+   ]
+  },
+  "sign_stop": {
+   "category": "road_sign",
+   "lods": [
+    "res://worlds/kit_city/mesh/sign_stop_0.res"
+   ],
+   "tris": [
+    22
+   ],
+   "lod_end": [
+    135
+   ],
+   "footprint": [
+    0.78,
+    0.08
+   ],
+   "height": 3.11,
+   "bounds": [
+    [
+     -0.39,
+     0.0,
+     0.0
+    ],
+    [
+     0.39,
+     3.11,
+     0.08
+    ]
+   ],
+   "surfaces": [
+    "street"
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      1.5,
+      0
+     ],
+     "radius": 0.06,
+     "height": 3.0
+    }
+   ]
+  },
+  "sign_no_entry": {
+   "category": "road_sign",
+   "lods": [
+    "res://worlds/kit_city/mesh/sign_no_entry_0.res"
+   ],
+   "tris": [
+    38
+   ],
+   "lod_end": [
+    135
+   ],
+   "footprint": [
+    0.82,
+    0.08
+   ],
+   "height": 3.13,
+   "bounds": [
+    [
+     -0.41,
+     0.0,
+     0.0
+    ],
+    [
+     0.41,
+     3.13,
+     0.08
+    ]
+   ],
+   "surfaces": [
+    "street"
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      1.5,
+      0
+     ],
+     "radius": 0.06,
+     "height": 3.0
+    }
+   ]
+  },
+  "sign_priority": {
+   "category": "road_sign",
+   "lods": [
+    "res://worlds/kit_city/mesh/sign_priority_0.res",
+    "res://worlds/kit_city/mesh/sign_priority_1.res"
+   ],
+   "tris": [
+    14,
+    10
+   ],
+   "lod_end": [
+    25,
+    138
+   ],
+   "footprint": [
+    0.71,
+    0.08
+   ],
+   "height": 3.25,
+   "bounds": [
+    [
+     -0.35,
+     0.0,
+     0.0
+    ],
+    [
+     0.35,
+     3.25,
+     0.08
+    ]
+   ],
+   "surfaces": [
+    "street"
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      1.5,
+      0
+     ],
+     "radius": 0.06,
+     "height": 3.0
+    }
+   ]
+  },
+  "sign_crossing": {
+   "category": "road_sign",
+   "lods": [
+    "res://worlds/kit_city/mesh/sign_crossing_0.res",
+    "res://worlds/kit_city/mesh/sign_crossing_1.res"
+   ],
+   "tris": [
+    14,
+    10
+   ],
+   "lod_end": [
+    25,
+    132
+   ],
+   "footprint": [
+    0.72,
+    0.08
+   ],
+   "height": 3.02,
+   "bounds": [
+    [
+     -0.36,
+     0.0,
+     0.0
+    ],
+    [
+     0.36,
+     3.02,
+     0.08
+    ]
+   ],
+   "surfaces": [
+    "street"
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      1.5,
+      0
+     ],
+     "radius": 0.06,
+     "height": 3.0
+    }
+   ]
+  },
+  "sign_parking": {
+   "category": "road_sign",
+   "lods": [
+    "res://worlds/kit_city/mesh/sign_parking_0.res",
+    "res://worlds/kit_city/mesh/sign_parking_1.res"
+   ],
+   "tris": [
+    14,
+    10
+   ],
+   "lod_end": [
+    24,
+    131
+   ],
+   "footprint": [
+    0.64,
+    0.08
+   ],
+   "height": 2.94,
+   "bounds": [
+    [
+     -0.32,
+     0.0,
+     0.0
+    ],
+    [
+     0.32,
+     2.94,
+     0.08
+    ]
+   ],
+   "surfaces": [
+    "street"
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      1.5,
+      0
+     ],
+     "radius": 0.06,
+     "height": 3.0
+    }
+   ]
+  },
+  "sign_ahead": {
+   "category": "road_sign",
+   "lods": [
+    "res://worlds/kit_city/mesh/sign_ahead_0.res",
+    "res://worlds/kit_city/mesh/sign_ahead_1.res"
+   ],
+   "tris": [
+    14,
+    10
+   ],
+   "lod_end": [
+    24,
+    132
+   ],
+   "footprint": [
+    0.68,
+    0.08
+   ],
+   "height": 2.98,
+   "bounds": [
+    [
+     -0.34,
+     0.0,
+     0.0
+    ],
+    [
+     0.34,
+     2.98,
+     0.08
+    ]
+   ],
+   "surfaces": [
+    "street"
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      1.5,
+      0
+     ],
+     "radius": 0.06,
+     "height": 3.0
+    }
+   ]
+  },
+  "sign_chevron": {
+   "category": "road_sign",
+   "lods": [
+    "res://worlds/kit_city/mesh/sign_chevron_0.res",
+    "res://worlds/kit_city/mesh/sign_chevron_1.res"
+   ],
+   "tris": [
+    14,
+    10
+   ],
+   "lod_end": [
+    21,
+    106
+   ],
+   "footprint": [
+    1.0,
+    0.08
+   ],
+   "height": 1.9,
+   "bounds": [
+    [
+     -0.5,
+     0.0,
+     0.0
+    ],
+    [
+     0.5,
+     1.9,
+     0.08
+    ]
+   ],
+   "surfaces": [
+    "street"
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      1.0,
+      0
+     ],
+     "radius": 0.06,
+     "height": 2.0
+    }
+   ]
+  },
+  "sign_street_name": {
+   "category": "road_sign",
+   "lods": [
+    "res://worlds/kit_city/mesh/sign_street_name_0.res",
+    "res://worlds/kit_city/mesh/sign_street_name_1.res"
+   ],
+   "tris": [
+    20,
+    14
+   ],
+   "lod_end": [
+    25,
+    134
+   ],
+   "footprint": [
+    1.5,
+    1.5
+   ],
+   "height": 3.1,
+   "bounds": [
+    [
+     -0.75,
+     0.0,
+     -0.75
+    ],
+    [
+     0.75,
+     3.1,
+     0.75
+    ]
+   ],
+   "surfaces": [
+    "street"
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      1.55,
+      0
+     ],
+     "radius": 0.06,
+     "height": 3.1
+    }
+   ]
+  },
+  "sign_direction": {
+   "category": "road_sign",
+   "lods": [
+    "res://worlds/kit_city/mesh/sign_direction_0.res",
+    "res://worlds/kit_city/mesh/sign_direction_1.res"
+   ],
+   "tris": [
+    28,
+    16
+   ],
+   "lod_end": [
+    30,
+    170
+   ],
+   "footprint": [
+    4.2,
+    0.16
+   ],
+   "height": 4.6,
+   "bounds": [
+    [
+     -2.1,
+     0.0,
+     0.0
+    ],
+    [
+     2.1,
+     4.6,
+     0.16
+    ]
+   ],
+   "surfaces": [
+    "street"
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      -1.4,
+      2.3,
+      0.1
+     ],
+     "radius": 0.09,
+     "height": 4.6
+    },
+    {
+     "type": "cylinder",
+     "pos": [
+      1.4,
+      2.3,
+      0.1
+     ],
+     "radius": 0.09,
+     "height": 4.6
+    }
+   ]
+  },
+  "bench": {
+   "category": "furniture",
+   "lods": [
+    "res://worlds/kit_city/mesh/bench_0.res",
+    "res://worlds/kit_city/mesh/bench_1.res"
+   ],
+   "tris": [
+    144,
+    16
+   ],
+   "lod_end": [
+    20,
+    103
+   ],
+   "footprint": [
+    1.8,
+    0.59
+   ],
+   "height": 0.91,
+   "bounds": [
+    [
+     -0.9,
+     0.0,
+     -0.26
+    ],
+    [
+     0.9,
+     0.91,
+     0.33
+    ]
+   ],
+   "surfaces": [
+    "street"
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0,
+      0.45,
+      0
+     ],
+     "size": [
+      1.8,
+      0.9,
+      0.6
+     ]
+    }
+   ]
+  },
+  "tree_planter": {
+   "category": "tree",
+   "lods": [
+    "res://worlds/kit_city/mesh/tree_planter_0.res",
+    "res://worlds/kit_city/mesh/tree_planter_1.res"
+   ],
+   "tris": [
+    58,
+    24
+   ],
+   "lod_end": [
+    40,
+    237
+   ],
+   "footprint": [
+    4.24,
+    4.2
+   ],
+   "height": 7.36,
+   "bounds": [
+    [
+     -2.22,
+     0.0,
+     -2.09
+    ],
+    [
+     2.02,
+     7.36,
+     2.12
+    ]
+   ],
+   "surfaces": [
+    "street",
+    "cutout"
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      1.7,
+      0
+     ],
+     "radius": 0.16,
+     "height": 3.4
+    }
+   ]
+  },
+  "shrub_planter": {
+   "category": "tree",
+   "lods": [
+    "res://worlds/kit_city/mesh/shrub_planter_0.res"
+   ],
+   "tris": [
+    20
+   ],
+   "lod_end": [
+    127
+   ],
+   "footprint": [
+    2.18,
+    1.76
+   ],
+   "height": 2.78,
+   "bounds": [
+    [
+     -1.17,
+     0.0,
+     -0.6
+    ],
+    [
+     1.0,
+     2.78,
+     1.16
+    ]
+   ],
+   "surfaces": [
+    "street",
+    "cutout"
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0,
+      0.325,
+      0
+     ],
+     "size": [
+      1.2,
+      0.65,
+      1.2
+     ]
+    }
+   ]
+  },
+  "bollard": {
+   "category": "furniture",
+   "lods": [
+    "res://worlds/kit_city/mesh/bollard_0.res",
+    "res://worlds/kit_city/mesh/bollard_1.res"
+   ],
+   "tris": [
+    60,
+    10
+   ],
+   "lod_end": [
+    17,
+    82
+   ],
+   "footprint": [
+    0.23,
+    0.23
+   ],
+   "height": 0.92,
+   "bounds": [
+    [
+     -0.12,
+     0.0,
+     -0.12
+    ],
+    [
+     0.12,
+     0.92,
+     0.12
+    ]
+   ],
+   "surfaces": [
+    "street"
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      0.46,
+      0
+     ],
+     "radius": 0.1,
+     "height": 0.92
+    }
+   ]
+  },
+  "bin": {
+   "category": "furniture",
+   "lods": [
+    "res://worlds/kit_city/mesh/bin_0.res",
+    "res://worlds/kit_city/mesh/bin_1.res"
+   ],
+   "tris": [
+    90,
+    13
+   ],
+   "lod_end": [
+    18,
+    86
+   ],
+   "footprint": [
+    0.64,
+    0.61
+   ],
+   "height": 1.12,
+   "bounds": [
+    [
+     -0.32,
+     0.05,
+     -0.3
+    ],
+    [
+     0.32,
+     1.12,
+     0.3
+    ]
+   ],
+   "surfaces": [
+    "street"
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      0.55,
+      0
+     ],
+     "radius": 0.3,
+     "height": 1.1
+    }
+   ]
+  },
+  "bus_stop": {
+   "category": "bus_stop",
+   "lods": [
+    "res://worlds/kit_city/mesh/bus_stop_0.res",
+    "res://worlds/kit_city/mesh/bus_stop_1.res"
+   ],
+   "tris": [
+    124,
+    78
+   ],
+   "lod_end": [
+    32,
+    182
+   ],
+   "footprint": [
+    5.08,
+    1.56
+   ],
+   "height": 2.9,
+   "bounds": [
+    [
+     -2.85,
+     0.0,
+     -0.95
+    ],
+    [
+     2.23,
+     2.9,
+     0.6
+    ]
+   ],
+   "surfaces": [
+    "street"
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0,
+      1.25,
+      0.46
+     ],
+     "size": [
+      4.3,
+      2.5,
+      0.12
+     ]
+    },
+    {
+     "type": "box",
+     "pos": [
+      2.13,
+      1.15,
+      -0.16
+     ],
+     "size": [
+      0.2,
+      2.3,
+      1.2
+     ]
+    },
+    {
+     "type": "box",
+     "pos": [
+      -0.2,
+      0.25,
+      0.2
+     ],
+     "size": [
+      2.8,
+      0.5,
+      0.35
+     ]
+    }
+   ]
+  },
+  "billboard_a": {
+   "category": "billboard",
+   "lods": [
+    "res://worlds/kit_city/mesh/billboard_a_0.res",
+    "res://worlds/kit_city/mesh/billboard_a_1.res"
+   ],
+   "tris": [
+    90,
+    22
+   ],
+   "lod_end": [
+    50,
+    307
+   ],
+   "footprint": [
+    10.3,
+    1.97
+   ],
+   "height": 9.75,
+   "bounds": [
+    [
+     -5.15,
+     0.0,
+     -1.3
+    ],
+    [
+     5.15,
+     9.75,
+     0.67
+    ]
+   ],
+   "surfaces": [
+    "street"
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      2.3,
+      0.35
+     ],
+     "radius": 0.34,
+     "height": 4.6
+    }
+   ]
+  },
+  "billboard_b": {
+   "category": "billboard",
+   "lods": [
+    "res://worlds/kit_city/mesh/billboard_b_0.res",
+    "res://worlds/kit_city/mesh/billboard_b_1.res"
+   ],
+   "tris": [
+    90,
+    22
+   ],
+   "lod_end": [
+    50,
+    307
+   ],
+   "footprint": [
+    10.3,
+    1.97
+   ],
+   "height": 9.75,
+   "bounds": [
+    [
+     -5.15,
+     0.0,
+     -1.3
+    ],
+    [
+     5.15,
+     9.75,
+     0.67
+    ]
+   ],
+   "surfaces": [
+    "street"
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      2.3,
+      0.35
+     ],
+     "radius": 0.34,
+     "height": 4.6
+    }
+   ]
+  },
+  "roof_billboard_a": {
+   "category": "roof",
+   "lods": [
+    "res://worlds/kit_city/mesh/roof_billboard_a_0.res",
+    "res://worlds/kit_city/mesh/roof_billboard_a_1.res"
+   ],
+   "tris": [
+    122,
+    44
+   ],
+   "lod_end": [
+    50,
+    307
+   ],
+   "footprint": [
+    10.3,
+    3.73
+   ],
+   "height": 6.75,
+   "bounds": [
+    [
+     -5.15,
+     -0.02,
+     -1.3
+    ],
+    [
+     5.15,
+     6.75,
+     2.43
+    ]
+   ],
+   "surfaces": [
+    "street"
+   ],
+   "colliders": []
+  },
+  "roof_billboard_b": {
+   "category": "roof",
+   "lods": [
+    "res://worlds/kit_city/mesh/roof_billboard_b_0.res",
+    "res://worlds/kit_city/mesh/roof_billboard_b_1.res"
+   ],
+   "tris": [
+    122,
+    44
+   ],
+   "lod_end": [
+    50,
+    307
+   ],
+   "footprint": [
+    10.3,
+    3.73
+   ],
+   "height": 6.75,
+   "bounds": [
+    [
+     -5.15,
+     -0.02,
+     -1.3
+    ],
+    [
+     5.15,
+     6.75,
+     2.43
+    ]
+   ],
+   "surfaces": [
+    "street"
+   ],
+   "colliders": []
+  },
+  "neon_hotel": {
+   "category": "wall_sign",
+   "lods": [
+    "res://worlds/kit_city/mesh/neon_hotel_0.res",
+    "res://worlds/kit_city/mesh/neon_hotel_1.res"
+   ],
+   "tris": [
+    36,
+    12
+   ],
+   "lod_end": [
+    30,
+    170
+   ],
+   "footprint": [
+    0.26,
+    1.42
+   ],
+   "height": 4.6,
+   "bounds": [
+    [
+     -0.13,
+     0.0,
+     -1.4
+    ],
+    [
+     0.13,
+     4.6,
+     0.02
+    ]
+   ],
+   "surfaces": [
+    "street"
+   ],
+   "colliders": [],
+   "mount": "wall at z = 0, bottom at y = 0; hang 4 to 8 m up"
+  },
+  "neon_bar": {
+   "category": "wall_sign",
+   "lods": [
+    "res://worlds/kit_city/mesh/neon_bar_0.res",
+    "res://worlds/kit_city/mesh/neon_bar_1.res"
+   ],
+   "tris": [
+    36,
+    12
+   ],
+   "lod_end": [
+    30,
+    170
+   ],
+   "footprint": [
+    0.26,
+    1.42
+   ],
+   "height": 4.6,
+   "bounds": [
+    [
+     -0.13,
+     0.0,
+     -1.4
+    ],
+    [
+     0.13,
+     4.6,
+     0.02
+    ]
+   ],
+   "surfaces": [
+    "street"
+   ],
+   "colliders": [],
+   "mount": "wall"
+  },
+  "neon_cinema": {
+   "category": "wall_sign",
+   "lods": [
+    "res://worlds/kit_city/mesh/neon_cinema_0.res",
+    "res://worlds/kit_city/mesh/neon_cinema_1.res"
+   ],
+   "tris": [
+    36,
+    12
+   ],
+   "lod_end": [
+    30,
+    170
+   ],
+   "footprint": [
+    0.26,
+    1.42
+   ],
+   "height": 4.6,
+   "bounds": [
+    [
+     -0.13,
+     0.0,
+     -1.4
+    ],
+    [
+     0.13,
+     4.6,
+     0.02
+    ]
+   ],
+   "surfaces": [
+    "street"
+   ],
+   "colliders": [],
+   "mount": "wall"
+  },
+  "neon_karaoke": {
+   "category": "wall_sign",
+   "lods": [
+    "res://worlds/kit_city/mesh/neon_karaoke_0.res",
+    "res://worlds/kit_city/mesh/neon_karaoke_1.res"
+   ],
+   "tris": [
+    36,
+    12
+   ],
+   "lod_end": [
+    30,
+    170
+   ],
+   "footprint": [
+    0.26,
+    1.42
+   ],
+   "height": 4.6,
+   "bounds": [
+    [
+     -0.13,
+     0.0,
+     -1.4
+    ],
+    [
+     0.13,
+     4.6,
+     0.02
+    ]
+   ],
+   "surfaces": [
+    "street"
+   ],
+   "colliders": [],
+   "mount": "wall"
+  },
+  "neon_board": {
+   "category": "wall_sign",
+   "lods": [
+    "res://worlds/kit_city/mesh/neon_board_0.res"
+   ],
+   "tris": [
+    14
+   ],
+   "lod_end": [
+    137
+   ],
+   "footprint": [
+    3.2,
+    0.17
+   ],
+   "height": 1.6,
+   "bounds": [
+    [
+     -1.6,
+     0.0,
+     -0.17
+    ],
+    [
+     1.6,
+     1.6,
+     0.0
+    ]
+   ],
+   "surfaces": [
+    "street"
+   ],
+   "colliders": [],
+   "mount": "wall"
+  },
+  "barrier_steel": {
+   "category": "barrier",
+   "lods": [
+    "res://worlds/kit_city/mesh/barrier_steel_0.res",
+    "res://worlds/kit_city/mesh/barrier_steel_1.res"
+   ],
+   "tris": [
+    40,
+    24
+   ],
+   "lod_end": [
+    28,
+    156
+   ],
+   "footprint": [
+    4.0,
+    0.23
+   ],
+   "height": 0.74,
+   "bounds": [
+    [
+     -2.0,
+     0.0,
+     -0.12
+    ],
+    [
+     2.0,
+     0.74,
+     0.12
+    ]
+   ],
+   "surfaces": [
+    "street"
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0,
+      0.4,
+      0
+     ],
+     "size": [
+      4,
+      0.8,
+      0.24
+     ]
+    }
+   ],
+   "length": 4.0
+  },
+  "barrier_concrete": {
+   "category": "barrier",
+   "lods": [
+    "res://worlds/kit_city/mesh/barrier_concrete_0.res",
+    "res://worlds/kit_city/mesh/barrier_concrete_1.res"
+   ],
+   "tris": [
+    28,
+    12
+   ],
+   "lod_end": [
+    24,
+    132
+   ],
+   "footprint": [
+    3.0,
+    0.6
+   ],
+   "height": 0.86,
+   "bounds": [
+    [
+     -1.5,
+     0.0,
+     -0.3
+    ],
+    [
+     1.5,
+     0.86,
+     0.3
+    ]
+   ],
+   "surfaces": [
+    "street"
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0,
+      0.43,
+      0
+     ],
+     "size": [
+      3,
+      0.86,
+      0.5
+     ]
+    }
+   ],
+   "length": 3.0
+  },
+  "fence_rail": {
+   "category": "fence",
+   "lods": [
+    "res://worlds/kit_city/mesh/fence_rail_0.res",
+    "res://worlds/kit_city/mesh/fence_rail_1.res"
+   ],
+   "tris": [
+    122,
+    36
+   ],
+   "lod_end": [
+    24,
+    132
+   ],
+   "footprint": [
+    3.0,
+    0.06
+   ],
+   "height": 1.06,
+   "bounds": [
+    [
+     -1.5,
+     0.0,
+     -0.03
+    ],
+    [
+     1.5,
+     1.06,
+     0.03
+    ]
+   ],
+   "surfaces": [
+    "street"
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0,
+      0.525,
+      0
+     ],
+     "size": [
+      3,
+      1.05,
+      0.08
+     ]
+    }
+   ],
+   "length": 3.0
+  },
+  "fence_mesh": {
+   "category": "fence",
+   "lods": [
+    "res://worlds/kit_city/mesh/fence_mesh_0.res",
+    "res://worlds/kit_city/mesh/fence_mesh_1.res"
+   ],
+   "tris": [
+    33,
+    25
+   ],
+   "lod_end": [
+    25,
+    133
+   ],
+   "footprint": [
+    3.03,
+    0.07
+   ],
+   "height": 2.15,
+   "bounds": [
+    [
+     -1.53,
+     0.0,
+     -0.03
+    ],
+    [
+     1.5,
+     2.15,
+     0.03
+    ]
+   ],
+   "surfaces": [
+    "street",
+    "cutout"
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0,
+      1.05,
+      0
+     ],
+     "size": [
+      3,
+      2.1,
+      0.08
+     ]
+    }
+   ],
+   "length": 3.0
+  },
+  "lamp_halo": {
+   "category": "effect",
+   "lods": [
+    "res://worlds/kit_city/mesh/lamp_halo_0.res"
+   ],
+   "tris": [
+    2
+   ],
+   "lod_end": [
+    84
+   ],
+   "footprint": [
+    1.0,
+    0.0
+   ],
+   "height": 0.5,
+   "bounds": [
+    [
+     -0.5,
+     -0.5,
+     0.0
+    ],
+    [
+     0.5,
+     0.5,
+     0.0
+    ]
+   ],
+   "surfaces": [
+    "halo"
+   ],
+   "colliders": [],
+   "note": "one at each entry of lights[]; instance colour = light colour"
+  },
+  "cabinet": {
+   "category": "furniture",
+   "lods": [
+    "res://worlds/kit_city/mesh/cabinet_0.res",
+    "res://worlds/kit_city/mesh/cabinet_1.res"
+   ],
+   "tris": [
+    32,
+    20
+   ],
+   "lod_end": [
+    19,
+    93
+   ],
+   "footprint": [
+    1.1,
+    0.42
+   ],
+   "height": 1.36,
+   "bounds": [
+    [
+     -0.55,
+     0.0,
+     -0.21
+    ],
+    [
+     0.55,
+     1.36,
+     0.21
+    ]
+   ],
+   "surfaces": [
+    "street"
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0,
+      0.68,
+      0
+     ],
+     "size": [
+      1.1,
+      1.36,
+      0.42
+     ]
+    }
+   ]
+  },
+  "hydrant": {
+   "category": "furniture",
+   "lods": [
+    "res://worlds/kit_city/mesh/hydrant_0.res",
+    "res://worlds/kit_city/mesh/hydrant_1.res"
+   ],
+   "tris": [
+    106,
+    10
+   ],
+   "lod_end": [
+    16,
+    76
+   ],
+   "footprint": [
+    0.4,
+    0.36
+   ],
+   "height": 0.68,
+   "bounds": [
+    [
+     -0.2,
+     0.0,
+     -0.19
+    ],
+    [
+     0.2,
+     0.68,
+     0.17
+    ]
+   ],
+   "surfaces": [
+    "street"
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      0.34,
+      0
+     ],
+     "radius": 0.17,
+     "height": 0.68
+    }
+   ]
+  },
+  "underpass": {
+   "category": "furniture",
+   "lods": [
+    "res://worlds/kit_city/mesh/underpass_0.res",
+    "res://worlds/kit_city/mesh/underpass_1.res"
+   ],
+   "tris": [
+    114,
+    78
+   ],
+   "lod_end": [
+    26,
+    141
+   ],
+   "footprint": [
+    2.92,
+    3.38
+   ],
+   "height": 3.0,
+   "bounds": [
+    [
+     -1.46,
+     0.0,
+     -1.66
+    ],
+    [
+     1.46,
+     3.0,
+     1.72
+    ]
+   ],
+   "surfaces": [
+    "street"
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      -1.3,
+      0.525,
+      0
+     ],
+     "size": [
+      0.24,
+      1.05,
+      3.2
+     ]
+    },
+    {
+     "type": "box",
+     "pos": [
+      1.3,
+      0.525,
+      0
+     ],
+     "size": [
+      0.24,
+      1.05,
+      3.2
+     ]
+    },
+    {
+     "type": "box",
+     "pos": [
+      0,
+      0.525,
+      1.6
+     ],
+     "size": [
+      2.8,
+      1.05,
+      0.24
+     ]
+    }
+   ]
+  }
+ }
+}

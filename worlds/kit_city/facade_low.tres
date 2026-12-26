@@ -1,0 +1,16 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://worlds/kit_city/shaders/facade_low.gdshader" id="1_bnivl"]
+[ext_resource type="Texture2D" path="res://worlds/kit_city/tex/facade.png" id="2_f5lls"]
+[ext_resource type="Texture2D" path="res://worlds/kit_city/tex/facade_m.png" id="3_pepqm"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_bnivl")
+shader_parameter/lamps = null
+shader_parameter/lamp_col = null
+shader_parameter/sky_top = null
+shader_parameter/sky_hor = null
+shader_parameter/night_amb = null
+shader_parameter/atlas = ExtResource("2_f5lls")
+shader_parameter/mask = ExtResource("3_pepqm")

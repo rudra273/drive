@@ -36,6 +36,8 @@ export_credentials.cfg
 
 # World build intermediates, remade by world/build/build_all.sh
 world/build/raw/
+worlds/build/raw/
+worlds/kit_city/build/raw/
 
 # Python, editors, macOS
 __pycache__/

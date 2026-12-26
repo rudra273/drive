@@ -11,7 +11,7 @@ const float trans = 0.5;
 void vertex() {
 	vec3 o = MODEL_MATRIX[3].xyz;
 	vec3 dir = cam_pos - o; float dist = length(dir); dir.y = 0.0; dir = normalize(dir);
-	fade = INSTANCE_CUSTOM.b < lod_near + 2.0 ? /* b: distance to the road; farther trees have no mesh */ clamp((dist - lod_near) / 6.0 + 1.0, 0.0, 1.0) : 1.0;
+	fade = INSTANCE_CUSTOM.b < lod_near + 2.0 ? /* b: distance to the road; farther trees have no mesh */ clamp((dist - lod_near) / 4.0 + 1.0, 0.0, 1.0) : 1.0;
 	float sp = floor(INSTANCE_CUSTOM.r + 0.5);
 	vec2 size = sp < 0.5 ? size01.xy : (sp < 1.5 ? size01.zw : size2);
 	vec3 bx = MODEL_MATRIX[0].xyz; vec3 bz = MODEL_MATRIX[2].xyz; float s = length(bx);
@@ -25,7 +25,8 @@ void vertex() {
 	float r = hash12(o.xz);
 	tint = mix(vec3(0.90, 0.94, 0.88), vec3(1.14, 1.08, 0.94), r);
 	vec3 sh = textureLod(shadow_map, map_uv(o), 0.0).rgb;
-	v_sun = sh.r; v_ao = 1.0;
+	// same baked shade as the mesh, plus a share for the realtime shadow the mesh gets and this does not
+	v_sun = sh.r * mix(1.0, sh.g, 0.35 * (1.0 - q.y) + (rt_shadow > 0.0 ? 0.3 : 0.0)); v_ao = 1.0;
 	if (fade <= 0.0) w = o;
 	VERTEX = w;
 	NORMAL = dir;
@@ -34,9 +35,9 @@ void vertex() {
 }
 void fragment() {
 	vec4 t = texture(atlas, UV);
-	if (fade < 1.0 && fade < ign(FRAGCOORD.yx)) discard;
+	vec3 n = texture(atlas_n, UV).xyz * 2.0 - 1.0; // read before any discard: mip level is undefined after it
+	if (fade < 1.0 && fade < 1.0 - ign(FRAGCOORD.xy)) discard; // fills the gaps the mesh leaves
 	if (t.a < 0.38) discard;
-	vec3 n = texture(atlas_n, UV).xyz * 2.0 - 1.0;
 	NORMAL = normalize(v_r * n.x + (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz * n.y + v_d * n.z);
 	ALBEDO = t.rgb * tint * 1.12 * mix(0.62, 1.06, smoothstep(0.15, 0.9, v_y + n.y * 0.22));
 	AO = mix(0.55, 1.0, v_y) * mix(0.7, 1.0, n.y * 0.5 + 0.5);

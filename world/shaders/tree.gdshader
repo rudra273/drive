@@ -5,14 +5,15 @@ uniform sampler2D atlas : source_color, filter_linear_mipmap;
 uniform float lod_near = 0.0; // hidden below
 uniform float lod_far = 60.0; // hidden above
 uniform float wind = 1.0;
-varying float v_sun; varying float v_ao; varying float fade; varying vec3 v_n; varying vec3 tint;
+varying float v_sun; varying float v_ao; varying float fade; varying float v_in; varying vec3 v_n; varying vec3 tint;
 const float trans = 0.55;
 void vertex() {
 	vec3 o = MODEL_MATRIX[3].xyz;
 	float d = distance(o, cam_pos);
-	fade = clamp((lod_far - d) / 6.0, 0.0, 1.0);
-	float fi = lod_near > 0.0 && INSTANCE_CUSTOM.b < lod_near + 2.0 ? clamp((d - lod_near) / 6.0 + 1.0, 0.0, 1.0) : 1.0;
-	fade = min(fade, fi) * (fi < 1.0 ? 1.0 : 1.0);
+	fade = clamp((lod_far - d) / 4.0, 0.0, 1.0);
+	float fi = lod_near > 0.0 && INSTANCE_CUSTOM.b < lod_near + 2.0 ? clamp((d - lod_near) / 4.0 + 1.0, 0.0, 1.0) : 1.0;
+	v_in = fi < 1.0 ? 1.0 : 0.0; // fading in: takes exactly the pixels the version fading out drops
+	fade = min(fade, fi);
 	float r = hash12(o.xz);
 	tint = mix(vec3(0.90, 0.94, 0.88), vec3(1.14, 1.08, 0.94), r) * pow(UV2.x, 0.6);
 	vec3 sh = textureLod(shadow_map, map_uv(o), 0.0).rgb;
@@ -25,7 +26,7 @@ void vertex() {
 }
 void fragment() {
 	vec4 t = texture(atlas, UV);
-	if (fade < 1.0 && fade < ign(FRAGCOORD.xy)) discard;
+	if (fade < 1.0) { float g = ign(FRAGCOORD.xy); if (fade < (v_in > 0.5 ? 1.0 - g : g)) discard; }
 	if (t.a < 0.42) discard;
 	ALBEDO = t.rgb * tint * 1.12;
 	NORMAL = normalize(v_n);

@@ -1,0 +1,2898 @@
+{
+ "version": 1,
+ "front": "-Z",
+ "materials": {
+  "village": "res://worlds/kit_nature/village.tres",
+  "veg": "res://worlds/kit_nature/veg.tres",
+  "impostor": "res://worlds/kit_nature/impostor.tres"
+ },
+ "pieces": {
+  "cottage_a": {
+   "category": "house",
+   "worlds": [
+    "country"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/cottage_a_0.res",
+    "res://worlds/kit_nature/mesh/cottage_a_1.res",
+    "res://worlds/kit_nature/mesh/cottage_a_2.res"
+   ],
+   "tris": [
+    602,
+    74,
+    26
+   ],
+   "lod_end": [
+    55,
+    179,
+    0
+   ],
+   "footprint": [
+    9.8,
+    7.95
+   ],
+   "height": 8.98,
+   "bounds": [
+    [
+     -4.9,
+     -0.6,
+     -4.35
+    ],
+    [
+     4.9,
+     8.98,
+     3.6
+    ]
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      3.7,
+      0.0
+     ],
+     "size": [
+      9.2,
+      7.4,
+      6.4
+     ]
+    }
+   ],
+   "surfaces": [
+    "village"
+   ]
+  },
+  "cottage_b": {
+   "category": "house",
+   "worlds": [
+    "country"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/cottage_b_0.res",
+    "res://worlds/kit_nature/mesh/cottage_b_1.res",
+    "res://worlds/kit_nature/mesh/cottage_b_2.res"
+   ],
+   "tris": [
+    332,
+    92,
+    44
+   ],
+   "lod_end": [
+    62,
+    197,
+    0
+   ],
+   "footprint": [
+    12.45,
+    8.0
+   ],
+   "height": 8.28,
+   "bounds": [
+    [
+     -5.5,
+     -0.6,
+     -4.15
+    ],
+    [
+     6.95,
+     8.28,
+     3.85
+    ]
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0.6999999999999997,
+      3.25,
+      0.0
+     ],
+     "size": [
+      11.8,
+      6.5,
+      6.8
+     ]
+    }
+   ],
+   "surfaces": [
+    "village"
+   ]
+  },
+  "cottage_c": {
+   "category": "house",
+   "worlds": [
+    "country"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/cottage_c_0.res",
+    "res://worlds/kit_nature/mesh/cottage_c_1.res",
+    "res://worlds/kit_nature/mesh/cottage_c_2.res"
+   ],
+   "tris": [
+    382,
+    56,
+    34
+   ],
+   "lod_end": [
+    61,
+    193,
+    0
+   ],
+   "footprint": [
+    11.9,
+    7.46
+   ],
+   "height": 8.08,
+   "bounds": [
+    [
+     -5.95,
+     -0.6,
+     -3.73
+    ],
+    [
+     5.95,
+     8.08,
+     3.73
+    ]
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      3.0,
+      0.0
+     ],
+     "size": [
+      11.2,
+      6.0,
+      6.0
+     ]
+    }
+   ],
+   "surfaces": [
+    "village"
+   ]
+  },
+  "church": {
+   "category": "landmark",
+   "worlds": [
+    "country"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/church_0.res",
+    "res://worlds/kit_nature/mesh/church_1.res",
+    "res://worlds/kit_nature/mesh/church_2.res"
+   ],
+   "tris": [
+    612,
+    85,
+    63
+   ],
+   "lod_end": [
+    93,
+    279,
+    0
+   ],
+   "footprint": [
+    9.7,
+    21.5
+   ],
+   "height": 24.1,
+   "bounds": [
+    [
+     -4.85,
+     -0.6,
+     -10.25
+    ],
+    [
+     4.85,
+     24.1,
+     11.25
+    ]
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      5.1,
+      3.0
+     ],
+     "size": [
+      8.8,
+      10.2,
+      16.0
+     ]
+    },
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      7.5,
+      -7.2
+     ],
+     "size": [
+      5.4,
+      15.0,
+      5.200000000000001
+     ]
+    }
+   ],
+   "surfaces": [
+    "village"
+   ]
+  },
+  "pub": {
+   "category": "house",
+   "worlds": [
+    "country"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/pub_0.res",
+    "res://worlds/kit_nature/mesh/pub_1.res",
+    "res://worlds/kit_nature/mesh/pub_2.res"
+   ],
+   "tris": [
+    750,
+    90,
+    42
+   ],
+   "lod_end": [
+    68,
+    212,
+    0
+   ],
+   "footprint": [
+    14.6,
+    11.15
+   ],
+   "height": 11.58,
+   "bounds": [
+    [
+     -7.3,
+     -0.6,
+     -6.3
+    ],
+    [
+     7.3,
+     11.58,
+     4.85
+    ]
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      4.75,
+      -0.1499999999999999
+     ],
+     "size": [
+      14,
+      9.5,
+      9.100000000000001
+     ]
+    }
+   ],
+   "surfaces": [
+    "village"
+   ]
+  },
+  "barn": {
+   "category": "farm",
+   "worlds": [
+    "country"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/barn_0.res",
+    "res://worlds/kit_nature/mesh/barn_1.res",
+    "res://worlds/kit_nature/mesh/barn_2.res"
+   ],
+   "tris": [
+    296,
+    50,
+    26
+   ],
+   "lod_end": [
+    82,
+    250,
+    0
+   ],
+   "footprint": [
+    20.0,
+    11.9
+   ],
+   "height": 8.72,
+   "bounds": [
+    [
+     -10.0,
+     -0.6,
+     -5.95
+    ],
+    [
+     10.0,
+     8.72,
+     5.95
+    ]
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      4.3,
+      0.0
+     ],
+     "size": [
+      18,
+      8.6,
+      11.0
+     ]
+    }
+   ],
+   "surfaces": [
+    "village"
+   ]
+  },
+  "silo": {
+   "category": "farm",
+   "worlds": [
+    "country"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/silo_0.res",
+    "res://worlds/kit_nature/mesh/silo_1.res",
+    "res://worlds/kit_nature/mesh/silo_2.res"
+   ],
+   "tris": [
+    406,
+    62,
+    30
+   ],
+   "lod_end": [
+    61,
+    194,
+    0
+   ],
+   "footprint": [
+    4.9,
+    5.08
+   ],
+   "height": 12.0,
+   "bounds": [
+    [
+     -2.45,
+     -0.6,
+     -2.69
+    ],
+    [
+     2.45,
+     12.0,
+     2.39
+    ]
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      5.9,
+      0
+     ],
+     "radius": 2.45,
+     "height": 11.8
+    }
+   ],
+   "surfaces": [
+    "village"
+   ]
+  },
+  "farmhouse": {
+   "category": "farm",
+   "worlds": [
+    "country"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/farmhouse_0.res",
+    "res://worlds/kit_nature/mesh/farmhouse_1.res",
+    "res://worlds/kit_nature/mesh/farmhouse_2.res"
+   ],
+   "tris": [
+    872,
+    120,
+    48
+   ],
+   "lod_end": [
+    68,
+    213,
+    0
+   ],
+   "footprint": [
+    13.6,
+    14.65
+   ],
+   "height": 10.78,
+   "bounds": [
+    [
+     -6.8,
+     -0.6,
+     -5.2
+    ],
+    [
+     6.8,
+     10.78,
+     9.45
+    ]
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      4.35,
+      0.0
+     ],
+     "size": [
+      13.0,
+      8.7,
+      7.6
+     ]
+    },
+    {
+     "type": "box",
+     "pos": [
+      -0.30000000000000004,
+      2.9,
+      6.5
+     ],
+     "size": [
+      6.6,
+      5.8,
+      5.3999999999999995
+     ]
+    }
+   ],
+   "surfaces": [
+    "village"
+   ]
+  },
+  "alpine_a": {
+   "category": "house",
+   "worlds": [
+    "snow"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/alpine_a_0.res",
+    "res://worlds/kit_nature/mesh/alpine_a_1.res",
+    "res://worlds/kit_nature/mesh/alpine_a_2.res"
+   ],
+   "tris": [
+    454,
+    102,
+    48
+   ],
+   "lod_end": [
+    64,
+    201,
+    0
+   ],
+   "footprint": [
+    12.99,
+    12.35
+   ],
+   "height": 9.08,
+   "bounds": [
+    [
+     -6.49,
+     -0.6,
+     -6.25
+    ],
+    [
+     6.49,
+     9.08,
+     6.1
+    ]
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      3.75,
+      0.0
+     ],
+     "size": [
+      10.0,
+      7.5,
+      9.2
+     ]
+    }
+   ],
+   "surfaces": [
+    "village"
+   ]
+  },
+  "alpine_b": {
+   "category": "house",
+   "worlds": [
+    "snow"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/alpine_b_0.res",
+    "res://worlds/kit_nature/mesh/alpine_b_1.res",
+    "res://worlds/kit_nature/mesh/alpine_b_2.res"
+   ],
+   "tris": [
+    516,
+    52,
+    32
+   ],
+   "lod_end": [
+    53,
+    171,
+    0
+   ],
+   "footprint": [
+    8.7,
+    8.04
+   ],
+   "height": 6.16,
+   "bounds": [
+    [
+     -4.35,
+     -0.6,
+     -4.0
+    ],
+    [
+     4.35,
+     6.16,
+     4.04
+    ]
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      2.4,
+      0.0
+     ],
+     "size": [
+      7.2,
+      4.8,
+      6.0
+     ]
+    }
+   ],
+   "surfaces": [
+    "village"
+   ]
+  },
+  "chapel": {
+   "category": "landmark",
+   "worlds": [
+    "snow"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/chapel_0.res",
+    "res://worlds/kit_nature/mesh/chapel_1.res",
+    "res://worlds/kit_nature/mesh/chapel_2.res"
+   ],
+   "tris": [
+    431,
+    87,
+    47
+   ],
+   "lod_end": [
+    65,
+    204,
+    0
+   ],
+   "footprint": [
+    7.5,
+    10.1
+   ],
+   "height": 13.5,
+   "bounds": [
+    [
+     -3.75,
+     -0.6,
+     -4.35
+    ],
+    [
+     3.75,
+     13.5,
+     5.75
+    ]
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      3.5,
+      0.7
+     ],
+     "size": [
+      6.0,
+      7.0,
+      8.6
+     ]
+    }
+   ],
+   "surfaces": [
+    "village"
+   ]
+  },
+  "tropic_a": {
+   "category": "house",
+   "worlds": [
+    "island"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/tropic_a_0.res",
+    "res://worlds/kit_nature/mesh/tropic_a_1.res",
+    "res://worlds/kit_nature/mesh/tropic_a_2.res"
+   ],
+   "tris": [
+    374,
+    158,
+    42
+   ],
+   "lod_end": [
+    57,
+    183,
+    0
+   ],
+   "footprint": [
+    8.7,
+    10.41
+   ],
+   "height": 6.73,
+   "bounds": [
+    [
+     -4.35,
+     -0.9,
+     -6.4
+    ],
+    [
+     4.35,
+     6.73,
+     4.01
+    ]
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      3.0,
+      -0.8
+     ],
+     "size": [
+      8.4,
+      6.0,
+      8.8
+     ]
+    }
+   ],
+   "surfaces": [
+    "village"
+   ]
+  },
+  "tropic_b": {
+   "category": "house",
+   "worlds": [
+    "island"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/tropic_b_0.res",
+    "res://worlds/kit_nature/mesh/tropic_b_1.res",
+    "res://worlds/kit_nature/mesh/tropic_b_2.res"
+   ],
+   "tris": [
+    302,
+    130,
+    32
+   ],
+   "lod_end": [
+    56,
+    179,
+    0
+   ],
+   "footprint": [
+    9.9,
+    9.6
+   ],
+   "height": 8.1,
+   "bounds": [
+    [
+     -4.95,
+     -0.6,
+     -5.4
+    ],
+    [
+     4.95,
+     8.1,
+     4.2
+    ]
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      4.0,
+      0.0
+     ],
+     "size": [
+      9.0,
+      8.0,
+      7.2
+     ]
+    }
+   ],
+   "surfaces": [
+    "village"
+   ]
+  },
+  "tropic_c": {
+   "category": "beach",
+   "worlds": [
+    "island"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/tropic_c_0.res",
+    "res://worlds/kit_nature/mesh/tropic_c_1.res",
+    "res://worlds/kit_nature/mesh/tropic_c_2.res"
+   ],
+   "tris": [
+    434,
+    116,
+    58
+   ],
+   "lod_end": [
+    51,
+    166,
+    0
+   ],
+   "footprint": [
+    7.95,
+    7.95
+   ],
+   "height": 5.4,
+   "bounds": [
+    [
+     -3.97,
+     -0.9,
+     -3.97
+    ],
+    [
+     3.97,
+     5.4,
+     3.97
+    ]
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      1.5,
+      0.0
+     ],
+     "size": [
+      6.4,
+      3.0,
+      5.4
+     ]
+    }
+   ],
+   "surfaces": [
+    "village"
+   ]
+  },
+  "harbour_shed": {
+   "category": "harbour",
+   "worlds": [
+    "island",
+    "country"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/harbour_shed_0.res",
+    "res://worlds/kit_nature/mesh/harbour_shed_1.res",
+    "res://worlds/kit_nature/mesh/harbour_shed_2.res"
+   ],
+   "tris": [
+    326,
+    52,
+    28
+   ],
+   "lod_end": [
+    60,
+    191,
+    0
+   ],
+   "footprint": [
+    11.6,
+    9.58
+   ],
+   "height": 6.21,
+   "bounds": [
+    [
+     -5.8,
+     -0.6,
+     -5.18
+    ],
+    [
+     5.8,
+     6.21,
+     4.4
+    ]
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      3.05,
+      0.0
+     ],
+     "size": [
+      11.0,
+      6.1,
+      8.0
+     ]
+    }
+   ],
+   "surfaces": [
+    "village"
+   ]
+  },
+  "lighthouse": {
+   "category": "landmark",
+   "worlds": [
+    "island",
+    "country"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/lighthouse_0.res",
+    "res://worlds/kit_nature/mesh/lighthouse_1.res",
+    "res://worlds/kit_nature/mesh/lighthouse_2.res"
+   ],
+   "tris": [
+    688,
+    206,
+    102
+   ],
+   "lod_end": [
+    93,
+    280,
+    0
+   ],
+   "footprint": [
+    7.0,
+    7.6
+   ],
+   "height": 24.3,
+   "bounds": [
+    [
+     -3.5,
+     -0.6,
+     -4.1
+    ],
+    [
+     3.5,
+     24.3,
+     3.5
+    ]
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      9.5,
+      0
+     ],
+     "radius": 3.2,
+     "height": 19
+    }
+   ],
+   "surfaces": [
+    "village"
+   ]
+  },
+  "pier": {
+   "category": "harbour",
+   "worlds": [
+    "island",
+    "country"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/pier_0.res",
+    "res://worlds/kit_nature/mesh/pier_1.res",
+    "res://worlds/kit_nature/mesh/pier_2.res"
+   ],
+   "tris": [
+    328,
+    36,
+    6
+   ],
+   "lod_end": [
+    42,
+    138,
+    380
+   ],
+   "footprint": [
+    3.1,
+    6.0
+   ],
+   "height": 2.05,
+   "bounds": [
+    [
+     -1.55,
+     -3.5,
+     -3.0
+    ],
+    [
+     1.55,
+     2.05,
+     3.0
+    ]
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      1.175,
+      0.0
+     ],
+     "size": [
+      3.1,
+      0.25,
+      6
+     ]
+    }
+   ],
+   "surfaces": [
+    "village"
+   ]
+  },
+  "boat_row": {
+   "category": "harbour",
+   "worlds": [
+    "island",
+    "country"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/boat_row_0.res",
+    "res://worlds/kit_nature/mesh/boat_row_1.res",
+    "res://worlds/kit_nature/mesh/boat_row_2.res"
+   ],
+   "tris": [
+    296,
+    160,
+    44
+   ],
+   "lod_end": [
+    37,
+    124,
+    329
+   ],
+   "footprint": [
+    1.57,
+    4.3
+   ],
+   "height": 0.78,
+   "bounds": [
+    [
+     -0.78,
+     -0.22,
+     -2.2
+    ],
+    [
+     0.78,
+     0.78,
+     2.1
+    ]
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      0.19999999999999998,
+      0.0
+     ],
+     "size": [
+      1.4,
+      0.8,
+      4
+     ]
+    }
+   ],
+   "surfaces": [
+    "village"
+   ]
+  },
+  "boat_fishing": {
+   "category": "harbour",
+   "worlds": [
+    "island",
+    "country"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/boat_fishing_0.res",
+    "res://worlds/kit_nature/mesh/boat_fishing_1.res",
+    "res://worlds/kit_nature/mesh/boat_fishing_2.res"
+   ],
+   "tris": [
+    519,
+    179,
+    69
+   ],
+   "lod_end": [
+    46,
+    150,
+    425
+   ],
+   "footprint": [
+    2.84,
+    7.5
+   ],
+   "height": 4.9,
+   "bounds": [
+    [
+     -1.42,
+     -0.43,
+     -3.8
+    ],
+    [
+     1.42,
+     4.9,
+     3.7
+    ]
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0.0,
+      1.2,
+      0.10000000000000009
+     ],
+     "size": [
+      2.6,
+      3.1999999999999997,
+      7.2
+     ]
+    }
+   ],
+   "surfaces": [
+    "village"
+   ]
+  },
+  "wall_stone": {
+   "category": "wall",
+   "worlds": [
+    "country"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/wall_stone_0.res",
+    "res://worlds/kit_nature/mesh/wall_stone_1.res"
+   ],
+   "tris": [
+    164,
+    6
+   ],
+   "lod_end": [
+    30,
+    179
+   ],
+   "footprint": [
+    4.03,
+    0.76
+   ],
+   "height": 1.26,
+   "bounds": [
+    [
+     -2.03,
+     -0.3,
+     -0.38
+    ],
+    [
+     2.0,
+     1.26,
+     0.38
+    ]
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0,
+      0.625,
+      0
+     ],
+     "size": [
+      4,
+      1.25,
+      0.6
+     ]
+    }
+   ],
+   "surfaces": [
+    "village"
+   ],
+   "section": 4
+  },
+  "fence_wood": {
+   "category": "fence",
+   "worlds": [
+    "country",
+    "snow"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/fence_wood_0.res",
+    "res://worlds/kit_nature/mesh/fence_wood_1.res"
+   ],
+   "tris": [
+    68,
+    32
+   ],
+   "lod_end": [
+    26,
+    148
+   ],
+   "footprint": [
+    3.07,
+    0.18
+   ],
+   "height": 1.22,
+   "bounds": [
+    [
+     -1.57,
+     -0.4,
+     -0.11
+    ],
+    [
+     1.5,
+     1.22,
+     0.07
+    ]
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0,
+      0.6,
+      0
+     ],
+     "size": [
+      3,
+      1.2,
+      0.2
+     ]
+    }
+   ],
+   "surfaces": [
+    "village"
+   ],
+   "section": 3
+  },
+  "fence_post": {
+   "category": "fence",
+   "worlds": [
+    "country",
+    "snow"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/fence_post_0.res"
+   ],
+   "tris": [
+    10
+   ],
+   "lod_end": [
+    89
+   ],
+   "footprint": [
+    0.14,
+    0.14
+   ],
+   "height": 1.22,
+   "bounds": [
+    [
+     -0.07,
+     -0.4,
+     -0.07
+    ],
+    [
+     0.07,
+     1.22,
+     0.07
+    ]
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      0.6,
+      0
+     ],
+     "radius": 0.1,
+     "height": 1.2
+    }
+   ],
+   "surfaces": [
+    "village"
+   ]
+  },
+  "gate": {
+   "category": "fence",
+   "worlds": [
+    "country"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/gate_0.res"
+   ],
+   "tris": [
+    112
+   ],
+   "lod_end": [
+    182
+   ],
+   "footprint": [
+    4.14,
+    0.24
+   ],
+   "height": 1.45,
+   "bounds": [
+    [
+     -2.07,
+     -0.4,
+     -0.12
+    ],
+    [
+     2.07,
+     1.45,
+     0.12
+    ]
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0,
+      0.65,
+      0
+     ],
+     "size": [
+      4.1,
+      1.3,
+      0.2
+     ]
+    }
+   ],
+   "surfaces": [
+    "village"
+   ],
+   "section": 4
+  },
+  "bale": {
+   "category": "farm",
+   "worlds": [
+    "country"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/bale_0.res",
+    "res://worlds/kit_nature/mesh/bale_1.res"
+   ],
+   "tris": [
+    56,
+    28
+   ],
+   "lod_end": [
+    20,
+    95
+   ],
+   "footprint": [
+    1.26,
+    1.4
+   ],
+   "height": 1.39,
+   "bounds": [
+    [
+     -0.63,
+     -0.05,
+     -0.7
+    ],
+    [
+     0.63,
+     1.39,
+     0.7
+    ]
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0,
+      0.7,
+      0
+     ],
+     "size": [
+      1.24,
+      1.4,
+      1.4
+     ]
+    }
+   ],
+   "surfaces": [
+    "village"
+   ]
+  },
+  "haystack": {
+   "category": "farm",
+   "worlds": [
+    "country"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/haystack_0.res",
+    "res://worlds/kit_nature/mesh/haystack_1.res"
+   ],
+   "tris": [
+    102,
+    30
+   ],
+   "lod_end": [
+    29,
+    170
+   ],
+   "footprint": [
+    3.44,
+    3.27
+   ],
+   "height": 3.75,
+   "bounds": [
+    [
+     -1.72,
+     -0.2,
+     -1.64
+    ],
+    [
+     1.72,
+     3.75,
+     1.64
+    ]
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      1.5,
+      0
+     ],
+     "radius": 1.6,
+     "height": 3.0
+    }
+   ],
+   "surfaces": [
+    "village"
+   ]
+  },
+  "signpost": {
+   "category": "sign",
+   "worlds": [
+    "country"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/signpost_0.res",
+    "res://worlds/kit_nature/mesh/signpost_1.res"
+   ],
+   "tris": [
+    26,
+    18
+   ],
+   "lod_end": [
+    27,
+    151
+   ],
+   "footprint": [
+    2.65,
+    0.59
+   ],
+   "height": 3.16,
+   "bounds": [
+    [
+     -1.34,
+     -0.4,
+     -0.23
+    ],
+    [
+     1.32,
+     3.16,
+     0.36
+    ]
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      1.5,
+      0
+     ],
+     "radius": 0.1,
+     "height": 3.0
+    }
+   ],
+   "surfaces": [
+    "village"
+   ]
+  },
+  "signpost_snow": {
+   "category": "sign",
+   "worlds": [
+    "snow"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/signpost_snow_0.res",
+    "res://worlds/kit_nature/mesh/signpost_snow_1.res"
+   ],
+   "tris": [
+    48,
+    16
+   ],
+   "lod_end": [
+    27,
+    152
+   ],
+   "footprint": [
+    1.53,
+    0.31
+   ],
+   "height": 3.2,
+   "bounds": [
+    [
+     -0.17,
+     -0.4,
+     -0.15
+    ],
+    [
+     1.36,
+     3.2,
+     0.16
+    ]
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      1.5,
+      0
+     ],
+     "radius": 0.1,
+     "height": 3.0
+    }
+   ],
+   "surfaces": [
+    "village"
+   ]
+  },
+  "signpost_beach": {
+   "category": "sign",
+   "worlds": [
+    "island"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/signpost_beach_0.res",
+    "res://worlds/kit_nature/mesh/signpost_beach_1.res"
+   ],
+   "tris": [
+    26,
+    18
+   ],
+   "lod_end": [
+    27,
+    151
+   ],
+   "footprint": [
+    2.67,
+    0.53
+   ],
+   "height": 3.16,
+   "bounds": [
+    [
+     -1.33,
+     -0.4,
+     -0.3
+    ],
+    [
+     1.34,
+     3.16,
+     0.23
+    ]
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      1.5,
+      0
+     ],
+     "radius": 0.1,
+     "height": 3.0
+    }
+   ],
+   "surfaces": [
+    "village"
+   ]
+  },
+  "snow_pole": {
+   "category": "road",
+   "worlds": [
+    "snow"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/snow_pole_0.res",
+    "res://worlds/kit_nature/mesh/snow_pole_1.res"
+   ],
+   "tris": [
+    73,
+    19
+   ],
+   "lod_end": [
+    24,
+    127
+   ],
+   "footprint": [
+    0.09,
+    0.09
+   ],
+   "height": 2.4,
+   "bounds": [
+    [
+     -0.05,
+     -0.3,
+     -0.05
+    ],
+    [
+     0.05,
+     2.4,
+     0.04
+    ]
+   ],
+   "colliders": [],
+   "surfaces": [
+    "village"
+   ]
+  },
+  "snowbank": {
+   "category": "road",
+   "worlds": [
+    "snow"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/snowbank_0.res",
+    "res://worlds/kit_nature/mesh/snowbank_1.res"
+   ],
+   "tris": [
+    70,
+    12
+   ],
+   "lod_end": [
+    30,
+    178
+   ],
+   "footprint": [
+    4.0,
+    2.62
+   ],
+   "height": 1.17,
+   "bounds": [
+    [
+     -2.0,
+     -0.19,
+     -1.0
+    ],
+    [
+     2.0,
+     1.17,
+     1.62
+    ]
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0,
+      0.35,
+      0
+     ],
+     "size": [
+      4,
+      0.7,
+      1.3
+     ]
+    }
+   ],
+   "surfaces": [
+    "village"
+   ],
+   "section": 4
+  },
+  "snowbank_end_r": {
+   "category": "road",
+   "worlds": [
+    "snow"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/snowbank_end_r_0.res",
+    "res://worlds/kit_nature/mesh/snowbank_end_r_1.res"
+   ],
+   "tris": [
+    30,
+    6
+   ],
+   "lod_end": [
+    24,
+    128
+   ],
+   "footprint": [
+    2.0,
+    2.45
+   ],
+   "height": 0.86,
+   "bounds": [
+    [
+     0.0,
+     -0.15,
+     -0.95
+    ],
+    [
+     2.0,
+     0.86,
+     1.5
+    ]
+   ],
+   "colliders": [],
+   "surfaces": [
+    "village"
+   ]
+  },
+  "snowbank_end_l": {
+   "category": "road",
+   "worlds": [
+    "snow"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/snowbank_end_l_0.res",
+    "res://worlds/kit_nature/mesh/snowbank_end_l_1.res"
+   ],
+   "tris": [
+    30,
+    6
+   ],
+   "lod_end": [
+    24,
+    128
+   ],
+   "footprint": [
+    2.0,
+    2.45
+   ],
+   "height": 0.86,
+   "bounds": [
+    [
+     -2.0,
+     -0.15,
+     -0.95
+    ],
+    [
+     0.0,
+     0.86,
+     1.5
+    ]
+   ],
+   "colliders": [],
+   "surfaces": [
+    "village"
+   ]
+  },
+  "lifebuoy": {
+   "category": "beach",
+   "worlds": [
+    "island"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/lifebuoy_0.res",
+    "res://worlds/kit_nature/mesh/lifebuoy_1.res"
+   ],
+   "tris": [
+    72,
+    40
+   ],
+   "lod_end": [
+    22,
+    112
+   ],
+   "footprint": [
+    0.9,
+    0.27
+   ],
+   "height": 1.95,
+   "bounds": [
+    [
+     -0.45,
+     -0.4,
+     -0.21
+    ],
+    [
+     0.45,
+     1.95,
+     0.06
+    ]
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      0.95,
+      0
+     ],
+     "radius": 0.1,
+     "height": 1.9
+    }
+   ],
+   "surfaces": [
+    "village"
+   ]
+  },
+  "umbrella": {
+   "category": "beach",
+   "worlds": [
+    "island"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/umbrella_0.res",
+    "res://worlds/kit_nature/mesh/umbrella_1.res"
+   ],
+   "tris": [
+    152,
+    18
+   ],
+   "lod_end": [
+    25,
+    136
+   ],
+   "footprint": [
+    2.7,
+    2.7
+   ],
+   "height": 2.47,
+   "bounds": [
+    [
+     -1.35,
+     -0.3,
+     -1.35
+    ],
+    [
+     1.35,
+     2.47,
+     1.35
+    ]
+   ],
+   "colliders": [],
+   "surfaces": [
+    "village"
+   ]
+  },
+  "bridge_rail": {
+   "category": "road",
+   "worlds": [
+    "island",
+    "country",
+    "snow"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/bridge_rail_0.res",
+    "res://worlds/kit_nature/mesh/bridge_rail_1.res"
+   ],
+   "tris": [
+    68,
+    34
+   ],
+   "lod_end": [
+    30,
+    181
+   ],
+   "footprint": [
+    4.1,
+    0.2
+   ],
+   "height": 1.25,
+   "bounds": [
+    [
+     -2.1,
+     -0.5,
+     -0.1
+    ],
+    [
+     2.0,
+     1.25,
+     0.1
+    ]
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0,
+      0.625,
+      0
+     ],
+     "size": [
+      4,
+      1.25,
+      0.2
+     ]
+    }
+   ],
+   "surfaces": [
+    "village"
+   ],
+   "section": 4
+  },
+  "bridge_post": {
+   "category": "road",
+   "worlds": [
+    "island",
+    "country",
+    "snow"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/bridge_post_0.res"
+   ],
+   "tris": [
+    10
+   ],
+   "lod_end": [
+    90
+   ],
+   "footprint": [
+    0.2,
+    0.2
+   ],
+   "height": 1.25,
+   "bounds": [
+    [
+     -0.1,
+     -0.5,
+     -0.1
+    ],
+    [
+     0.1,
+     1.25,
+     0.1
+    ]
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      0.625,
+      0
+     ],
+     "radius": 0.14,
+     "height": 1.25
+    }
+   ],
+   "surfaces": [
+    "village"
+   ]
+  },
+  "lantern": {
+   "category": "light",
+   "worlds": [
+    "country",
+    "island"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/lantern_0.res",
+    "res://worlds/kit_nature/mesh/lantern_1.res"
+   ],
+   "tris": [
+    92,
+    36
+   ],
+   "lod_end": [
+    30,
+    176
+   ],
+   "footprint": [
+    0.56,
+    0.4
+   ],
+   "height": 3.94,
+   "bounds": [
+    [
+     -0.28,
+     -0.3,
+     -0.2
+    ],
+    [
+     0.28,
+     3.94,
+     0.2
+    ]
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      1.9,
+      0
+     ],
+     "radius": 0.1,
+     "height": 3.8
+    }
+   ],
+   "surfaces": [
+    "village"
+   ],
+   "lights": [
+    {
+     "pos": [
+      0,
+      3.45,
+      0
+     ],
+     "range": 11,
+     "color": [
+      1.0,
+      0.78,
+      0.5
+     ]
+    }
+   ]
+  },
+  "lantern_snow": {
+   "category": "light",
+   "worlds": [
+    "snow"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/lantern_snow_0.res",
+    "res://worlds/kit_nature/mesh/lantern_snow_1.res"
+   ],
+   "tris": [
+    108,
+    46
+   ],
+   "lod_end": [
+    30,
+    179
+   ],
+   "footprint": [
+    0.56,
+    0.47
+   ],
+   "height": 4.02,
+   "bounds": [
+    [
+     -0.28,
+     -0.3,
+     -0.23
+    ],
+    [
+     0.28,
+     4.02,
+     0.23
+    ]
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      1.9,
+      0
+     ],
+     "radius": 0.1,
+     "height": 3.8
+    }
+   ],
+   "surfaces": [
+    "village"
+   ],
+   "lights": [
+    {
+     "pos": [
+      0,
+      3.45,
+      0
+     ],
+     "range": 11,
+     "color": [
+      1.0,
+      0.78,
+      0.5
+     ]
+    }
+   ]
+  },
+  "palm_a": {
+   "category": "tree",
+   "worlds": [
+    "island"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/palm_a_0.res",
+    "res://worlds/kit_nature/mesh/palm_a_1.res",
+    "res://worlds/kit_nature/mesh/palm_a_imp.res"
+   ],
+   "tris": [
+    720,
+    174,
+    2
+   ],
+   "lod_end": [
+    70,
+    230,
+    0
+   ],
+   "footprint": [
+    7.34,
+    7.37
+   ],
+   "height": 11.98,
+   "bounds": [
+    [
+     -1.24,
+     -0.65,
+     -2.63
+    ],
+    [
+     6.09,
+     11.98,
+     4.73
+    ]
+   ],
+   "surfaces": [
+    "veg",
+    "veg",
+    "impostor"
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      2.0,
+      0
+     ],
+     "radius": 0.28,
+     "height": 4.0
+    }
+   ]
+  },
+  "palm_b": {
+   "category": "tree",
+   "worlds": [
+    "island"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/palm_b_0.res",
+    "res://worlds/kit_nature/mesh/palm_b_1.res",
+    "res://worlds/kit_nature/mesh/palm_b_imp.res"
+   ],
+   "tris": [
+    700,
+    174,
+    2
+   ],
+   "lod_end": [
+    70,
+    230,
+    0
+   ],
+   "footprint": [
+    7.27,
+    6.62
+   ],
+   "height": 9.15,
+   "bounds": [
+    [
+     -7.02,
+     -0.75,
+     -4.92
+    ],
+    [
+     0.25,
+     9.15,
+     1.69
+    ]
+   ],
+   "surfaces": [
+    "veg",
+    "veg",
+    "impostor"
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      2.0,
+      0
+     ],
+     "radius": 0.28,
+     "height": 4.0
+    }
+   ]
+  },
+  "palm_short": {
+   "category": "tree",
+   "worlds": [
+    "island"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/palm_short_0.res",
+    "res://worlds/kit_nature/mesh/palm_short_1.res",
+    "res://worlds/kit_nature/mesh/palm_short_imp.res"
+   ],
+   "tris": [
+    224,
+    56,
+    2
+   ],
+   "lod_end": [
+    40,
+    120,
+    0
+   ],
+   "footprint": [
+    3.94,
+    4.21
+   ],
+   "height": 2.89,
+   "bounds": [
+    [
+     -2.02,
+     -0.41,
+     -2.12
+    ],
+    [
+     1.92,
+     2.89,
+     2.09
+    ]
+   ],
+   "surfaces": [
+    "veg",
+    "veg",
+    "impostor"
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      2.0,
+      0
+     ],
+     "radius": 0.25,
+     "height": 4.0
+    }
+   ]
+  },
+  "tree_broad": {
+   "category": "tree",
+   "worlds": [
+    "island"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/tree_broad_0.res",
+    "res://worlds/kit_nature/mesh/tree_broad_1.res",
+    "res://worlds/kit_nature/mesh/tree_broad_imp.res"
+   ],
+   "tris": [
+    392,
+    146,
+    2
+   ],
+   "lod_end": [
+    75,
+    220,
+    0
+   ],
+   "footprint": [
+    14.94,
+    13.86
+   ],
+   "height": 9.03,
+   "bounds": [
+    [
+     -7.46,
+     -0.64,
+     -6.93
+    ],
+    [
+     7.48,
+     9.03,
+     6.93
+    ]
+   ],
+   "surfaces": [
+    "veg",
+    "veg",
+    "impostor"
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      2.0,
+      0
+     ],
+     "radius": 0.5,
+     "height": 4.0
+    }
+   ]
+  },
+  "spruce_snow_a": {
+   "category": "tree",
+   "worlds": [
+    "snow"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/spruce_snow_a_0.res",
+    "res://worlds/kit_nature/mesh/spruce_snow_a_1.res",
+    "res://worlds/kit_nature/mesh/spruce_snow_a_imp.res"
+   ],
+   "tris": [
+    568,
+    162,
+    2
+   ],
+   "lod_end": [
+    60,
+    170,
+    0
+   ],
+   "footprint": [
+    7.23,
+    7.3
+   ],
+   "height": 16.8,
+   "bounds": [
+    [
+     -3.21,
+     -1.23,
+     -3.52
+    ],
+    [
+     4.02,
+     16.8,
+     3.78
+    ]
+   ],
+   "surfaces": [
+    "veg",
+    "veg",
+    "impostor"
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      2.0,
+      0
+     ],
+     "radius": 0.35,
+     "height": 4.0
+    }
+   ]
+  },
+  "spruce_snow_b": {
+   "category": "tree",
+   "worlds": [
+    "snow"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/spruce_snow_b_0.res",
+    "res://worlds/kit_nature/mesh/spruce_snow_b_1.res",
+    "res://worlds/kit_nature/mesh/spruce_snow_b_imp.res"
+   ],
+   "tris": [
+    520,
+    146,
+    2
+   ],
+   "lod_end": [
+    50,
+    140,
+    0
+   ],
+   "footprint": [
+    6.18,
+    5.91
+   ],
+   "height": 9.3,
+   "bounds": [
+    [
+     -3.4,
+     -1.57,
+     -2.74
+    ],
+    [
+     2.77,
+     9.3,
+     3.17
+    ]
+   ],
+   "surfaces": [
+    "veg",
+    "veg",
+    "impostor"
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      2.0,
+      0
+     ],
+     "radius": 0.28,
+     "height": 4.0
+    }
+   ]
+  },
+  "birch_bare": {
+   "category": "tree",
+   "worlds": [
+    "snow"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/birch_bare_0.res",
+    "res://worlds/kit_nature/mesh/birch_bare_1.res",
+    "res://worlds/kit_nature/mesh/birch_bare_imp.res"
+   ],
+   "tris": [
+    312,
+    68,
+    2
+   ],
+   "lod_end": [
+    60,
+    170,
+    0
+   ],
+   "footprint": [
+    10.91,
+    10.25
+   ],
+   "height": 11.92,
+   "bounds": [
+    [
+     -5.09,
+     -0.51,
+     -5.01
+    ],
+    [
+     5.82,
+     11.92,
+     5.24
+    ]
+   ],
+   "surfaces": [
+    "veg",
+    "veg",
+    "impostor"
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      2.0,
+      0
+     ],
+     "radius": 0.18,
+     "height": 4.0
+    }
+   ]
+  },
+  "oak": {
+   "category": "tree",
+   "worlds": [
+    "country"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/oak_0.res",
+    "res://worlds/kit_nature/mesh/oak_1.res",
+    "res://worlds/kit_nature/mesh/oak_imp.res"
+   ],
+   "tris": [
+    530,
+    182,
+    2
+   ],
+   "lod_end": [
+    75,
+    220,
+    0
+   ],
+   "footprint": [
+    13.17,
+    13.02
+   ],
+   "height": 12.06,
+   "bounds": [
+    [
+     -6.5,
+     -0.6,
+     -6.45
+    ],
+    [
+     6.67,
+     12.06,
+     6.57
+    ]
+   ],
+   "surfaces": [
+    "veg",
+    "veg",
+    "impostor"
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      2.0,
+      0
+     ],
+     "radius": 0.5,
+     "height": 4.0
+    }
+   ]
+  },
+  "poplar": {
+   "category": "tree",
+   "worlds": [
+    "country"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/poplar_0.res",
+    "res://worlds/kit_nature/mesh/poplar_1.res",
+    "res://worlds/kit_nature/mesh/poplar_imp.res"
+   ],
+   "tris": [
+    292,
+    114,
+    2
+   ],
+   "lod_end": [
+    65,
+    190,
+    0
+   ],
+   "footprint": [
+    3.96,
+    3.95
+   ],
+   "height": 18.77,
+   "bounds": [
+    [
+     -1.94,
+     -0.6,
+     -1.86
+    ],
+    [
+     2.02,
+     18.77,
+     2.09
+    ]
+   ],
+   "surfaces": [
+    "veg",
+    "veg",
+    "impostor"
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      2.0,
+      0
+     ],
+     "radius": 0.32,
+     "height": 4.0
+    }
+   ]
+  },
+  "orchard": {
+   "category": "tree",
+   "worlds": [
+    "country"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/orchard_0.res",
+    "res://worlds/kit_nature/mesh/orchard_1.res",
+    "res://worlds/kit_nature/mesh/orchard_imp.res"
+   ],
+   "tris": [
+    262,
+    90,
+    2
+   ],
+   "lod_end": [
+    45,
+    130,
+    0
+   ],
+   "footprint": [
+    4.77,
+    4.36
+   ],
+   "height": 4.48,
+   "bounds": [
+    [
+     -2.33,
+     -0.41,
+     -2.25
+    ],
+    [
+     2.44,
+     4.48,
+     2.11
+    ]
+   ],
+   "surfaces": [
+    "veg",
+    "veg",
+    "impostor"
+   ],
+   "colliders": [
+    {
+     "type": "cylinder",
+     "pos": [
+      0,
+      2.0,
+      0
+     ],
+     "radius": 0.17,
+     "height": 4.0
+    }
+   ]
+  },
+  "bush_tropical": {
+   "category": "plant",
+   "worlds": [
+    "island"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/bush_tropical_0.res",
+    "res://worlds/kit_nature/mesh/bush_tropical_1.res"
+   ],
+   "tris": [
+    8,
+    4
+   ],
+   "lod_end": [
+    30,
+    90
+   ],
+   "footprint": [
+    1.84,
+    1.85
+   ],
+   "height": 1.6,
+   "bounds": [
+    [
+     -0.96,
+     0.0,
+     -0.89
+    ],
+    [
+     0.88,
+     1.6,
+     0.96
+    ]
+   ],
+   "surfaces": [
+    "veg",
+    "veg"
+   ],
+   "colliders": []
+  },
+  "fern": {
+   "category": "plant",
+   "worlds": [
+    "island"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/fern_0.res",
+    "res://worlds/kit_nature/mesh/fern_1.res"
+   ],
+   "tris": [
+    132,
+    56
+   ],
+   "lod_end": [
+    18,
+    55
+   ],
+   "footprint": [
+    1.56,
+    1.37
+   ],
+   "height": 0.82,
+   "bounds": [
+    [
+     -0.65,
+     0.01,
+     -0.83
+    ],
+    [
+     0.91,
+     0.82,
+     0.54
+    ]
+   ],
+   "surfaces": [
+    "veg",
+    "veg"
+   ],
+   "colliders": []
+  },
+  "grass_beach": {
+   "category": "plant",
+   "worlds": [
+    "island"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/grass_beach_0.res"
+   ],
+   "tris": [
+    6
+   ],
+   "lod_end": [
+    55
+   ],
+   "footprint": [
+    1.15,
+    1.13
+   ],
+   "height": 1.06,
+   "bounds": [
+    [
+     -0.58,
+     -0.04,
+     -0.52
+    ],
+    [
+     0.58,
+     1.06,
+     0.62
+    ]
+   ],
+   "surfaces": [
+    "veg"
+   ],
+   "colliders": []
+  },
+  "shrub_snow": {
+   "category": "plant",
+   "worlds": [
+    "snow"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/shrub_snow_0.res",
+    "res://worlds/kit_nature/mesh/shrub_snow_1.res"
+   ],
+   "tris": [
+    10,
+    4
+   ],
+   "lod_end": [
+    30,
+    90
+   ],
+   "footprint": [
+    1.46,
+    1.57
+   ],
+   "height": 1.3,
+   "bounds": [
+    [
+     -0.75,
+     0.0,
+     -0.8
+    ],
+    [
+     0.71,
+     1.3,
+     0.77
+    ]
+   ],
+   "surfaces": [
+    "veg",
+    "veg"
+   ],
+   "colliders": []
+  },
+  "hedge": {
+   "category": "hedge",
+   "worlds": [
+    "country"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/hedge_0.res",
+    "res://worlds/kit_nature/mesh/hedge_1.res",
+    "res://worlds/kit_nature/mesh/hedge_2.res"
+   ],
+   "tris": [
+    128,
+    40,
+    6
+   ],
+   "lod_end": [
+    45,
+    220,
+    900
+   ],
+   "footprint": [
+    5.24,
+    1.45
+   ],
+   "height": 1.82,
+   "bounds": [
+    [
+     -2.62,
+     -0.15,
+     -0.72
+    ],
+    [
+     2.62,
+     1.82,
+     0.73
+    ]
+   ],
+   "surfaces": [
+    "veg",
+    "veg",
+    "veg"
+   ],
+   "colliders": [
+    {
+     "type": "box",
+     "pos": [
+      0,
+      0.8,
+      0
+     ],
+     "size": [
+      4.4,
+      1.6,
+      1.1
+     ]
+    }
+   ],
+   "section": 4
+  },
+  "wheat": {
+   "category": "crop",
+   "worlds": [
+    "country"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/wheat_0.res",
+    "res://worlds/kit_nature/mesh/wheat_1.res"
+   ],
+   "tris": [
+    40,
+    12
+   ],
+   "lod_end": [
+    35,
+    130
+   ],
+   "footprint": [
+    3.16,
+    3.07
+   ],
+   "height": 1.01,
+   "bounds": [
+    [
+     -1.6,
+     -0.05,
+     -1.42
+    ],
+    [
+     1.56,
+     1.01,
+     1.64
+    ]
+   ],
+   "surfaces": [
+    "veg",
+    "veg"
+   ],
+   "colliders": []
+  },
+  "flowers": {
+   "category": "plant",
+   "worlds": [
+    "country"
+   ],
+   "lods": [
+    "res://worlds/kit_nature/mesh/flowers_0.res"
+   ],
+   "tris": [
+    6
+   ],
+   "lod_end": [
+    50
+   ],
+   "footprint": [
+    1.44,
+    1.41
+   ],
+   "height": 0.65,
+   "bounds": [
+    [
+     -0.71,
+     -0.05,
+     -0.65
+    ],
+    [
+     0.73,
+     0.65,
+     0.76
+    ]
+   ],
+   "surfaces": [
+    "veg"
+   ],
+   "colliders": []
+  }
+ }
+}

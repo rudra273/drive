@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://worlds/kit_nature/shaders/veg.gdshader" id="1_tmogo"]
+[ext_resource type="Texture2D" path="res://worlds/kit_nature/tex/leaves.png" id="2_fbagy"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_tmogo")
+shader_parameter/sun_sel = null
+shader_parameter/cam_pos = null
+shader_parameter/rt_shadow = null
+shader_parameter/lamps = null
+shader_parameter/lod_lo = null
+shader_parameter/lod_hi = null
+shader_parameter/lod_last = null
+shader_parameter/atlas = ExtResource("2_fbagy")
+shader_parameter/wind = null

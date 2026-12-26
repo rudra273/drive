@@ -11,6 +11,8 @@ var showroom := false
 var look_back := false
 ## Horizontal share of the frame covered by menus on the left, so the car stays in the open part.
 var ui_shift := 0.0
+## Off holds the camera still for players who get motion sick: no shake, no sway, less widening at speed.
+var shake_on := true
 
 var _yaw := 0.0
 var _dist := 5.4
@@ -90,6 +92,8 @@ func _process(delta: float) -> void:
 		_onboard(xf, speed, dt)
 
 func _jitter(amount: float, rate: float) -> Vector3:
+	if not shake_on:
+		return Vector3.ZERO
 	return Vector3(_noise.get_noise_2d(_t * rate, 0.0), _noise.get_noise_2d(_t * rate, 40.0), _noise.get_noise_2d(_t * rate, 80.0)) * amount
 
 func _chase(xf: Transform3D, speed: float, dt: float) -> void:
@@ -130,10 +134,11 @@ func _chase(xf: Transform3D, speed: float, dt: float) -> void:
 	_lift = maxf(need, lerpf(_lift, need, 1.0 - exp(-dt * 4.0)))
 	pos.y += _lift
 	var buzz := 0.006 * smoothstep(25.0, 80.0, speed) + 0.022 * _rough * smoothstep(3.0, 20.0, speed) + 0.16 * _shake * _shake
-	pos += _jitter(buzz, 22.0)
+	# Slow sway, like a camera car working to keep up. A few centimetres at most.
+	pos += _jitter(buzz, 22.0) + _jitter(0.045 * smoothstep(22.0, 75.0, speed), 1.3)
 	var aim := anchor - back * (3.0 if not look_back else 0.5) + Vector3.UP * (0.12 if not far_view else -0.1) + right * _side * 1.5
 	global_transform = Transform3D(Basis.IDENTITY, pos).looking_at(aim, Vector3.UP.rotated(back, -_side * 0.018))
-	fov = lerpf(fov, lerpf(46.0, 63.0, smoothstep(5.0, 75.0, speed)), 1.0 - exp(-dt * 3.0))
+	fov = lerpf(fov, lerpf(46.0, 67.0 if shake_on else 60.0, smoothstep(5.0, 75.0, speed)), 1.0 - exp(-dt * 3.0))
 
 func _onboard(xf: Transform3D, speed: float, dt: float) -> void:
 	var cockpit := view == View.COCKPIT
