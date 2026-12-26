@@ -331,7 +331,7 @@ static func describe(w: Node3D) -> Dictionary:
 		for q in l:
 			box = box.expand(q) if box.has_area() else Rect2(q, Vector2.ONE)
 	return {"loop": loop, "route": RoadMap.build([loop], UI.ACCENT, UI.INK), "near": RoadMap.build(lines, UI.TEXT, UI.INK, spots, UI.ACCENT),
-		"far": RoadMap.build(lines, UI.TEXT, UI.INK), "box": box if box.has_area() else w.call("map_bounds"), "spots": spots, "names": names, "places": places}
+		"far": RoadMap.build(lines, UI.TEXT, UI.INK), "box": box if box.has_area() else w.call("map_bounds"), "spots": spots, "names": names, "places": places, "lines": lines}
 
 ## Trees, bushes and rocks round the place of arrival, which the world would otherwise all sort out in its first frame.
 static func _place_detail(w: Node3D, at: Vector3) -> void:

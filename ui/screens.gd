@@ -14,11 +14,16 @@ signal world_picked(id: String)
 signal vehicle_picked(id: String)
 signal travel_requested(place: int)
 signal map_opened
+signal atlas_opened
+signal depart_requested(id: String)
+signal journey_picked(id: String, afresh: bool)
 signal click
 
 const UI := preload("res://ui/apex_ui.gd")
 const WorldCard := preload("res://ui/world_card.gd")
 const WorldMap := preload("res://ui/world_map.gd")
+const JourneyList := preload("res://ui/journey_list.gd")
+const TravelMap := preload("res://ui/travel_map.gd")
 const Garage := preload("res://ui/garage.gd")
 const Worlds := preload("res://game/worlds.gd")
 const TOUCH := preload("res://ui/touch_controls.gd")
@@ -59,6 +64,11 @@ var _notice_t := 0.0
 var _time_paint: Callable
 var _map := WorldMap.new()
 var _map_btn: Button
+var _travel := TravelMap.new()
+var _travel_from := "worlds"
+var _journeys := JourneyList.new()
+var _touring := false
+var _vehicles: Array[Dictionary] = []
 var _map_title: Label
 var _map_hint: Label
 var _place_grid: GridContainer
@@ -77,9 +87,12 @@ func _ready() -> void:
 
 func build(worlds: Array[Dictionary], vehicles: Array[Dictionary]) -> void:
 	_worlds = worlds
+	_vehicles = vehicles
 	_build_menu()
 	_build_garage(vehicles)
 	_build_worlds()
+	_build_travel()
+	_build_journeys()
 	_build_settings()
 	_build_countdown()
 	_build_pause()
@@ -106,7 +119,7 @@ func set_world(entry: Dictionary, times: PackedStringArray, is_open: bool, place
 		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		b.clip_text = true
 		_place_grid.add_child(b)
-	set_trial(_trial)
+	set_trial(_trial, false, _touring)
 
 ## Called for every vehicle that is chosen.
 func set_vehicle(entry: Dictionary, paints: PackedStringArray, colors: Array[Color]) -> void:
@@ -122,9 +135,14 @@ func garage() -> Control:
 func world_map() -> Control:
 	return _map
 
+func travel_map() -> Control:
+	return _travel
+
 func open(p: String) -> void:
 	if p == "settings" and page != "settings":
 		_settings_from = page
+	if p == "travel" and page != "travel":
+		_travel_from = page
 	page = p
 	for k: String in _pages:
 		(_pages[k] as Control).visible = k == p
@@ -139,6 +157,10 @@ func open(p: String) -> void:
 		"map":
 			_map_title.text = _world.name
 			map_opened.emit()
+		"travel":
+			atlas_opened.emit()
+		"journeys":
+			_journeys.refresh(_worlds, _vehicles)
 		"worlds":
 			for i in _cards.size():
 				if _worlds[i].id == _world.id:
@@ -150,7 +172,11 @@ func go_back() -> bool:
 		click.emit()
 		open(_settings_from)
 		return true
-	if page == "worlds" or page == "map" or page == "garage":
+	if page == "travel":
+		click.emit()
+		open(_travel_from)
+		return true
+	if page == "worlds" or page == "map" or page == "garage" or page == "journeys":
 		click.emit()
 		open("pause" if page == "map" else "menu")
 		return true
@@ -269,8 +295,17 @@ func _build_menu() -> void:
 		var b := _btn(m[1], func() -> void: _pick_mode(m[0]), "", 32, Vector2(0, 78))
 		b.toggle_mode = true
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		left.add_child(b)
 		_mode_btns[m[0]] = b
+		if m[0] != "free":
+			left.add_child(b)
+			continue
+		var pair := HBoxContainer.new()
+		pair.add_theme_constant_override("separation", 12)
+		left.add_child(pair)
+		for o: Button in [b, _btn("Journeys   ›", func() -> void: open("journeys"), "", 32, Vector2(0, 78))]:
+			o.size_flags_horizontal = SIZE_EXPAND_FILL
+			o.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			pair.add_child(o)
 	_mode_hint = UI.label("", 24, UI.MUTED)
 	_mode_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_mode_hint.custom_minimum_size.y = 72
@@ -421,9 +456,12 @@ func _build_worlds() -> void:
 	var title := UI.label("Choose a world", 48, UI.TEXT, 700)
 	title.size_flags_horizontal = SIZE_EXPAND_FILL
 	top.add_child(title)
+	top.add_theme_constant_override("separation", 12)
+	top.add_child(_btn("Travel map", func() -> void: open("travel"), "", 28, Vector2(230, 88)))
 	top.add_child(_btn("Back", go_back, "", 28, Vector2(170, 88)))
 	var grid := GridContainer.new()
-	grid.columns = clampi(_worlds.size(), 1, 3)
+	# Never more than two rows: a third would run off the bottom of a phone.
+	grid.columns = maxi(mini(_worlds.size(), 3), ceili(_worlds.size() / 2.0))
 	grid.size_flags_vertical = SIZE_EXPAND_FILL
 	grid.add_theme_constant_override("h_separation", 16)
 	grid.add_theme_constant_override("v_separation", 16)
@@ -434,6 +472,51 @@ func _build_worlds() -> void:
 			world_picked.emit(w.id))
 		_cards.append(c)
 		grid.add_child(c)
+
+# --- travel map ------------------------------------------------------------------------------------------
+
+func _build_travel() -> void:
+	var p := _page("travel")
+	var bg := ColorRect.new()
+	bg.color = Color(UI.INK, 0.95)
+	bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	p.add_child(bg)
+	var s := _safe(p)
+	var title := UI.label("Travel map", 48, UI.TEXT, 700)
+	s.add_child(title)
+	var back := _btn("Back", go_back, "", 28, Vector2(170, 88))
+	back.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT)
+	back.grow_horizontal = GROW_DIRECTION_BEGIN
+	s.add_child(back)
+	_travel.build(_worlds)
+	_travel.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_travel.offset_top = 100
+	_travel.click.connect(func() -> void: click.emit())
+	_travel.start_requested.connect(func(id: String) -> void: depart_requested.emit(id))
+	s.add_child(_travel)
+
+# --- journeys --------------------------------------------------------------------------------------------
+
+func _build_journeys() -> void:
+	var p := _page("journeys")
+	var bg := ColorRect.new()
+	bg.color = Color(UI.INK, 0.95)
+	bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	p.add_child(bg)
+	var s := _safe(p)
+	s.add_child(UI.label("Journeys", 48, UI.TEXT, 700))
+	var back := _btn("Back", go_back, "", 28, Vector2(170, 88))
+	back.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT)
+	back.grow_horizontal = GROW_DIRECTION_BEGIN
+	s.add_child(back)
+	_journeys.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_journeys.offset_top = 100
+	_journeys.click.connect(func() -> void: click.emit())
+	_journeys.picked.connect(func(id: String, afresh: bool) -> void: journey_picked.emit(id, afresh))
+	s.add_child(_journeys)
+
+func journey_list() -> Control:
+	return _journeys
 
 # --- settings --------------------------------------------------------------------------------------------
 
@@ -599,11 +682,17 @@ func _build_pause() -> void:
 	s.add_child(v)
 	v.add_child(UI.label("Paused", 48, UI.TEXT, 700))
 	v.add_child(_btn("Resume", func() -> void: resume_requested.emit(), "Primary", 34, Vector2(0, 96)))
-	_map_btn = _btn("Map and places", func() -> void: open("map"))
+	_map_btn = _btn("Places", func() -> void: open("map"))
 	_restart_btn = _btn("Restart", func() -> void: restart_requested.emit())
 	_finish_btn = _btn("Finish session", func() -> void: finish_requested.emit())
 	var reset := _btn("Reset to road", func() -> void: reset_requested.emit())
-	for b: Button in [_map_btn, _restart_btn, reset, _finish_btn]:
+	var maps := HBoxContainer.new()
+	maps.add_theme_constant_override("separation", 10)
+	v.add_child(maps)
+	for b: Button in [_map_btn, _btn("Travel map", func() -> void: open("travel"))]:
+		b.size_flags_horizontal = SIZE_EXPAND_FILL
+		maps.add_child(b)
+	for b: Button in [_restart_btn, reset, _finish_btn]:
 		v.add_child(b)
 	# Two side by side: with the map button there are too many for one column.
 	var last := HBoxContainer.new()
@@ -613,14 +702,15 @@ func _build_pause() -> void:
 		b.size_flags_horizontal = SIZE_EXPAND_FILL
 		last.add_child(b)
 
-func set_trial(on: bool, race: bool = false) -> void:
+func set_trial(on: bool, race: bool = false, journey: bool = false) -> void:
 	_trial = on
+	_touring = journey
 	_finish_btn.visible = on
 	on = on or race
 	_map_btn.visible = _open_world
-	_restart_btn.text = "Restart race" if race else "Back to the start" if _open_world and not on else "Restart"
-	_place_grid.visible = not on
-	_map_hint.text = ("The marked road is the race route" if race else "The marked road is the Time Trial route") + ". Quick travel works in Free Roam." if on else "Tap a place to go there."
+	_restart_btn.text = "Back to the last stop" if journey else "Restart race" if race else "Back to the start" if _open_world and not on else "Restart"
+	_place_grid.visible = not on and not journey
+	_map_hint.text = "The marked road leads to the next goal. Quick travel rests during a journey." if journey else ("The marked road is the race route" if race else "The marked road is the Time Trial route") + ". Quick travel works in Free Roam." if on else "Tap a place to go there."
 
 # --- full map --------------------------------------------------------------------------------------------
 
@@ -692,6 +782,24 @@ func show_race(rows: Array[Dictionary], record: bool) -> void:
 		grid.add_child(UI.label(UI.lap_text(r.time), 30, c))
 		grid.add_child(UI.label("+%.1f s" % r.gap if r.place > 1 else "", 30, c))
 	_result_buttons("Race again")
+	open("results")
+
+## rows: [label, value]. record: the best so far.
+func show_journey(title: String, rows: Array[Array], record: bool) -> void:
+	for c in _results_box.get_children():
+		c.queue_free()
+	_results_box.add_child(UI.label("Journey complete", 56, UI.ACCENT, 700))
+	_results_box.add_child(UI.label(title + ("   Your best so far" if record else ""), 34, UI.TEXT, 700))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 60)
+	grid.add_theme_constant_override("v_separation", 10)
+	grid.size_flags_vertical = SIZE_EXPAND_FILL
+	_results_box.add_child(grid)
+	for r in rows:
+		grid.add_child(UI.label(r[0], 30, UI.MUTED))
+		grid.add_child(UI.label(r[1], 30, UI.TEXT, 700))
+	_result_buttons("Drive it again")
 	open("results")
 
 func _result_buttons(again: String) -> void:

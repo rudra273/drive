@@ -192,6 +192,14 @@ def loops():
         c = round(f * n / fs)
         for i in range(n): whine[i] += g * math.sin(2 * math.pi * c * i / n + .6 * math.sin(2 * math.pi * 12 * i / n))
     o["nitro"] = norm(sat(norm(mix((norm(burn, 1), .80), (norm(hiss, 1), .16), (norm(whine, 1), .05)), .4), 1.4), .19)
+    # Water round a tyre: a broad rush that swells and falls, with bubbles in it.
+    rush = bandmix(noise(n, 18), fs, [(260, .8, .55), (700, .7, .9), (1700, .7, 1), (3900, .7, .7), (7200, .8, .35)])
+    rush = [a * b for a, b in zip(rush, lfo(n, 19, [7, 11, 17, 26, 43], .7))]
+    b = [0.0] * n; r = random.Random(20)
+    for _ in range(420):  # each bubble rings a little higher as it closes
+        p = r.randrange(n); a = r.random() ** 2; f = r.uniform(380, 1500); d = r.uniform(120, 420)
+        for j in range(int(d * 4)): b[(p + j) % n] += a * math.exp(-j / d) * min(1, j / 20) * math.sin(2 * math.pi * f * (j + j * j * .00012) / fs)
+    o["splash"] = norm(mix((norm(rush, 1), .85), (norm(b, 1), .45)), .17)
     return fs, o
 
 def shots():
@@ -213,6 +221,9 @@ def shots():
         f = (165, 210, 140)[i]
         o["pop%d" % i] = mix((mk(.14, lambda t: math.exp(-t * 55) * math.sin(2 * math.pi * (f * t + 1.5 * (1 - math.exp(-t * 90))))), .8),
                              (nshot(.14, 30 + i, lambda t: math.exp(-t * 75), [(520, 1.2, .8), (1250, 1.2, .6), (2700, 1, .3)]), .6))
+    # Into the water: a low slap, then the sheet of water coming down again
+    o["plunge"] = mix((mk(.75, lambda t: min(1, t * 200) * math.exp(-t * 16) * math.sin(2 * math.pi * (78 * t + 1.1 * (1 - math.exp(-t * 26))))), .55),
+                      (nshot(.75, 60, lambda t: min(1, t * 120) * (math.exp(-t * 9) + .45 * math.exp(-((t - .30) / .13) ** 2)), [(420, .7, .7), (1300, .7, 1), (3300, .7, .8), (6500, .8, .4)]), .30))
     # Air brakes: a hard valve click, then the pressure rushing out and dying away
     air = nshot(.62, 50, lambda t: min(1, t * 160) * (math.exp(-t * 6.5) + .5 * math.exp(-t * 28)), [(1700, .8, .6), (3600, .7, 1), (6800, .8, .7)])
     o["air_brake"] = norm(mix((air, 1), (nshot(.62, 51, lambda t: math.exp(-t * 130), [(420, 1.5, 1), (1100, 2, .6)]), .8)), .13)

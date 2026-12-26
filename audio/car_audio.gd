@@ -2,7 +2,7 @@ extends Node
 ## All game sound. The engine is two players, on and off load. In each, AudioStreamSynchronized keeps five rpm
 ## loops sample-locked; all are authored at one reference rpm, so one pitch drives them and rpm crossfades never comb-filter.
 ## Load changes go through player volume, which the mixer ramps, so throttle stabs do not tick.
-## Voices: 2 engine, squeal, road, loose ground, wind, kerb, nitro (silent ones stop), shift, impact, pops or air brakes, UI.
+## Voices: 2 engine, squeal, road, loose ground, wind, kerb, nitro, water (silent ones stop), shift, impact, pops or air brakes, UI.
 ## Which engine it is comes from the "sound" entry of vehicle/registry.gd; the last one is let go when another is chosen.
 
 const DIR := "res://audio/wav/"
@@ -12,6 +12,9 @@ const GUARD := 16
 
 var car: RigidBody3D
 var effects: Node
+## Set by the game (game/water.gd).
+var water: RefCounted
+var _plunges := 0
 ## 0 outside, 1 inside the cabin.
 var inside := 0.0
 ## 0 in the open, 1 in a tunnel.
@@ -60,12 +63,12 @@ func _ready() -> void:
 	_make_buses()
 	_add(_engine, _sync, "Engine", SILENT)
 	_add(_engine_off, _sync_off, "Engine", SILENT)
-	for n: String in ["squeal", "asphalt", "gravel", "wind", "kerb", "nitro"]:
+	for n: String in ["squeal", "asphalt", "gravel", "wind", "kerb", "nitro", "splash"]:
 		var p := AudioStreamPlayer.new()
 		_add(p, _looped(n), "World", SILENT)
 		_loops[n] = p
 	_add(_shift, load(DIR + "shift.wav"), "Engine", -9.0)
-	for n: String in ["impact", "scrape"]:
+	for n: String in ["impact", "scrape", "plunge"]:
 		_hit_sounds[n] = load(DIR + n + ".wav")
 	_add(_impact, _hit_sounds["impact"], "World", 0.0)
 	_impact.max_polyphony = 2
@@ -167,6 +170,15 @@ func ui(n: String) -> void:
 	_ui.stream = _ui_sounds[n]
 	_ui.play()
 
+## The door of the bus: a sigh of its air.
+func door() -> void:
+	if _air == null:
+		return
+	_pop.stream = _air
+	_pop.pitch_scale = randf_range(1.15, 1.25)
+	_pop.volume_db = -9.0 - inside * 2.0
+	_pop.play()
+
 func voices() -> int:
 	var n := 0
 	for c in get_children():
@@ -213,6 +225,8 @@ func _process(dt: float) -> void:
 		_engine_off.play()
 	_engine_mix(dt)
 	_world_mix()
+	if water != null:
+		_water_mix()
 	_nitro_mix(dt)
 	if _air:
 		_air_brakes(dt)
@@ -303,6 +317,18 @@ func _world_mix() -> void:
 	_level("wind", pow(rush, 1.9) * 0.62 * cab, 0.75 + 0.55 * rush)
 	# Rib spacing 0.6 m, 8 ribs per second at pitch 1.
 	_level("kerb", kerb * smoothstep(1.0, 9.0, v) * 0.75, clampf(v / 0.6 / 8.0, 0.4, 3.2))
+
+## Water rushing round the tyres, and the slap of driving into it.
+func _water_mix() -> void:
+	var v := clampf(absf(car.speed) / 16.0, 0.0, 1.2)
+	_level("splash", sqrt(water.share) * smoothstep(0.02, 0.9, v) * 0.85 * (1.0 - inside * 0.4), 0.80 + 0.30 * v)
+	if water.plunges != _plunges:
+		_plunges = water.plunges
+		_impact.stream = _hit_sounds["plunge"]
+		_impact.pitch_scale = randf_range(0.9, 1.1) * lerpf(1.15, 0.9, water.plunge)
+		_impact.volume_db = lerpf(-16.0, -3.0, water.plunge) - inside * 4.0
+		_impact.play()
+		buzz(int(20.0 + 50.0 * water.plunge), 0.2 + 0.4 * water.plunge)
 
 ## A jet of burning gas over the engine. It leaps in with a bang and dies away.
 func _nitro_mix(dt: float) -> void:

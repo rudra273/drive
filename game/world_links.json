@@ -1,0 +1,160 @@
+{
+	"city": {
+		"exits": [
+			{
+				"id": "north",
+				"to": "forest",
+				"to_exit": "east"
+			},
+			{
+				"id": "south",
+				"to": "island",
+				"to_exit": "north"
+			}
+		],
+		"places": [
+			"Central Avenue",
+			"Grand Circle",
+			"Diagonal",
+			"Old Town",
+			"Riverside",
+			"Park Drive",
+			"East Bridge",
+			"Harbour"
+		]
+	},
+	"country": {
+		"exits": [
+			{
+				"id": "west",
+				"to": "desert",
+				"to_exit": "east"
+			},
+			{
+				"id": "north",
+				"to": "hills",
+				"to_exit": "south"
+			}
+		],
+		"places": [
+			"Village Square",
+			"Beacon Hill",
+			"Oak Wood",
+			"Stone Bridge",
+			"Green Lane",
+			"Lakeside",
+			"Harvest Track",
+			"Orchard Farm"
+		]
+	},
+	"desert": {
+		"exits": [
+			{
+				"id": "east",
+				"to": "country",
+				"to_exit": "west"
+			}
+		],
+		"places": [
+			"Long Straight",
+			"Canyon Road",
+			"Red Crossroads",
+			"Dry Lake Bed",
+			"Gorge Bridge",
+			"Red Arch",
+			"Dirt Loop",
+			"Mesa Tunnel"
+		]
+	},
+	"forest": {
+		"exits": [
+			{
+				"id": "west",
+				"to": "snow",
+				"to_exit": "east"
+			},
+			{
+				"id": "east",
+				"to": "city",
+				"to_exit": "north"
+			}
+		],
+		"places": [
+			"Ranger Station",
+			"Sawmill",
+			"Log Camp",
+			"Campground",
+			"Lake Jetty",
+			"Old Bridge",
+			"Gorge View",
+			"River Ford"
+		]
+	},
+	"hills": {
+		"exits": [
+			{
+				"id": "south",
+				"to": "country",
+				"to_exit": "north"
+			},
+			{
+				"id": "north",
+				"to": "snow",
+				"to_exit": "south"
+			}
+		],
+		"places": [
+			"Hill Town",
+			"Bus Stand",
+			"Tea Factory",
+			"Misty Falls",
+			"Ridge View",
+			"Hairpin Ghat",
+			"Lake Road",
+			"Forest Ghat"
+		]
+	},
+	"island": {
+		"exits": [
+			{
+				"id": "north",
+				"to": "city",
+				"to_exit": "south"
+			}
+		],
+		"places": [
+			"Lagoon Beach",
+			"Lagoon Bridge",
+			"Harbour Village",
+			"Palm Beach",
+			"Jungle Road",
+			"Volcano Road",
+			"Crater Rim",
+			"Cliff Road"
+		]
+	},
+	"snow": {
+		"exits": [
+			{
+				"id": "east",
+				"to": "forest",
+				"to_exit": "west"
+			},
+			{
+				"id": "south",
+				"to": "hills",
+				"to_exit": "north"
+			}
+		],
+		"places": [
+			"Village Square",
+			"Frozen Lake",
+			"Eagle Pass",
+			"Summit Viewpoint",
+			"Summit Tunnel",
+			"Gorge Bridge",
+			"Spruce Forest",
+			"Mountain Hut"
+		]
+	}
+}

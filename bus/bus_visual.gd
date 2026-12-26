@@ -59,6 +59,9 @@ var _cockpit: MeshInstance3D
 var _contact: MeshInstance3D
 var _flares: MeshInstance3D
 var _axles: Array[MultiMeshInstance3D] = []   ## front, rear: two wheels in one draw each
+var _doorway: MeshInstance3D
+var _door: float = 0.0
+var _door_want: float = 0.0
 var _beam: SpotLight3D
 var _glow: OmniLight3D
 var _flames: Flames = Flames.new()
@@ -159,6 +162,19 @@ func set_indicators(which: int) -> void:
 	_blink_t = 0.0
 
 
+## The front door, on the right. It takes most of a second; there is nothing to draw while it is shut.
+func open_door(on: bool, at_once: bool = false) -> void:
+	_door_want = 1.0 if on else 0.0
+	if at_once:
+		_door = _door_want
+		_show_door()
+
+
+func _show_door() -> void:
+	_doorway.visible = _door > 0.0
+	(_doorway.material_override as ShaderMaterial).set_shader_parameter(&"open", smoothstep(0.0, 1.0, _door))
+
+
 ## 0 clean .. 1 filthy. Cheap to call every frame: small changes are held back until they show.
 func set_dirt(amount: float) -> void:
 	amount = clampf(amount, 0.0, 1.0)
@@ -251,6 +267,9 @@ func update_from(v: Vehicle, delta: float) -> void:
 	_brake_level = move_toward(_brake_level, 1.0 if v.brake > 0.03 else 0.0, delta * 14.0)
 	_set_rear_lamps(_brake_level, 1.0 if v.gear < 0 else 0.0)
 	_step_indicators(v.steer_angle, absf(v.speed), delta)
+	if _door != _door_want:
+		_door = move_toward(_door, _door_want, delta * 1.3)
+		_show_door()
 	_pose_contact(ws)
 	_flames.burn(v.nitro_active, delta)
 	if cockpit_view:
@@ -548,6 +567,13 @@ func _make_nodes() -> void:
 	_flares.mesh = _flare_mesh()
 	_flares.material_override = _m_flare
 	_flares.custom_aabb = AABB(Vector3(-2.0, 0.0, -6.0), Vector3(4.0, 3.0, 12.0))
+	_doorway = _mesh_node("Doorway")
+	var door: QuadMesh = QuadMesh.new()
+	door.size = Vector2(0.83, 2.20)
+	_doorway.mesh = door
+	_doorway.material_override = _mat("res://bus/shaders/doorway.gdshader")
+	_doorway.transform = Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(1.29, 1.50, -3.915))
+	_doorway.visible = false
 	add_child(_flames)
 	_flames.setup(EXHAUSTS)
 	_glow = OmniLight3D.new()

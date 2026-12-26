@@ -12,6 +12,7 @@ var values := {
 	"vehicle": "car", "vehicle_paint": {},
 	"world": "coast", "world_time": {}, "world_best": {}, "world_loading": "",
 	"race_level": 1, "race_best": {},
+	"journeys": {}, "journey_best": {}, ## by id: a journey under way (game/journey.gd save()), and {time, points, runs} of finished ones
 }
 var _defaults := values.duplicate(true)
 var _path := PATH
@@ -70,6 +71,27 @@ func set_race_best(world: String, vehicle: String, level: int, place: int, time:
 	d["%s:%d" % [_record(world, vehicle), level]] = {"place": place, "time": time}
 	set_value("race_best", d)
 	return true
+
+## Keeps where a journey stands; {} forgets it.
+func set_journey(id: String, saved: Dictionary) -> void:
+	var d := (values["journeys"] as Dictionary).duplicate()
+	if saved.is_empty():
+		d.erase(id)
+	else:
+		d[id] = saved
+	set_value("journeys", d)
+
+func journey(id: String) -> Dictionary:
+	return (values["journeys"] as Dictionary).get(id, {})
+
+## Counts a finished journey. True when it beats the ones before: more points, or as many in less time.
+func set_journey_best(id: String, points: int, time: float) -> bool:
+	var d := (values["journey_best"] as Dictionary).duplicate()
+	var old: Dictionary = d.get(id, {})
+	var better: bool = old.is_empty() or points > int(old.points) or (points == int(old.points) and time < float(old.time))
+	d[id] = {"time": time if better else old.time, "points": points if better else old.points, "runs": int(old.get("runs", 0)) + 1}
+	set_value("journey_best", d)
+	return better
 
 func paint_of(vehicle: String) -> int:
 	return int(values["paint"]) if vehicle == "car" else int((values["vehicle_paint"] as Dictionary).get(vehicle, 0))

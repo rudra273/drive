@@ -23,6 +23,11 @@ const ShaderWarmup := preload("res://game/shader_warmup.gd")
 const Crossing := preload("res://game/crossing.gd")
 const Race := preload("res://game/race.gd")
 const RaceLine := preload("res://game/race_line.gd")
+const Journeys := preload("res://game/journeys.gd")
+const Journey := preload("res://game/journey.gd")
+const GoalMarker := preload("res://game/goal_marker.gd")
+const Atlas := preload("res://game/atlas.gd")
+const Water := preload("res://game/water.gd")
 ## A world that reports no progress for this long, over this many frames, has failed.
 const STALL_MS := 15000
 const STALL_FRAMES := 300
@@ -40,6 +45,8 @@ var trial := false
 var roam := false
 ## The race going on, from the grid to leaving its results, else null.
 var race: Race
+## The journey going on, from its start to leaving its results, else null. It is a Free Roam with goals.
+var journey: Journey
 var world_id := ""
 var world: Node3D
 ## The vehicle in use, whatever it is: its entry in vehicle/registry.gd, its body and its looks.
@@ -52,6 +59,7 @@ var camera: Camera3D = CameraRig.new()
 var input: Node = DriveInput.new()
 var effects: Node3D = Effects.new()
 var dirt := CarDirt.new()
+var water := Water.new()
 var quality: Node = Quality.new()
 ## Drives from one world into the next.
 var crossing: Node = Crossing.new()
@@ -101,6 +109,9 @@ var _mode := "free"
 var _race_line: RaceLine ## of the present world
 var _race_kept: Array[Resource] = []
 var _over_t := 0.0
+var _marker := GoalMarker.new()
+var _marker_seen := -1
+var _setting_off := false
 ## Time Trial in an open world: last distance at which the car was on the route.
 var _route_s := 0.0
 
@@ -195,6 +206,7 @@ func _fetch(paths: Array[String], from: float, to: float, text: String) -> bool:
 func _make_rest() -> void:
 	_sim.add_child(effects)
 	_sim.add_child(ghost)
+	_sim.add_child(_marker)
 	_sim.add_child(input)
 	_sim.add_child(camera)
 	camera.make_current()
@@ -217,9 +229,12 @@ func _put_vehicle(entry: Dictionary) -> void:
 	visual.tier = Settings.tier
 	car.add_child(visual)
 	car.controls_locked = true
+	water.set_wheels(car.wheels.size())
+	effects.water = water
 	effects.setup(car, entry.fx)
 	camera.setup(car, visual, entry.camera)
 	audio.setup(car, effects, entry.sound)
+	audio.water = water
 	input.car = car
 	hud.set_car(car)
 	ghost.set_model(Vehicles.model_files(entry, 0)[0], entry.ghost, float(visual.dims.get("length", 4.4)))
@@ -227,7 +242,9 @@ func _put_vehicle(entry: Dictionary) -> void:
 		_dev.car = car
 	car.connect("impact", func(strength: float, _at: Vector3) -> void:
 		if strength > 0.7:
-			camera.kick(clampf(strength / 9.0, 0.1, 0.9)))
+			camera.kick(clampf(strength / 9.0, 0.1, 0.9))
+			if journey:
+				journey.bump(strength))
 	_can_fall = car.has_signal("fell")
 	_down_t = 0.0
 	if _can_fall:
@@ -310,7 +327,9 @@ func _warm_up() -> void:
 	_mark("car+ui")
 	camera.showroom = true
 	effects.prewarm(car.global_position + Vector3.UP)
+	_marker.put(car.global_position)
 	await _warm_vehicle()
+	_marker.hide()
 	effects.clear()
 	await _prepare_shaders()
 	screens.set_progress(1.0, "Ready")
@@ -322,10 +341,14 @@ func _warm_vehicle() -> void:
 	ghost.visible = true
 	visual.prewarm_flames(bool(vehicle.nitro))
 	visual.auto_cockpit = false
+	if visual.has_method("open_door"):
+		visual.open_door(true, true)
 	for i in 6:
 		visual.set_cockpit_view(i < 3)
 		await get_tree().process_frame
 	visual.auto_cockpit = true
+	if visual.has_method("open_door"):
+		visual.open_door(false, true)
 	ghost.visible = false
 	visual.prewarm_flames(false)
 
@@ -377,6 +400,7 @@ func _open_world(id: String) -> String:
 func _free_world() -> void:
 	if world == null:
 		return
+	_end_journey()
 	_end_race()
 	_race_line = null
 	_race_kept.clear()
@@ -388,6 +412,7 @@ func _free_world() -> void:
 	effects.clear()
 	# Out of the physics space: there is nothing left to stand on.
 	car.process_mode = PROCESS_MODE_DISABLED
+	water.set_world(null)
 	hud.set_world(PackedVector2Array())
 	screens.world_map().set_world(null, null, Rect2(), PackedVector2Array())
 	_map = {}
@@ -453,10 +478,12 @@ func _enter_world(w: Node3D, entry: Dictionary) -> void:
 		_put_vehicle(vehicle)
 		_wire()
 		_apply_options()
+	water.set_world(world)
 	car.process_mode = PROCESS_MODE_INHERIT
 	car.controls_locked = true
 	_move_car(world.spawn_transform())
 	Settings.set_value("world", world_id)
+	Atlas.learn(world_id, world)
 	effects.set_ground(str(entry.get("dust", "")))
 	var far: Variant = world.get("CAMERA_FAR")
 	camera.far = float(far) if far != null else 12000.0
@@ -486,6 +513,8 @@ func _show_menus(entry: Dictionary) -> void:
 func cross(room: Stage, w: Node3D, entry: Dictionary, map: Dictionary, time: int, change: Transform3D) -> void:
 	var was_dark: bool = world.is_dark()
 	_flush_chores()
+	if journey:
+		journey.leave()
 	_stage = room
 	world = w
 	world_id = entry.id
@@ -496,6 +525,7 @@ func cross(room: Stage, w: Node3D, entry: Dictionary, map: Dictionary, time: int
 	car.carry(change)
 	camera.carry(change)
 	effects.carry(change)
+	water.set_world(world)
 	effects.set_ground(str(entry.get("dust", "")))
 	_time_i = time
 	_light_effects()
@@ -521,7 +551,11 @@ func cross(room: Stage, w: Node3D, entry: Dictionary, map: Dictionary, time: int
 			_load_best(),
 		func() -> void:
 			Settings.set_time_of(world_id, _time_i)
-			Settings.set_value("world", world_id)]
+			Settings.set_value("world", world_id),
+		func() -> void: Atlas.learn(world_id, world)]
+	if journey:
+		_chores.insert(1, func() -> void: journey.enter(world, world_id, _map))
+		_chores.append(_save_journey)
 
 func _flush_chores() -> void:
 	while not _chores.is_empty():
@@ -533,7 +567,8 @@ func _tint() -> Color:
 func _wire() -> void:
 	screens.start_requested.connect(start_drive)
 	screens.resume_requested.connect(resume)
-	screens.restart_requested.connect(func() -> void: start_drive(_mode))
+	screens.restart_requested.connect(_again)
+	screens.journey_picked.connect(start_journey)
 	screens.menu_requested.connect(to_menu)
 	screens.finish_requested.connect(finish)
 	screens.reset_requested.connect(func() -> void:
@@ -545,6 +580,8 @@ func _wire() -> void:
 	screens.vehicle_picked.connect(select_vehicle)
 	screens.travel_requested.connect(travel)
 	screens.map_opened.connect(_show_on_map)
+	screens.atlas_opened.connect(_show_on_atlas)
+	screens.depart_requested.connect(depart)
 	screens.click.connect(func() -> void: audio.ui("ui_tick"))
 	touch.shift_pressed.connect(input.shift)
 	for src: Object in [touch, input]:
@@ -619,6 +656,7 @@ func _set_state(s: State) -> void:
 
 func to_menu() -> void:
 	crossing.cancel()
+	_end_journey()
 	_end_race()
 	audio.stop_engine()
 	car.controls_locked = true
@@ -636,14 +674,17 @@ func start_drive(mode: String) -> void:
 	if world == null or state == State.LOADING:
 		return
 	crossing.cancel()
+	var touring: bool = mode == "journey" and journey != null and _is_open
+	if not touring:
+		_end_journey()
 	_end_race()
 	var racing: bool = mode == "race" and Worlds.find(world_id).get("race") != null
 	if racing and not await _ready_to_race():
 		racing = false
 	trial = mode == "trial" and vehicle.trial
 	roam = _is_open and not trial and not racing
-	_mode = "race" if racing else "trial" if trial else "free"
-	screens.set_trial(trial, racing)
+	_mode = "journey" if touring else "race" if racing else "trial" if trial else "free"
+	screens.set_trial(trial, racing, touring)
 	timer.restart()
 	ghost.begin()
 	ghost.visible = false
@@ -659,12 +700,16 @@ func start_drive(mode: String) -> void:
 	car.controls_locked = true
 	if racing:
 		_make_race()
-	_move_car(race.grid_transform() if race else world.spawn_transform())
+	if touring:
+		journey.enter(world, world_id, _map)
+	_move_car(race.grid_transform() if race else _journey_start() if touring else world.spawn_transform())
 	_s = world.track_position(car.global_position).s
 	_route_s = _s
 	_forget_held()
 	hud.set_timing(trial)
 	hud.set_race(race)
+	if touring:
+		hud.set_journey(journey)
 	hud.set_rival(Vector3.ZERO, false)
 	_stuck = 0.0
 	_count_t = 0.0
@@ -727,6 +772,7 @@ func _race_results() -> void:
 
 func pause() -> void:
 	if state == State.DRIVING or state == State.COUNTDOWN:
+		_save_journey()
 		_resume_to = state
 		touch.release_all()
 		screens.open("pause")
@@ -770,6 +816,7 @@ func _move_car(t: Transform3D) -> void:
 	if world.has_method("focus_at"):
 		world.focus_at(t.origin)
 	car.reset_to(t)
+	water.clear()
 
 func _put_car(t: Transform3D) -> void:
 	_move_car(t)
@@ -777,6 +824,8 @@ func _put_car(t: Transform3D) -> void:
 	camera.snap()
 	_stuck = 0.0
 	_forget_held()
+	if journey:
+		journey.moved()
 
 ## Spotless again: a new drive, the menu or another world.
 func _wash() -> void:
@@ -793,7 +842,7 @@ func _forget_held() -> void:
 
 ## Quick travel from the pause menu, Free Roam only: a jump would ruin a lap.
 func travel(i: int) -> void:
-	if not roam or state != State.PAUSED or i < 0 or i >= _places.size():
+	if not roam or journey or state != State.PAUSED or i < 0 or i >= _places.size():
 		return
 	_put_car(_places[i].transform)
 	resume()
@@ -801,7 +850,121 @@ func travel(i: int) -> void:
 
 func _show_on_map() -> void:
 	var xf := car.global_transform
-	screens.world_map().show_car(Transform2D(atan2(-xf.basis.z.x, xf.basis.z.z), Vector2(xf.origin.x, xf.origin.z)), trial or race != null, roam, race.spots() if race else PackedVector2Array())
+	screens.world_map().show_car(Transform2D(atan2(-xf.basis.z.x, xf.basis.z.z), Vector2(xf.origin.x, xf.origin.z)), trial or race != null, roam and journey == null, race.spots() if race else PackedVector2Array())
+	screens.world_map().show_goal(journey.way if journey else null, journey.spot if journey and journey.spot_on else Vector2.INF)
+
+func _show_on_atlas() -> void:
+	screens.travel_map().show_at(world_id, str(vehicle.name), state == State.PAUSED, str(journey.goal().world) if journey else "")
+
+## From the travel map: a free drive in that world. The world the player is already driving in just goes on.
+func depart(id: String) -> void:
+	if state == State.PAUSED:
+		if id == world_id:
+			resume()
+			return
+		to_menu()
+	if state != State.MENU:
+		return
+	if id != world_id:
+		await switch_world(id)
+	if state == State.MENU and world_id == id:
+		start_drive("free")
+
+# --- journeys --------------------------------------------------------------------------------------------
+
+## From the menu, the pause or the results: goes on with a journey where it was left, or begins it. Fetches a vehicle and a world that suit.
+func start_journey(id: String, afresh: bool = false) -> void:
+	var d := Journeys.find(id)
+	if d.is_empty() or _setting_off:
+		return
+	if state == State.PAUSED or state == State.RESULTS:
+		to_menu()
+	if state != State.MENU:
+		return
+	_setting_off = true
+	if afresh:
+		Settings.set_journey(id, {})
+	if not vehicle.id in d.vehicles:
+		await select_vehicle(d.vehicles[0])
+		await _settled()
+	var from := Journey.begin(d, Settings.journey(id))
+	if state == State.MENU and from.world != world_id:
+		await switch_world(from.world)
+	_setting_off = false
+	if state != State.MENU:
+		return
+	if world_id != from.world or not vehicle.id in d.vehicles or not _is_open:
+		screens.open("menu")
+		screens.notice("The journey could not be started.")
+		return
+	journey = Journey.new()
+	journey.setup(d, Settings.journey(id))
+	journey.reached.connect(func(text: String) -> void:
+		hud.message(text, 3.2, Screens.UI.ACCENT)
+		audio.ui("ui_ok")
+		_save_journey())
+	journey.doors.connect(func(open: bool) -> void:
+		audio.door()
+		if visual.has_method("open_door"):
+			visual.open_door(open)
+			visual.set_indicators(1 if open else 0))
+	journey.finished.connect(func() -> void:
+		_over_t = ROLL_OUT)
+	start_drive("journey")
+
+func _journey_start() -> Transform3D:
+	var from := Journey.begin(journey.def, Settings.journey(journey.def.id))
+	if from.has("pos") and not world.is_out_of_world(from.pos):
+		return world.road_transform(from.pos, from.dir)
+	return journey.last_stop(world, world_id)
+
+func _save_journey() -> void:
+	if journey and world and not journey.over:
+		Settings.set_journey(journey.def.id, journey.save(car))
+
+func _end_journey() -> void:
+	if journey == null:
+		return
+	_save_journey()
+	journey = null
+	_marker.hide()
+	hud.set_journey(null)
+	screens.world_map().show_goal(null, Vector2.INF)
+	if visual.has_method("open_door"):
+		visual.open_door(false, true)
+		visual.set_indicators(0)
+
+## True once it is over and its results are up.
+func _journey_step(dt: float) -> bool:
+	journey.step(car, _road, dt)
+	if journey.changed != _marker_seen:
+		_marker_seen = journey.changed
+		if journey.here and journey.spot_on:
+			_marker.put(journey.spot_3d)
+		else:
+			_marker.hide()
+	if not journey.over:
+		return false
+	_over_t -= dt
+	if _over_t > 0.0:
+		return false
+	audio.stop_engine()
+	var id: String = journey.def.id
+	var record: bool = Settings.set_journey_best(id, journey.points, journey.time)
+	Settings.set_journey(id, {})
+	screens.show_journey(journey.def.name, journey.results(), record)
+	_set_state(State.RESULTS)
+	return true
+
+## Restart button. A journey goes back to its last stop and keeps what was reached; from its results it begins again.
+func _again() -> void:
+	if journey == null:
+		start_drive(_mode)
+	elif journey.over:
+		start_journey(journey.def.id, true)
+	else:
+		_put_car(journey.last_stop(world, world_id))
+		resume()
 
 func _next_camera() -> void:
 	if state == State.DRIVING or state == State.COUNTDOWN:
@@ -893,7 +1056,15 @@ func _countdown(dt: float) -> void:
 func _physics_process(dt: float) -> void:
 	if state != State.DRIVING or get_tree().paused:
 		return
-	dirt.step(car, dt)
+	water.step(car, dt)
+	if water.share > 0.0:
+		dirt.rinse(water.washed(car, dt))
+	else:
+		dirt.step(car, dt)
+	if water.too_deep:
+		reset_to_road()
+		hud.message("Too deep", 1.6)
+		return
 	if _can_fall and _get_up(dt):
 		return
 	if roam:
@@ -995,6 +1166,8 @@ func _roam_step(dt: float) -> void:
 		var away: Vector3 = p - _road.pos
 		effects.road_lateral = (away.z * d.x - away.x * d.z) * (1.0 if d.dot(b.z) < 0.0 else -1.0)
 		effects.road_half = float(_road.width) * 0.5
+	if journey and _journey_step(dt):
+		return
 	_open = move_toward(_open, 0.0 if world.in_tunnel(p) else 1.0, dt * 2.0)
 	effects.set_open(_open)
 	audio.echo = 1.0 - _open

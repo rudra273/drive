@@ -20,6 +20,10 @@ static func color_of(kind: String) -> Color:
 func clean() -> void:
 	value = 0.0
 
+## Water takes some of it away.
+func rinse(amount: float) -> void:
+	value = maxf(0.0, value - amount)
+
 func step(car: RigidBody3D, dt: float) -> void:
 	var speed: float = car.speed
 	if speed < 1.5:

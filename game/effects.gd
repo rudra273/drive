@@ -4,6 +4,8 @@ extends Node3D
 const PUFF_SHADER := preload("res://game/fx/puff.gdshader")
 const PUFF_SHEET := preload("res://game/fx/puffs.res")
 const SandDrift := preload("res://game/fx/sand_drift.gd")
+const Water := preload("res://game/water.gd")
+const WaterFx := preload("res://game/water_fx.gd")
 const BITS_SHADER := preload("res://game/fx/bits.gdshader")
 const SKID_SHADER := """
 shader_type spatial;
@@ -89,6 +91,10 @@ var _owed := PackedFloat32Array()
 var _loose_n := 0
 var _hang := 1.75
 var _drift := SandDrift.new()
+## Set by the game: how deep each wheel stands in water.
+var water: Water
+var _splash := WaterFx.new()
+var _plunges := 0
 var _sandy := false
 var _glow := 0.0
 var _puff_mat := ShaderMaterial.new()
@@ -148,6 +154,7 @@ func _ready() -> void:
 	_old_skids.visible = false
 	add_child(_old_skids)
 	add_child(_drift)
+	add_child(_splash)
 	set_tier(1)
 
 func _material(sh: Shader, priority: int) -> ShaderMaterial:
@@ -202,6 +209,7 @@ func setup(c: RigidBody3D, cfg: Dictionary) -> void:
 	_owed.fill(0.0)
 	_drawing.fill(0)
 	_drift.setup(car, WIND)
+	_splash.setup(n, _bulk)
 	car.connect("impact", _on_impact)
 
 ## tod: the current entry of World.TOD. to_sun: unit vector towards the sun.
@@ -237,6 +245,7 @@ func set_open(k: float) -> void:
 func _apply_light() -> void:
 	_puff_mat.set_shader_parameter("sun_col", _sun_col * _shade)
 	_puff_mat.set_shader_parameter("sky_col", _sky_col * lerpf(0.5, 1.0, _shade))
+	_splash.set_light(_day * lerpf(0.6, 1.0, _shade))
 
 func set_tier(t: int) -> void:
 	_puff_n = PUFFS[t]
@@ -247,6 +256,7 @@ func set_tier(t: int) -> void:
 	_stones = t == 2
 	_puff_mat.set_shader_parameter("top", 1.0 if t == 0 else 1.5)
 	_drift.set_tier(t)
+	_splash.set_tier(t)
 	_mm.instance_count = 0
 	_mm.instance_count = _puff_n
 	_buf.resize(_puff_n * PF)
@@ -293,6 +303,7 @@ func clear() -> void:
 	_life.fill(1.0)
 	_sage.fill(9.0)
 	_drift.clear()
+	_splash.clear()
 	_old_skids.visible = false
 	_build_skids(_skid_n)
 
@@ -316,6 +327,7 @@ func carry(change: Transform3D) -> void:
 			_spos[i] = change * _spos[i]
 			_svel[i] = turn * _svel[i]
 	_drift.clear()
+	_splash.clear()
 	prepare_carry()
 	var full := _skid
 	_skid = _spare
@@ -348,6 +360,7 @@ func drop_old_skids() -> void:
 ## Puts one of everything in view so the shaders compile behind the loading screen.
 func prewarm(at: Vector3) -> void:
 	_puff(at, Vector3.ZERO, 0.4, 0.3, 0.0, 0.0, at.y, Color(1, 1, 1, 0.2))
+	_splash.prewarm(at)
 	_bit(at, Vector3.UP * 0.1, 0.4, SPARK, at.y - 1.0)
 	var r := Vector3.RIGHT * 0.1
 	_quad(at - r, at + r, at - r + Vector3.BACK, at + r + Vector3.BACK, 0.01, 0.01, Color.BLACK)
@@ -373,6 +386,11 @@ func _physics_process(dt: float) -> void:
 		if surf == 1:
 			on_kerb = true
 		rough = maxf(rough, ROUGH[surf])
+		if water != null and water.depth[i] > Water.WADE:
+			var side := body.basis.x * signf((w.hub_local as Vector3).x)
+			_drawing[i] = 0
+			_splash.wheel(i, at, water.depth[i], vel, side if side != Vector3.ZERO else body.basis.x * (1.0 if randf() < 0.5 else -1.0), (w.hub_local as Vector3).z < 0.0, dt)
+			continue
 		var rate := 0.0
 		var drift := 0.48
 		var thin := false
@@ -388,6 +406,8 @@ func _physics_process(dt: float) -> void:
 			thin = absf(side) > road_half - EDGE_WIDTH
 			rate = 18.0 if thin else 0.0
 		rate *= _share
+		if water != null:
+			rate *= 1.0 - water.wet[i] # wet ground does not dust
 		if loose:
 			# Never faster than the pool can hold for a whole life; the last wheels throw most of it.
 			var hold: float = LIFE[surf] * _lasts * _hang * maxi(_loose_n, 1)
@@ -402,9 +422,26 @@ func _physics_process(dt: float) -> void:
 				emit_wheel(at, vel * drift + out, slip, speed, surf, 0.45 if loose and (w.hub_local as Vector3).z < 0.0 else 1.0)
 		_mark(i, w, at, loose, slip, body, speed)
 	_loose_n = loose_now
+	if water != null and water.share > 0.0:
+		_wade(body, vel, speed, dt)
 	if _drift.visible:
 		_drift.step(car, dt, _shade)
 	roughness = lerpf(roughness, rough * smoothstep(0.5, 6.0, speed), 0.2)
+
+## The splash of driving in, once, and drops on the lens for the views from outside.
+func _wade(body: Transform3D, vel: Vector3, speed: float, dt: float) -> void:
+	if water.plunges != _plunges:
+		_plunges = water.plunges
+		for i in _owed.size():
+			var w: RefCounted = car.wheels[i]
+			if (w.hub_local as Vector3).z < 0.0 and water.depth[i] > Water.WADE:
+				var side := body.basis.x * (signf((w.hub_local as Vector3).x) if _owed.size() > 2 else 1.0)
+				var at: Vector3 = w.contact + Vector3.UP * water.depth[i]
+				_splash.burst(at, vel, side, water.plunge)
+				if _owed.size() == 2:
+					_splash.burst(at, vel, -side, water.plunge)
+	if speed > 7.0 and int(Settings.values["camera"]) != 3:
+		_splash.splash_lens(water.share * clampf((speed - 7.0) / 14.0, 0.0, 1.0), dt)
 
 func _process(dt: float) -> void:
 	_draw_puffs(dt)
@@ -655,6 +692,10 @@ func _fill_skids(into: ArrayMesh, n: int) -> void:
 
 func _mark(i: int, w: RefCounted, at: Vector3, loose: bool, slip: float, body: Transform3D, speed: float) -> void:
 	var a := clampf((slip - 0.25) * 0.75, 0.0, 0.62) if not loose else clampf(speed * 0.05, 0.0, 0.34)
+	# Tyres that come out of the water leave a dark, wet track that fades out.
+	var damp: float = water.wet[i] * 0.42 if water != null else 0.0
+	var is_wet := damp > a
+	a = maxf(a, damp)
 	if a <= 0.02 or speed < 0.6:
 		_drawing[i] = 0
 		return
@@ -671,7 +712,7 @@ func _mark(i: int, w: RefCounted, at: Vector3, loose: bool, slip: float, body: T
 	if gap < 0.32 + speed * 0.006:
 		return
 	if gap < 3.5:
-		var c := Color(0.025, 0.025, 0.028) if not loose else _rut
+		var c := Color(0.05, 0.05, 0.055) if is_wet else Color(0.025, 0.025, 0.028) if not loose else _rut
 		_quad(_last[i] - _last_half[i], _last[i] + _last_half[i], p - half, p + half, _last_a[i], a, c)
 	_last[i] = p
 	_last_half[i] = half

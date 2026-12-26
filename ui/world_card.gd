@@ -7,7 +7,7 @@ static func big(w: Dictionary, action: Callable) -> Button:
 	var b := _button(action)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	b.custom_minimum_size = Vector2(300, 200)
+	b.custom_minimum_size = Vector2(240, 200)
 	var v := VBoxContainer.new()
 	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	v.add_theme_constant_override("separation", 0)

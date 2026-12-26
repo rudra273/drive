@@ -17,6 +17,8 @@ var timer: RefCounted
 var timing := false
 ## The race going on (game/race.gd), or null.
 var race: Node3D
+## The journey going on (game/journey.gd), or null.
+var journey: RefCounted
 ## Without touch controls there are no pedals to look at, so small bars show the inputs instead.
 var touch := false
 
@@ -67,6 +69,17 @@ var _net := MeshInstance2D.new()
 var _route := MeshInstance2D.new()
 var _open_me := Layer.new()
 var _open_rival := Layer.new()
+var _guide := MeshInstance2D.new()
+var _spot := Layer.new()
+var _goal := Layer.new()
+var _arrow := Layer.new()
+var _aboard := Layer.new()
+var _goal_w := 600.0
+var _goal_seen := -1
+var _goal_dist := ""
+var _goal_hold := -1.0
+var _aboard_text := ""
+var _goal_tick := 0.0
 var _zoom := ZOOM_NEAR
 var _view := Transform2D()
 var _t := 0.0
@@ -90,8 +103,16 @@ func _ready() -> void:
 	_open_me.painter = _draw_me
 	_rival.painter = _draw_rival
 	_open_rival.painter = _draw_rival
-	for l: Layer in [_dial, _speed, _bars, _lamps, _lap, _delta, _map]:
+	_goal.painter = _draw_goal
+	_arrow.painter = _draw_arrow
+	_aboard.painter = _draw_aboard
+	_spot.painter = _draw_spot
+	for l: Layer in [_dial, _speed, _bars, _lamps, _lap, _delta, _map, _goal, _aboard]:
 		add_child(l)
+	_goal.add_child(_arrow)
+	_goal.hide()
+	_aboard.hide()
+	_spot.hide()
 	for i in 5:
 		for into: Array in [[_dots, _map], [_open_dots, _frame]]:
 			var dot := Layer.new()
@@ -107,7 +128,7 @@ func _ready() -> void:
 	_frame.hide()
 	add_child(_frame)
 	var m := RoadMap.material(8.0, 5.0, 17.0)
-	for n: Node2D in [_net, _route, _open_rival, _open_me]:
+	for n: Node2D in [_net, _route, _guide, _spot, _open_rival, _open_me]:
 		if n is MeshInstance2D:
 			n.material = m
 		_frame.add_child(n)
@@ -182,6 +203,18 @@ func set_race(r: Node3D) -> void:
 		_open_dots[i].visible = _dots[i].visible
 	layout()
 
+## Next goal, way and distance. null puts the display back.
+func set_journey(j: RefCounted) -> void:
+	journey = j
+	_goal_seen = -1
+	_goal_hold = -1.0
+	_aboard_text = ""
+	_goal_dist = ""
+	for n: CanvasItem in [_goal, _guide, _spot]:
+		n.visible = j != null
+	_aboard.visible = j != null and not str(j.status()).is_empty()
+	layout()
+
 ## Without touch controls the level is a bar under the pedals; with them it is on the button itself.
 func set_nitro_on(on: bool) -> void:
 	_nitro_on = on
@@ -209,6 +242,13 @@ func layout() -> void:
 			_fps.position.y = s.position.y + 216
 		_open_me.position = _frame.size * 0.5
 		_frame.queue_redraw()
+		if journey != null:
+			# Between the map and the row of buttons, above the messages.
+			_goal.position = s.position + Vector2(_frame.size.x + 12.0, 0.0)
+			_goal_w = clampf(s.end.x - UI.GAUGE.x - (50.0 * 3.0 + 16.0) * UI.dp(get_tree()) - 10.0 - _goal.position.x, 380.0, 640.0)
+			_arrow.position = Vector2(34, 31)
+			_aboard.position = s.position + Vector2(0.0, _frame.size.y + 5.0)
+			_fps.position.y = _aboard.position.y + 34
 	elif _map_pts.size() > 2:
 		var box := Rect2(_map_pts[0], Vector2.ZERO)
 		for p in _map_pts:
@@ -229,6 +269,10 @@ func rects(text: String = "Wrong way") -> Dictionary:
 		o["panel"] = Rect2(_lap.position, Vector2(286, 160))
 	if timing:
 		o["delta"] = Rect2(_delta.position + Vector2(-62, 178), Vector2(360, 42))
+	if journey != null:
+		o["goal"] = Rect2(_goal.position, Vector2(_goal_w, 62))
+		if _aboard.visible:
+			o["aboard"] = Rect2(_aboard.position, Vector2(286, 30))
 	message(text, 0.1)
 	o["message"] = Rect2(_msg.position, _msg.get_combined_minimum_size())
 	return o
@@ -238,7 +282,9 @@ func message(text: String, seconds: float = 2.0, color: Color = UI.TEXT) -> void
 		_msg.text = text
 		_msg.add_theme_color_override("font_color", color)
 		_msg.reset_size()
-		_msg.position = Vector2((size.x - _msg.get_combined_minimum_size().x) * 0.5, 84)
+		var wide := _msg.get_combined_minimum_size().x
+		# Under the plate of a journey, whose messages are longer; else in the middle.
+		_msg.position = Vector2(_goal.position.x + (_goal_w - wide) * 0.5 if journey != null else (size.x - wide) * 0.5, 84)
 		_msg.show()
 	_msg_t = seconds
 
@@ -295,6 +341,9 @@ func _process(dt: float) -> void:
 		_net.transform = _view
 		if _route.visible:
 			_route.transform = _view
+		if journey != null:
+			_guide.transform = _view
+			_show_goal(xf, dt)
 	else:
 		_me.position = Vector2(xf.origin.x, xf.origin.z) * _map_scale + _map_off
 		_me.rotation = heading
@@ -325,6 +374,48 @@ func _move_dots() -> void:
 			_open_dots[i].visible = Rect2(Vector2.ZERO, _frame.size).grow(9.0).has_point(at)
 		else:
 			_dots[i].position = Vector2(p.x, p.z) * _map_scale + _map_off
+
+func _show_goal(xf: Transform3D, dt: float) -> void:
+	var j := journey
+	if j.changed != _goal_seen:
+		_goal_seen = j.changed
+		_guide.mesh = j.way
+		_goal.queue_redraw()
+	_spot.visible = j.spot_on
+	if j.spot_on:
+		# On the edge of the map while it is further away.
+		var room := Rect2(Vector2.ZERO, _frame.size).grow(-15.0)
+		var c := _frame.size * 0.5
+		var to := _view * (j.spot as Vector2) - c
+		var k := minf(1.0, minf(room.size.x * 0.5 / maxf(absf(to.x), 0.01), room.size.y * 0.5 / maxf(absf(to.y), 0.01)))
+		_spot.position = c + to * k
+	_arrow.visible = j.aim_on
+	if j.aim_on:
+		var l: Vector3 = xf.affine_inverse() * (j.aim as Vector3)
+		_arrow.rotation = lerp_angle(_arrow.rotation, atan2(l.x, -l.z), 1.0 - exp(-dt * 9.0))
+	if absf(j.hold - _goal_hold) > 0.02 or (j.hold == 0.0 and _goal_hold != 0.0):
+		_goal_hold = j.hold
+		_goal.queue_redraw()
+	_goal_tick -= dt
+	if _goal_tick > 0.0:
+		return
+	_goal_tick = 0.2
+	var d := _far(j.distance)
+	if d != _goal_dist:
+		_goal_dist = d
+		_goal.queue_redraw()
+	if _aboard.visible and j.status() != _aboard_text:
+		_aboard_text = j.status()
+		_aboard.queue_redraw()
+
+## "850 m", "2.4 km", or the same in feet and miles. "" when not known.
+static func _far(m: float) -> String:
+	if m < 0.0:
+		return ""
+	if Settings.values["units_kmh"]:
+		return "%d m" % (int(m / 10.0) * 10) if m < 1000.0 else "%.1f km" % (m / 1000.0)
+	var ft := m * 3.28084
+	return "%d ft" % (int(ft / 50.0) * 50) if ft < 1000.0 else "%.1f mi" % (m / 1609.34)
 
 static func _glass() -> StyleBoxFlat:
 	var b := UI.box(Color(UI.PLATE, 0.62), 12)
@@ -440,6 +531,41 @@ func _draw_delta(n: Node2D) -> void:
 	if _split_t > 0.0:
 		n.draw_style_box(UI.box(UI.PLATE, 4), Rect2(72, 178, 226, 42))
 		n.draw_string(UI.font(600), Vector2(84, 208), _split_text, HORIZONTAL_ALIGNMENT_LEFT, 210, 27, UI.GOOD if _split_good else UI.BAD)
+
+func _draw_goal(n: Node2D) -> void:
+	if journey == null:
+		return
+	n.draw_style_box(UI.box(UI.PLATE, 4), Rect2(0, 0, _goal_w, 62))
+	var f := UI.font(700)
+	var far_w := 128.0 if not _goal_dist.is_empty() else 0.0
+	var room := _goal_w - 78.0 - far_w
+	n.draw_string(f, Vector2(68, 30), _cut(f, journey.title, 29, room), HORIZONTAL_ALIGNMENT_LEFT, room, 29, UI.TEXT)
+	n.draw_string(UI.font(600), Vector2(68, 53), _cut(UI.font(600), journey.line, 20, room), HORIZONTAL_ALIGNMENT_LEFT, room, 20, UI.MUTED)
+	n.draw_string(f, Vector2(_goal_w - 140.0, 42), _goal_dist, HORIZONTAL_ALIGNMENT_RIGHT, 126, 33, UI.ACCENT)
+	if not journey.aim_on:
+		n.draw_circle(Vector2(34, 31), 9.0, UI.ACCENT, true, -1.0, true)
+	if journey.hold > 0.0:
+		n.draw_rect(Rect2(0, 57, _goal_w, 5), Color(UI.INK, 0.8))
+		n.draw_rect(Rect2(0, 57, _goal_w * float(journey.hold), 5), UI.GOOD)
+
+static func _cut(f: Font, text: String, fs: int, room: float) -> String:
+	if f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= room:
+		return text
+	while text.length() > 3 and f.get_string_size(text + "...", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
+		text = text.left(-1)
+	return text + "..."
+
+func _draw_arrow(n: Node2D) -> void:
+	n.draw_colored_polygon(PackedVector2Array([Vector2(0, -23), Vector2(17, 16), Vector2(0, 8), Vector2(-17, 16)]), UI.ACCENT)
+
+func _draw_aboard(n: Node2D) -> void:
+	n.draw_style_box(UI.box(UI.PLATE, 4), Rect2(0, 0, 286, 30))
+	n.draw_string(UI.font(700), Vector2(0, 22), _aboard_text, HORIZONTAL_ALIGNMENT_CENTER, 286, 21, UI.TEXT)
+
+func _draw_spot(n: Node2D) -> void:
+	n.draw_circle(Vector2.ZERO, 13.0, UI.INK, true, -1.0, true)
+	n.draw_circle(Vector2.ZERO, 10.0, UI.ACCENT, true, -1.0, true)
+	n.draw_circle(Vector2.ZERO, 4.0, UI.INK, true, -1.0, true)
 
 func _draw_me(n: Node2D) -> void:
 	n.draw_circle(Vector2.ZERO, 11.0, UI.INK, true, -1.0, true)
