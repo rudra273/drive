@@ -54,7 +54,7 @@ func _run() -> void:
 			while main.state != 1:
 				await process_frame
 		if main.state == 1:
-			main.start_drive("free")
+			await main.start_drive("free")
 		t0 = Time.get_ticks_msec()
 		while main.state != 3:
 			await process_frame

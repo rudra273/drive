@@ -34,7 +34,7 @@ func _run() -> void:
 	await _wait(0.8)
 	var shots: PackedStringArray = opts.shots.split(",")
 	if "preview" in shots:
-		main.start_drive("free")
+		await main.start_drive("free")
 		main.car.reset_to(main.world.respawn_transform(float(opts.get("s", "900"))))
 		main.camera.snap()
 		await _wait(2.5)
@@ -82,7 +82,7 @@ func _run() -> void:
 	quit()
 
 func _drive(mode: String) -> void:
-	main.start_drive(mode)
+	await main.start_drive(mode)
 	while main.state != 3:
 		await process_frame
 	Input.action_press("dr_throttle")

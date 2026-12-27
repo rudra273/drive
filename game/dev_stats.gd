@@ -87,7 +87,7 @@ func _cross() -> void:
 	while _m.state != 1:
 		await get_tree().process_frame
 	_kmh = float(_auto.get("kmh", 120.0))
-	_m.start_drive("free")
+	await _m.start_drive("free")
 	_m.input.active = false
 	var x: Node = _m.crossing
 	var id := str(_auto.cross)
@@ -165,7 +165,7 @@ func _steps() -> void:
 		if st.has("car"): _m.visual.visible = st.car
 		for c in _m.world.get_children():
 			if c is Node3D and st.has("hide"): (c as Node3D).visible = not (str(st.hide) == "all" or str(c.name).containsn(str(st.hide)))
-		if st.get("drive", false): _m.start_drive("free")
+		if st.get("drive", false): await _m.start_drive("free")
 		await get_tree().create_timer(1.0).timeout
 		print("STEP %d %s %s" % [n, _m.world_id, st])
 		await get_tree().create_timer(float(_auto.get("hold", 3.0))).timeout
@@ -176,7 +176,7 @@ func _steps() -> void:
 func _tour(dt: float) -> void:
 	if _m.state == 1:
 		# The spots are along the main route, which Free Roam does not follow.
-		_m.start_drive("trial" if _m.world.has_method("is_open") else "free")
+		await _m.start_drive("trial" if _m.world.has_method("is_open") else "free")
 	if _m.state != 3:
 		return
 	_m.input.active = false

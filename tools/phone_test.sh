@@ -1,5 +1,5 @@
 #!/bin/bash
-# usage: tools/phone_test.sh build | side | run <outdir> [seconds of throttle]
+# usage: tools/phone_test.sh build | side | pack | run <outdir> [seconds of throttle]
 # "run" starts the installed debug build, taps Drive, holds the gas and prints load stages and frame timing.
 P="${PKG:-com.driveodyssey.game}"; cd "$(dirname "$0")/.."
 # Pictures only while the game is in front, never of anything else on the phone.
@@ -8,12 +8,12 @@ case "$1" in
 build)
   HEAVY_MAX=580 tools/heavy.sh godot --headless --export-debug Android builds/drive-odyssey.apk 2>&1 | grep -E "ERROR|SCRIPT|at:" | head -20
   adb install -r --user 0 builds/drive-odyssey.apk 2>&1 | grep -E "Success|Fail|Error" ;;
-side) # "Odyssey TEST", installed next to the real game with its own saves; the export settings are put back afterwards
+side|pack) # "Odyssey TEST", installed next to the real game with its own saves (pack: only built); the export settings are put back afterwards
   K=$(mktemp); cp export_presets.cfg "$K"; trap 'cp "$K" export_presets.cfg; rm -f "$K"' EXIT
   sed -i '' -e '1,50s/unique_name="com.driveodyssey.game"/unique_name="com.driveodyssey.game.test"/' -e '1,50s/package\/name="Drive Odyssey"/package\/name="Odyssey TEST"/' -e '1,50s/armeabi-v7a=true/armeabi-v7a=false/' export_presets.cfg
   rm -f builds/drive-odyssey.apk
   HEAVY_MAX=580 tools/heavy.sh godot --headless --export-debug Android builds/drive-odyssey.apk 2>&1 | grep -E "ERROR|SCRIPT|at:" | head -20
-  adb install -r --user 0 builds/drive-odyssey.apk 2>&1 | grep -E "Success|Fail|Error" ;;
+  [ "$1" = pack ] || adb install -r --user 0 builds/drive-odyssey.apk 2>&1 | grep -E "Success|Fail|Error" ;;
 run)
   O="$2"; T="${3:-14}"; mkdir -p "$O"
   adb shell am force-stop --user 0 $P; adb logcat -c; adb shell am start --user 0 -n $P/com.godot.game.GodotAppLauncher >/dev/null

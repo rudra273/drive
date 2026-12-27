@@ -21,7 +21,7 @@ func _run(a: PackedStringArray) -> void:
 	current_scene = main
 	while main.state != 1:
 		await process_frame
-	main.start_drive("free")
+	await main.start_drive("free")
 	st.set_value("camera", 3)
 	while main.state != 3:
 		await process_frame

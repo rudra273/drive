@@ -20,6 +20,7 @@ const Worlds := preload("res://game/worlds.gd")
 const Vehicles := preload("res://vehicle/registry.gd")
 const Stage := preload("res://game/world_stage.gd")
 const ShaderWarmup := preload("res://game/shader_warmup.gd")
+const ShaderPrep := preload("res://game/shader_prep.gd")
 const Crossing := preload("res://game/crossing.gd")
 const Race := preload("res://game/race.gd")
 const RaceLine := preload("res://game/race_line.gd")
@@ -63,6 +64,8 @@ var water := Water.new()
 var quality: Node = Quality.new()
 ## Drives from one world into the next.
 var crossing: Node = Crossing.new()
+## Gets the shaders of the other worlds ready in the menu.
+var prep := ShaderPrep.new()
 var audio: Node = CarAudio.new()
 var hud: Control = Hud.new()
 var touch: Control = Touch.new()
@@ -144,6 +147,8 @@ func _load() -> void:
 	add_child(_sim)
 	crossing.setup(self)
 	add_child(crossing)
+	prep.setup(self)
+	add_child(prep)
 	vehicle = Vehicles.find(Settings.values["vehicle"])
 	var got := await _fetch([vehicle.scene, vehicle.visual], 0.0, 0.3, "Loading the " + str(vehicle.name).to_lower())
 	if not got and vehicle.id != "car":
@@ -609,6 +614,7 @@ func _on_tier(t: int) -> void:
 	if not _kept.is_empty(): # not while the first world still loads
 		_keep_models()
 		_prepare_shaders()
+		prep.plan(world, t)
 
 func _prepare_shaders() -> void:
 	var shaders := ShaderWarmup.new()
@@ -667,6 +673,7 @@ func to_menu() -> void:
 	_move_car(world.spawn_transform())
 	screens.open("menu")
 	_set_state(State.MENU)
+	prep.plan(world, Settings.tier)
 
 func start_drive(mode: String) -> void:
 	if not await _settled():
@@ -682,6 +689,8 @@ func start_drive(mode: String) -> void:
 	if racing and not await _ready_to_race():
 		racing = false
 	trial = mode == "trial" and vehicle.trial
+	if _is_open and not trial and not racing and prep.near_left() > 0:
+		await _finish_shaders()
 	roam = _is_open and not trial and not racing
 	_mode = "journey" if touring else "race" if racing else "trial" if trial else "free"
 	screens.set_trial(trial, racing, touring)
@@ -726,6 +735,18 @@ func start_drive(mode: String) -> void:
 		_set_state(State.COUNTDOWN)
 	camera.snap()
 	audio.start_engine()
+
+## The player was quicker than the menu's preparations: the worlds behind the exits must be ready before driving off.
+func _finish_shaders() -> void:
+	_set_state(State.LOADING)
+	screens.set_progress(0.0, "Opening the roads")
+	screens.open("loading")
+	var all := prep.near_left()
+	prep.rush = true
+	while prep.near_left() > 0:
+		screens.set_progress(1.0 - float(prep.near_left()) / all, "Opening the roads")
+		await get_tree().process_frame
+	prep.rush = false
 
 ## The rivals' files and the racing line, behind the loading screen the first time. False when something is missing.
 func _ready_to_race() -> bool:
@@ -868,7 +889,7 @@ func depart(id: String) -> void:
 	if id != world_id:
 		await switch_world(id)
 	if state == State.MENU and world_id == id:
-		start_drive("free")
+		await start_drive("free")
 
 # --- journeys --------------------------------------------------------------------------------------------
 
@@ -910,7 +931,7 @@ func start_journey(id: String, afresh: bool = false) -> void:
 			visual.set_indicators(1 if open else 0))
 	journey.finished.connect(func() -> void:
 		_over_t = ROLL_OUT)
-	start_drive("journey")
+	await start_drive("journey")
 
 func _journey_start() -> Transform3D:
 	var from := Journey.begin(journey.def, Settings.journey(journey.def.id))
@@ -1008,6 +1029,7 @@ func _process(dt: float) -> void:
 		return
 	if not _chores.is_empty():
 		(_chores.pop_front() as Callable).call()
+	camera.still = prep.busy()
 	if state == State.MENU:
 		visual.pose_showroom(-0.30, 0.4)
 	else:

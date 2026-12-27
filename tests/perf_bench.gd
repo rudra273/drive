@@ -21,7 +21,7 @@ func _run() -> void:
 		await process_frame
 	for i in 120:
 		await process_frame
-	main.start_drive("free")
+	await main.start_drive("free")
 	for i in 300:
 		await process_frame
 	Input.action_press("throttle") if InputMap.has_action("throttle") else null

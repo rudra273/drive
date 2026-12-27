@@ -37,7 +37,7 @@ func _run() -> void:
 	visual = main.visual
 	await create_timer(1.0).timeout
 	await _save("menu")
-	main.start_drive("free")
+	await main.start_drive("free")
 	while main.state != 3:
 		await process_frame
 	main.hud.visible = false

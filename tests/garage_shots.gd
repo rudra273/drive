@@ -53,7 +53,7 @@ func _garage(id: String) -> void:
 	main.screens.open("menu")
 
 func _start() -> void:
-	main.start_drive("free")
+	await main.start_drive("free")
 	if main._is_open:
 		main._put_car(main._places[int(a.place)].transform)
 	while main.state != 3:

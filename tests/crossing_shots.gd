@@ -20,7 +20,7 @@ func _run() -> void:
 	current_scene = main
 	while main.state != 1:
 		await process_frame
-	main.start_drive("free")
+	await main.start_drive("free")
 	var x: Node = main.crossing
 	var tun: float = main.world.Link.SWAP
 	var e: Dictionary = main.world.exit_by_id(a.exit)

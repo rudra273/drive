@@ -52,7 +52,7 @@ func _run() -> void:
 				await _save(s)
 				main.screens.go_back()
 			"count":
-				main.start_drive("trial")
+				await main.start_drive("trial")
 				await _wait(1.8)
 				await _save(s)
 			_:
@@ -60,7 +60,7 @@ func _run() -> void:
 	quit()
 
 func _drive(s: String) -> void:
-	main.start_drive("trial" if s in ["trial", "results"] else "free")
+	await main.start_drive("trial" if s in ["trial", "results"] else "free")
 	root.get_node("Settings").set_value("camera", {"cockpit": 3, "hood": 2, "far": 1}.get(s, 0))
 	while main.state != 3:
 		await process_frame

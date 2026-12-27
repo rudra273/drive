@@ -23,7 +23,7 @@ func _save(n: String) -> void:
 
 func _s_splash() -> void:
 	await _boot("forest", a.get("vehicle", "car"))
-	main.start_drive("free")
+	await main.start_drive("free")
 	for i in main._places.size():
 		if main._places[i].name == "River Ford":
 			main._put_car(main._places[i].transform)
@@ -65,7 +65,7 @@ func _s_map() -> void:
 	main.screens.open("worlds")
 	await _frames(5)
 	await _save("picker")
-	main.start_drive("free")
+	await main.start_drive("free")
 	await _frames(20)
 	main.pause()
 	await _frames(5)
@@ -76,7 +76,7 @@ func _s_journey() -> void:
 	main.screens.open("journeys")
 	await _frames(5)
 	await _save("journeys")
-	main.start_journey("hill_line")
+	await main.start_journey("hill_line")
 	await _until(func() -> bool: return main.state == 3, 60.0)
 	for i in 120 * 9:
 		await _follow_way(11.0)
@@ -117,7 +117,7 @@ func _s_menu() -> void:
 	main.screens.open("travel")
 	await _frames(5)
 	await _save("travel_map")
-	main.start_journey("long_way")
+	await main.start_journey("long_way")
 	await _until(func() -> bool: return main.state == 3, 60.0)
 	for i in 120 * 6:
 		await _follow_way(14.0)

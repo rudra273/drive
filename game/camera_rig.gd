@@ -13,6 +13,9 @@ var car: RigidBody3D
 var visual: Node3D
 var view := View.CHASE
 var showroom := false
+## The showroom camera comes to rest.
+var still := false
+var _pace := 1.0
 var look_back := false
 ## Horizontal share of the frame covered by menus on the left, so the car stays in the open part.
 var ui_shift := 0.0
@@ -249,7 +252,8 @@ const SHOT_TIME := 13.0
 
 func _showroom(xf: Transform3D, dt: float) -> void:
 	near = 0.1
-	_shot_t += dt
+	_pace = move_toward(_pace, 0.0 if still else 1.0, dt * 2.0)
+	_shot_t += dt * _pace
 	if _shot_t > SHOT_TIME:
 		_shot_t = 0.0
 		_shot = (_shot + 1) % SHOTS.size()

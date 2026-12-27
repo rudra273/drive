@@ -1,7 +1,7 @@
 extends Node3D
 ## Draws one small stand-in for each shader behind the loading screen, with and without headlights, so that nothing is compiled while
-## driving: neither when the lights first go on in a tunnel nor when the next world comes into view (game/crossing.gd).
-## The shaders of worlds that are not loaded yet are in shader_list.json. tests/crossing_test.gd checks it; parts=shaders write=1 renews it.
+## driving, such as when the lights first go on in a tunnel. This is for the world that is loaded. The other worlds get theirs in the
+## menu (shader_prep.gd), from the names in shader_list.json. tests/crossing_test.gd checks it; parts=shaders write=1 renews it.
 
 const LIST := "res://game/shader_list.json"
 const PER_FRAME := 3
@@ -10,6 +10,13 @@ const PER_FRAME := 3
 ## compiling again either.
 static var _held := {}
 static var _done := {} ## "tier key" of all that has been drawn
+static var running := 0
+
+static func is_done(tier: int, key: String) -> bool:
+	return _done.has("%d %s" % [tier, key])
+
+static func mark_done(tier: int, key: String) -> void:
+	_done["%d %s" % [tier, key]] = true
 
 ## What this node needs of a world: "shader path|m or s" (m: drawn as MultiMesh).
 static func shaders_of(world: Node) -> PackedStringArray:
@@ -47,14 +54,9 @@ func run(world: Node3D, camera: Camera3D, tier: int) -> void:
 		return
 	var todo := {}
 	for k in shaders_of(world):
-		if not _done.has("%d %s" % [tier, k]):
+		if not is_done(tier, k):
 			todo[k] = true
-	if world.has_method("exits"):
-		for e: Dictionary in world.exits():
-			if e.available:
-				for k in listed(e.to, tier):
-					if not _done.has("%d %s" % [tier, k]):
-						todo[k] = true
+	running += 1
 	var lamp := SpotLight3D.new()
 	lamp.spot_range = 60.0
 	lamp.spot_angle = 60.0
@@ -68,7 +70,7 @@ func run(world: Node3D, camera: Camera3D, tier: int) -> void:
 		while i < keys.size():
 			var shown: Array[Node] = []
 			for k: String in keys.slice(i, i + PER_FRAME):
-				var n := _stand_in(k)
+				var n := stand_in(k)
 				if n:
 					n.position = Vector3(0.3 * shown.size() - 0.3, 0.0, 3.0) # behind the camera: drawn all the same, see the box below, and never seen
 					add_child(n)
@@ -80,10 +82,11 @@ func run(world: Node3D, camera: Camera3D, tier: int) -> void:
 			for n in shown:
 				n.free()
 	for k: String in todo:
-		_done["%d %s" % [tier, k]] = true
+		mark_done(tier, k)
+	running -= 1
 	queue_free()
 
-func _stand_in(key: String) -> GeometryInstance3D:
+static func stand_in(key: String) -> GeometryInstance3D:
 	var path := key.get_slice("|", 0)
 	var shader := load(path) as Shader if ResourceLoader.exists(path) else null
 	if shader == null:

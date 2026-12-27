@@ -34,7 +34,7 @@ func _run() -> void:
 	quit()
 
 func _start(place: int) -> void:
-	main.start_drive("free")
+	await main.start_drive("free")
 	if place >= 0 and main._is_open:
 		main._put_car(main._places[place].transform)
 	while main.state != 3:
