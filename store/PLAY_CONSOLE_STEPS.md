@@ -10,18 +10,18 @@ Checked against Google's help pages on December 26, 2026. Button names can diffe
 | Item | Google's rule | Ours | Ready? |
 |---|---|---|---|
 | App name | 30 characters max | 13 | Yes |
-| Short description | 80 max | 73 | Yes |
-| Full description | 4,000 max | 1,735 | Yes |
-| Release notes | 500 max | 89 | Yes |
+| Short description | 80 max | 78 | Yes |
+| Full description | 4,000 max | 1,854 | Yes |
+| Release notes | 500 max | 272 | Yes |
 | Icon | 512 x 512, 32-bit PNG | `icon_512.png` | Yes |
 | Feature graphic | 1024 x 500, no transparency | `feature_graphic_1024x500.png` | Yes |
-| Phone screenshots | 2 to 8, 16:9, up to 8 MB each | 8 new ones at 1920 x 1080, under 3 MB | Yes (retaken December 26 with the new controls) |
+| Phone screenshots | 2 to 8, 16:9, up to 8 MB each | 8 new ones at 1920 x 1080, up to 3.2 MB | Yes (retaken December 27 for version 1.1.0) |
 | Privacy policy page | Public web page | Live and opens without sign-in | Yes |
 | Privacy policy inside the game | Google asks for a link or text in the app too | **Not in the game** | **No: add before the final app file** |
 | Android version | Must target API 36 | 36 | Yes |
 | Permissions | | Only vibration (checked in the current test APK) | Yes |
-| Download size | 500 MB max for the main part | About 133 MB per phone (from a trial release build) | Yes |
-| App file (`.aab`) | Signed bundle | Not built yet | **Wait for new controls** |
+| Download size | 500 MB max for the main part | About 190 MB per phone (from the 1.1.0 test build; check the number Play Console shows) | Yes |
+| App file (`.aab`) | Signed bundle | The one in `builds/` from December 26 is the old 1.0.0 | **Build again with `tools/release.sh`** |
 
 ## Part A: You can do this now
 
@@ -123,24 +123,23 @@ Go to **Grow users > Store presence > Store listings**.
 - [ ] Phone screenshots: upload the 8 files in `store/screenshots/`, in number order.
 - [ ] Save as draft.
 
-## Part B: Wait for the new controls
+## Part B: Before the final app file
 
-- [ ] New steering wheel, pedals and speedometer finished, and you approve them.
+- [x] New steering wheel, pedals and speedometer finished.
+- [ ] You have played 1.1.0 and approve it.
 - [ ] Privacy policy link added inside the game, for example in Settings.
-- [x] 8 screenshots retaken with the new controls. Retake them if the controls change again.
+- [x] 8 screenshots retaken for 1.1.0. Retake them if the controls change again.
 
 | # | Shot | Picture description (alt text) |
 |---|---|---|
-| 1 | Night City, Old Town | Red supercar driving down a lit city street at night |
-| 2 | Snow Mountains, village | Red supercar in a snowy village below tall mountains |
-| 3 | Desert Canyon | Orange supercar on a desert road by red rock walls |
-| 4 | Tropical Island | Blue supercar on a jungle road with palm trees |
-| 5 | Green Countryside | Red supercar passing stone walls and a village church |
-| 6 | Coast Circuit, viaduct | Orange supercar crossing a coastal viaduct |
-| 7 | Cockpit view | View from the driver's seat with a working dashboard |
-| 8 | Coast Circuit, sunset | Orange supercar on a coast road at sunset |
-
-The cockpit shot is now in daylight on the Coast Circuit. `tests/store_shots.gd` still has the old night version.
+| 1 | Night City | Red supercar driving down a lit city street at night |
+| 2 | Desert Canyon, race | Red supercar chasing rival buggies on a desert road |
+| 3 | Snow Mountains, village | Red supercar in a snowy village below tall mountains |
+| 4 | Forest Trails | Motorcycle on a road through a pine forest |
+| 5 | Hill Town | Touring coach on a steep, winding hill road |
+| 6 | Tropical Island | Blue supercar on a jungle road with palm trees |
+| 7 | Desert Canyon | Desert buggy with a red flag on a desert road |
+| 8 | Night City, cockpit | View from the driver's seat in the city at night |
 
 ## Part C: Build and test the app file
 
@@ -160,7 +159,7 @@ Organization accounts, and personal accounts made before November 13, 2023, can 
 - [ ] Find 15 to 20 people with Android phones. You need 12, so extra people protect you if some leave.
 - [ ] Go to **Test and release > Testing > Closed testing > Manage track**. Add their Google emails, choose countries, add the app file and send it for review.
 - [ ] Send testers the link. Each person must join and stay joined for **14 days in a row**. Anyone in the internal test must leave it first.
-- [ ] Ask them to play all six worlds. Write down their feedback and what you fixed; Google asks about both.
+- [ ] Ask them to play all eight places. Write down their feedback and what you fixed; Google asks about both.
 - [ ] After 14 days, open **Dashboard** and click **Apply for production**. Review usually takes 7 days or less.
 
 ## Part E: Go public
