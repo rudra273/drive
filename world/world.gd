@@ -34,6 +34,15 @@ const TOD := [
 	{"sun": Color(0.95, 0.97, 1.0), "e": 0.22, "gain": 0.55, "amb": 0.88, "exp": 1.0, "fog": 0.00034, "fogc": Color(0.70, 0.74, 0.78), "fe": 1.0, "dark": false, "glint": 0.4, "deep": Color(0.10, 0.23, 0.28), "lamps": 0.0, "scatter": 0.0},
 ]
 
+## Haze per time of day. dust: density at sea level, layer height in metres, density at any height, height of the band in the sky in degrees.
+## fill: [r, g, b, share] of the sky light replaced by a plain colour, which keeps the shade readable.
+const AIR := [
+	{"dust": [0.0004, 60.0, 0.00006, 4.0], "col": Vector3(0.66, 0.78, 0.90), "lit": Vector3(0.90, 0.94, 0.96), "halo": 0.0, "fill": [0.72, 0.82, 0.88, 0.32]},
+	{"dust": [0.0010, 60.0, 0.00011, 7.0], "col": Vector3(0.72, 0.75, 0.80), "lit": Vector3(1.0, 0.84, 0.60), "halo": 0.7, "fill": [0.84, 0.80, 0.76, 0.48]},
+	{"dust": [0.0011, 60.0, 0.00013, 7.0], "col": Vector3(0.56, 0.49, 0.58), "lit": Vector3(1.0, 0.61, 0.37), "halo": 0.7, "fill": [0.70, 0.60, 0.64, 0.52]},
+	{"dust": [0.0014, 80.0, 0.00034, 7.0], "col": Vector3(0.70, 0.745, 0.785), "lit": Vector3(0.74, 0.78, 0.81), "halo": 0.0, "fill": [0.80, 0.84, 0.88, 0.0]},
+]
+
 var track_length := 0.0
 var centerline := Curve3D.new()
 var sun: DirectionalLight3D
@@ -422,7 +431,7 @@ func _apply_tod() -> void:
 	var f: Color = c.fogc
 	_sky_mat.set_shader_parameter("horizon", Vector3(f.r, f.g, f.b) * c.fe)
 	env.ambient_light_energy = c.amb
-	env.ambient_light_sky_contribution = 1.0
+	_apply_air(dir)
 	env.tonemap_exposure = c.exp
 	env.fog_light_color = f
 	env.fog_light_energy = c.fe
@@ -436,6 +445,17 @@ func _apply_tod() -> void:
 	_mats.ocean.set_shader_parameter("glint", c.glint)
 	_mats.props.set_shader_parameter("lamps", c.lamps)
 	_apply_shadow()
+
+func _apply_air(dir: Vector3) -> void:
+	var a: Dictionary = AIR[_tod]
+	if a.fill[3] > 0.0:
+		env.ambient_light_color = Color(a.fill[0], a.fill[1], a.fill[2])
+		env.ambient_light_energy = 1.0
+	env.ambient_light_sky_contribution = 1.0 - float(a.fill[3])
+	_sky_mat.set_shader_parameter("haze", Vector2(1.0 / sin(deg_to_rad(a.dust[3])), a.halo))
+	for m: ShaderMaterial in _lit + [_sky_mat, _mats.backdrop, _mats.ocean] as Array[ShaderMaterial]:
+		m.set_shader_parameter("dust_layer", Vector4(a.dust[0], 1.0 / a.dust[1], 0.0, a.dust[2]))
+		m.set_shader_parameter("dust_col", a.col); m.set_shader_parameter("dust_sun", a.lit); m.set_shader_parameter("to_sun", dir)
 
 func _apply_shadow() -> void:
 	var sd: float = 0.0 if _tod == 3 else TIER[_tier].shadow[_tod]

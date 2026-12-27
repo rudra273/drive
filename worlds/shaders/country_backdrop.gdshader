@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode specular_disabled, shadows_disabled;
 // Far hills beyond the map: the field patchwork goes on, with hedge lines and woods. COLOR.rgb tint, COLOR.a wooded (0 .. 1).
+#define DUST
+#include "ow_common.gdshaderinc"
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable; varying vec3 v_w;
 float h12(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 void vertex() { v_w = VERTEX; }
@@ -12,6 +14,6 @@ void fragment() {
 	vec2 e = min(f, 1.0 - f) * vec2(220.0, 170.0); vec2 fw = fwidth(p); float w = max(fw.x, fw.y); float line = clamp((7.0 - min(e.x, e.y)) / max(w * 0.7, 3.0) + 0.5, 0.0, 1.0) * min(1.0, 14.0 / max(w, 1.0));
 	vec3 wood = vec3(0.17, 0.24, 0.10) * (0.72 + 0.56 * m.b);
 	col = mix(col, wood, line * 0.85); float wd = smoothstep(0.46, 0.54, COLOR.a + (n.b - 0.5) * 0.9 + (m.g - 0.5) * 0.12); col = mix(col, wood, wd);
-	ALBEDO = col * COLOR.rgb * (0.86 + 0.24 * m.g); ROUGHNESS = 1.0;
+	ALBEDO = col * COLOR.rgb * (0.86 + 0.24 * m.g); ROUGHNESS = 1.0; FOG = dust_fog(v_w);
 }
-void light() { DIFFUSE_LIGHT += clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION * LIGHT_COLOR / PI; }
+void light() { DIFFUSE_LIGHT += LAM(clamp(dot(NORMAL, LIGHT), 0.0, 1.0)) * ATTENUATION * LIGHT_COLOR / PI; }

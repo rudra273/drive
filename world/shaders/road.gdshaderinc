@@ -81,6 +81,7 @@ void fragment() {
 	ROUGHNESS = clamp(rough, 0.35, 1.0);
 	SPECULAR = 0.5;
 	METALLIC = 0.0;
+	FOG = air_fog(v_w, CAMERA_POSITION_WORLD);
 #ifdef HIGH
 	TANGENT = normalize(dFdx(VERTEX) * dFdy(UV.y) - dFdy(VERTEX) * dFdx(UV.y)); TANGENT *= sign(dot(TANGENT, dFdx(VERTEX) * dFdx(UV.x) + dFdy(VERTEX) * dFdy(UV.x)) + 1e-9);
 	BINORMAL = normalize(cross(NORMAL, TANGENT));
@@ -94,7 +95,7 @@ void fragment() {
 void light() {
 	float nl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
 	vec3 rad = ATTENUATION * v_sun * LIGHT_COLOR * nl;
-	DIFFUSE_LIGHT += rad / PI;
+	DIFFUSE_LIGHT += rad / PI * (lam(nl) / max(nl, 0.001));
 	vec3 h = normalize(VIEW + LIGHT);
 	float nh = clamp(dot(NORMAL, h), 0.0, 1.0); float lh = clamp(dot(LIGHT, h), 0.0, 1.0);
 	float r2 = ROUGHNESS * ROUGHNESS; float a2 = r2 * r2; float d = nh * nh * (a2 - 1.0) + 1.00001;

@@ -12,6 +12,6 @@ void fragment() {
 	vec3 c = mix(vec3(0.78, 0.775, 0.75), vec3(0.66, 0.12, 0.10), mix(clamp(p / f + 0.5, 0.0, 1.0), 0.5, smoothstep(1.0, 3.0, f)));
 	c *= 0.80 + 0.26 * n.r; c = mix(c, vec3(0.30), smoothstep(0.52, 0.85, n.g) * 0.55);
 	float jt = stripe_(fract(UV.y / 1.5) * 1.5 - 0.02, f); c *= 1.0 - 0.25 * jt;
-	ALBEDO = c; ROUGHNESS = 0.7; SPECULAR = 0.35; AO = sqrt(sh.b);
+	ALBEDO = c; ROUGHNESS = 0.7; SPECULAR = 0.35; FOG = air_fog(v_w, CAMERA_POSITION_WORLD); AO = sqrt(sh.b);
 }
-void light() { DIFFUSE_LIGHT += clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION * v_sun * LIGHT_COLOR / PI; }
+void light() { DIFFUSE_LIGHT += lam(clamp(dot(NORMAL, LIGHT), 0.0, 1.0)) * ATTENUATION * v_sun * LIGHT_COLOR / PI; }

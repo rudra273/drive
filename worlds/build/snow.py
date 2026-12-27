@@ -110,7 +110,12 @@ strm = T(17, 12, gorge + 5 * (f2 - .5)) * (gs < 1190); forest = forest * (1 - T(
 # masks for snow_terrain: rock, dirty snow, forest (tints the distance beyond the trees), ice
 trk = w.R[w.IX][..., 10] > 0; w.gravel[:] = np.clip(T(6., .5, w.E + 2.5 * (f2 - .5)) * ~over * np.where(trk, .12, .9) + T(3, 0, np.hypot(X - 137, Z - 524) - 25) * .5, 0, 1); w.sand[:] = forest; w.cover[:] = np.maximum(ice * T(1.02, .97, lk), strm); hf = w.H.astype(np.float32); ridge = np.clip((hf - blur2(hf, 3.)) * .22 + (hf - blur2(hf, 9.)) * .05, -.45, .5)
 w.rock[:] = T(.76, 1.16, blur2(sl.astype(np.float32), .8) * (.72 + .42 * f1) + ridge * 1.5 + .22 * (f2 - .5)) * (1 - strm) * np.where(over & (back > 0), 1, T(2, 9, w.E)); w.surface[:] = SURF['grass']
-w.info.update(strata=[[.36, .37, .39], [.33, .34, .36], [.39, .395, .405], [.345, .35, .37], [.37, .37, .38], [.41, .41, .42]], strata_h=17., tod={"3": dict(amb=1.25, e=.34, gain=.72, exp=1.38, fog=.00013, fogc=[.70, .75, .81])}, base_layers=[4, 4], verge_col=[.66, .68, .71], dirt_col=[.70, .725, .76], shaders=dict(terrain="snow_terrain", road="snow_road", cliff="snow_cliff", backdrop="snow_backdrop"))
+w.info.update(strata=[[.36, .37, .39], [.33, .34, .36], [.39, .395, .405], [.345, .35, .37], [.37, .37, .38], [.41, .41, .42]], strata_h=17., dust=True, dust_floor=70., tod={ # thin, dry air: blue in the distance, gold only round a low sun; shade stays cold
+    "0": dict(e=.86, dust=[.0006, 90., .00009, 4.], dust_col=[.66, .77, .90], dust_sun=[.90, .94, .97], fog=.0001, fogc=[.66, .77, .90], fill=[.66, .78, .94, .34]),
+    "1": dict(sun=[1., .78, .50], e=1.02, gain=.78, scatter=.2, fog=.0002, fogc=[.80, .78, .78], fill=[.66, .74, .90, .48], dust=[.0014, 80., .00016, 7.], dust_col=[.66, .74, .86], dust_sun=[1., .84, .62], halo=.7, rays=.30),
+    "2": dict(sun=[1., .58, .42], e=.80, scatter=.25, fog=.0002, fogc=[.60, .52, .60], fill=[.52, .56, .76, .52], dust=[.0015, 80., .0002, 7.], dust_col=[.50, .52, .70], dust_sun=[1., .62, .46], halo=.7, rays=.22),
+    "3": dict(amb=1.22, e=.34, gain=.72, exp=1.36, fog=.00013, fogc=[.70, .75, .81], dust=[.0009, 90., .00013, 6.], dust_col=[.70, .755, .815], dust_sun=[.74, .785, .83]),
+    "4": dict(e=.26, amb=.78, dust=[.0010, 80., .00016, 5.], dust_col=[.08, .105, .17], dust_sun=[.12, .145, .21], fogc=[.08, .105, .17])}, base_layers=[4, 4], verge_col=[.66, .68, .71], dirt_col=[.70, .725, .76], shaders=dict(terrain="snow_terrain", road="snow_road", cliff="snow_cliff", backdrop="snow_backdrop"))
 # ------------------------------------------------------------------ 5. village
 KJ = json.load(open(os.path.join(WORLDS, "kit_nature", "kit.json")))['pieces']
 def kit(n, ranges, solid=True, name=None, use=slice(None), **k):

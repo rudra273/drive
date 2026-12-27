@@ -1,9 +1,10 @@
 shader_type spatial;
 render_mode shadows_disabled;
 // Lagoon and open sea. Opaque: the sand bed is looked up in the ground colour map and dimmed by the water above it, so there is no blending cost.
+#define DUST
+#include "ow_common.gdshaderinc"
 uniform sampler2D waves : filter_linear_mipmap, repeat_enable; uniform sampler2D water_map : hint_default_white, filter_linear, repeat_disable; // depth / 16 m
 uniform sampler2D macro_tex : hint_default_white, filter_linear_mipmap, repeat_disable; // colour of the bed
-uniform sampler2D light_map : hint_default_white, filter_linear, repeat_disable; uniform vec4 sun_sel = vec4(1.0, 0.0, 0.0, 0.0);
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable; uniform vec3 deep = vec3(0.012, 0.165, 0.30); uniform vec3 shallow = vec3(0.055, 0.60, 0.62); uniform float glint = 1.0; uniform float calm = 0.0; uniform float shade = 1.0;
 varying vec3 v_w; varying float v_sun;
 void vertex() { v_w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
@@ -23,13 +24,14 @@ void fragment() {
 	bed *= 0.94 + ca * 0.55 * smoothstep(0.1, 0.7, depth) * smoothstep(5.0, 1.5, depth) * smoothstep(120.0, 20.0, dist);
 	vec3 through = exp(-path * vec3(0.62, 0.20, 0.165)); vec3 body = mix(deep, shallow, exp(-depth * 0.17)) * mix(0.90, 1.10, texture(noise_tex, p * 0.0014).r);
 	vec3 col = bed * through + body * (1.0 - exp(-path * vec3(0.55, 0.26, 0.24)));
+	col *= 1.0 + 0.34 * smoothstep(1.8, 0.1, depth) * inside * (1.0 - calm); // the thin water over the sand is the brightest strip of the beach
 	// foam: a thin wash line, two or three waves rolling in, and white water where the reef breaks the swell
 	vec4 fz = texture(noise_tex, p * 0.052 + n1 * 0.03 + vec2(t * 0.008, 0.0)); vec4 fy = texture(noise_tex, p * 0.21 + n1 * 0.05); float lace = fz.g * 0.6 + fy.g * 0.4; float swash = 0.16 + 0.11 * sin(t * 0.55 + texture(noise_tex, p * 0.004).r * 14.0);
 	float wash = smoothstep(swash + 0.14, swash, depth) * smoothstep(0.30, 0.58, lace + 0.30 * smoothstep(0.05, swash, depth));
 	float ph = fract(depth * 0.85 + t * 0.075 + fz.r * 0.35 + texture(noise_tex, p * 0.006).r * 1.5); float roll = smoothstep(0.72, 0.97, ph) * smoothstep(1.0, 0.985, ph) * smoothstep(1.05, 0.40, depth) * smoothstep(0.36, 0.60, lace) * (1.0 - calm);
 	float surf = smoothstep(0.95, 0.5, depth) * smoothstep(0.52, 0.72, lace) * 0.10;
-	float foam = clamp((wash * 0.9 + roll * 0.85 + surf) * inside, 0.0, 1.0) * mix(1.0, 0.55, smoothstep(300.0, 1500.0, dist)) * (1.0 - calm * 0.8);
-	ALBEDO = mix(col, vec3(0.90, 0.93, 0.93), foam) * shade; ROUGHNESS = mix(mix(0.09, 0.24, smoothstep(100.0, 3000.0, dist)), 0.9, foam); SPECULAR = mix(0.50, 0.2, smoothstep(0.35, 0.0, depth)); METALLIC = 0.0;
+	float foam = clamp((wash * 1.05 + roll * 0.85 + surf) * inside, 0.0, 1.0) * mix(1.0, 0.55, smoothstep(300.0, 1500.0, dist)) * (1.0 - calm * 0.8);
+	ALBEDO = mix(col, vec3(0.90, 0.93, 0.93), foam) * shade; ROUGHNESS = mix(mix(0.09, 0.24, smoothstep(100.0, 3000.0, dist)), 0.9, foam); SPECULAR = mix(0.50, 0.2, smoothstep(0.35, 0.0, depth)); METALLIC = 0.0; FOG = dust_fog(v_w);
 }
 void light() {
 	float nl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0); DIFFUSE_LIGHT += (nl * 0.62 + 0.22) * ATTENUATION * mix(0.6, 1.0, v_sun) * LIGHT_COLOR / PI; vec3 h = normalize(VIEW + LIGHT); float nh = clamp(dot(NORMAL, h), 0.0, 1.0); float a = ROUGHNESS * ROUGHNESS + 0.012; float a2 = a * a; float d = nh * nh * (a2 - 1.0) + 1.0;

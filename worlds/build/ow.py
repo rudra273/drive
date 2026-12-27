@@ -13,7 +13,7 @@ class World(Structures):
     fixed_places = False      # place_on() measures from the junctions as they were before exits were added
     coarse = None       # (metres from any road, steps of 1 cm): stores the ground out there in larger height steps. Saves data, moves it by half a step
     def __init__(s, id, seed=1, suns=None):
-        s.id = id; s.rs = np.random.RandomState(seed); s.net = Net(); s.tiles = Tiles(); s.soups = []; s.strips = []; s.X, s.Z = grid_xz(); s.t0 = time.time(); s.suns = suns or SUNS; s.places = []; s.kinds = []; s.water = []; s.cliff_zone = np.zeros((N, N), bool); s.tunnels = []; s.covers = []; s.lamps = []; s.occ = None; s.ext = []; s.exits = []
+        s.id = id; s.rs = np.random.RandomState(seed); s.net = Net(); s.tiles = Tiles(); s.soups = []; s.strips = []; s.X, s.Z = grid_xz(); s.t0 = time.time(); s.suns = suns or SUNS; s.places = []; s.views = {}; s.kinds = []; s.water = []; s.cliff_zone = np.zeros((N, N), bool); s.tunnels = []; s.covers = []; s.lamps = []; s.occ = None; s.ext = []; s.exits = []
         s.dir = os.path.join(WORLDS, id); os.makedirs(s.dir, exist_ok=True); s.info = dict(id=id, tint_rock=[1, 1, 1], strata=[], base_layers=[0, 1], layers=[2, 3, 4], water=[], tod={}, backdrop_haze=1.0)
         s.rock = np.zeros((N, N), np.float32); s.gravel = np.zeros((N, N), np.float32); s.sand = np.zeros((N, N), np.float32); s.cover = np.zeros((N, N), np.float32); s.color = np.full((N, N, 3), .4, np.float32); s.surface = np.full((N, N), 3, np.uint8); s.pool = None; s.backdrop_mesh = None; s.cliff_cols = []
     def log(s, *a): print("[%5.1fs]" % (time.time() - s.t0), *a, flush=True)
@@ -267,7 +267,7 @@ class World(Structures):
         d['tubes'] = [dict(o=o.tolist(), u=[u[0], u[1]], hl=hl, hw=hw, g=tg, h=th_) for o, u, r, hl, hw, tg, th_, _ in s._tube_boxes()]
         d['soups'] = [dict(surface=q['surface'], f=np.asarray(q['f'], float).reshape(-1, 3)) for q in s.soups]; d['strips'] = s.strips; d['tiles'] = s.tiles.pack({'cliff': 'nc'}); d['water'] = s.water; d.update(dict(streams=list(s.streams)) if len(s.streams) else {}); d['covers'] = s.covers
         d['places'] = []
-        for nm, x, z, t in s.places: d['places'].append(dict(name=nm, pos=[x, s.surface_height(x, z), z], dir=[float(t[0]), float(t[1])]))
+        for nm, x, z, t in s.places: d['places'].append(dict(name=nm, pos=[x, s.surface_height(x, z), z], dir=[float(t[0]), float(t[1])], **(dict(view=[float(v) for v in s.views[nm]]) if nm in s.views else {})))
         if s.backdrop_mesh: s._backdrop_over_exits(); d['backdrop'] = s.backdrop_mesh
         K = []; tot = 0
         for k in s.kinds:

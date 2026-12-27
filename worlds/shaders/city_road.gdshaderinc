@@ -1,6 +1,7 @@
 render_mode diffuse_lambert;
 // Roads and junctions. UV: signed metres from the centre line, metres along the road. UV2: half width, class index + stop-line flags (.25 start, .5 end).
 // COLOR r: distance to the junction mouth (0 .. .5 from the start, 1 .. .5 from the end, 24 m), g: 1 inside a junction, b: solid centre line / junction edge line, a: dust, 1 = indoors.
+#define DUST
 #include "ow_common.gdshaderinc"
 uniform sampler2D asphalt : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D asphalt_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -82,7 +83,7 @@ void fragment() {
 			} else { float t = smoothstep(0.0, 0.5, x + (nf.g - 0.5) * 0.8); if (A.w < 0.5 || A.w > 1.5) col = mix(col, verge_col * gfar * mix(0.85, 1.1, nm.r), t); col = mix(col, mac * gfar, smoothstep(0.9, 2.2, x + (nm.g - 0.5) * 1.6)); rough = mix(rough, 1.0, t); nk *= 1.0 - t; }
 		}
 	}
-	ALBEDO = col; ROUGHNESS = clamp(rough, 0.35, 1.0); SPECULAR = 0.5; METALLIC = 0.0;
+	ALBEDO = col; ROUGHNESS = clamp(rough, 0.35, 1.0); SPECULAR = 0.5; METALLIC = 0.0; FOG = dust_fog(v_w);
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 #ifdef HIGH
 	if (nk > 0.0) { vec3 dn = texture(asphalt_n, v_w.xz * 0.25).xyz * 2.0 - 1.0; NORMAL = normalize((VIEW_MATRIX * vec4(normalize(wn + vec3(dn.x, 0.0, -dn.y) * nk * (1.0 - smoothstep(10.0, 45.0, dist)) * (1.0 - 0.6 * paint)), 0.0)).xyz); }
@@ -93,15 +94,16 @@ void fragment() {
 #ifndef LOW
 		if (wet > 0.0) { // one read of the pool map where the mirrored ray reaches lamp height
 			vec3 vd = normalize(v_w - cam_pos); vec3 rn = normalize(vec3((nf.r - 0.5) * 0.016, 1.0, (nf.b - 0.5) * 0.016)); vec3 rd = reflect(vd, rn);
-			vec3 pl = max(textureLod(pool_map, map_uv(v_w + rd * (9.0 / max(rd.y, 0.035))), 0.0).rgb - 0.42, 0.0); float fr = 0.05 + 0.95 * pow(1.0 - clamp(-dot(vd, rn), 0.0, 1.0), 4.0);
-			EMISSION += pl * fr * wet * lamps * mix(0.55, 1.0, nz.g) * mix(1.0, 0.35, step(hw, al)) * (1.0 - indoor);
+			vec3 pl = max(textureLod(pool_map, map_uv(v_w + rd * (9.0 / max(rd.y, 0.035))), 0.0).rgb - 0.34, 0.0); float fr = 0.05 + 0.95 * pow(1.0 - clamp(-dot(vd, rn), 0.0, 1.0), 4.0);
+			EMISSION += dust_col * fr * wet * 0.45 * lamps * (1.0 - indoor); // damp asphalt mirrors the glow over the street
+			EMISSION += pl * 1.25 * fr * wet * lamps * mix(0.55, 1.0, nz.g) * mix(1.0, 0.35, step(hw, al)) * (1.0 - indoor);
 		}
 #endif
 	}
 	AO = mix(lm.a, 0.35, indoor);
 }
 void light() {
-	float nl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0); vec3 rad = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? v_sun : 1.0) * LIGHT_COLOR * nl; DIFFUSE_LIGHT += rad / PI;
+	float nl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0); vec3 rad = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? v_sun : 1.0) * LIGHT_COLOR * nl; DIFFUSE_LIGHT += rad / PI * (LAM(nl) / max(nl, 0.001));
 	vec3 h = normalize(VIEW + LIGHT); float nh = clamp(dot(NORMAL, h), 0.0, 1.0); float lh = clamp(dot(LIGHT, h), 0.0, 1.0); float r2 = ROUGHNESS * ROUGHNESS; float a2 = r2 * r2; float d = nh * nh * (a2 - 1.0) + 1.00001;
 	SPECULAR_LIGHT += rad / PI * min(a2 / (d * d * max(0.1, lh * lh) * (r2 * 4.0 + 2.0)), 9.0) * (0.035 + 0.965 * pow(1.0 - lh, 5.0));
 }

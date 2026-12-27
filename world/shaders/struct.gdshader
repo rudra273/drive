@@ -13,7 +13,7 @@ void fragment() {
 	vec3 d = texture(ground, vec3(UV, 6.0 - stone)).rgb * DET;
 	float n = texture(noise_tex, vec2(UV.x * 0.13, UV.y * 0.5)).r;
 	vec3 c = d * mix(vec3(0.615, 0.605, 0.585), vec3(0.545, 0.515, 0.47), stone) * COLOR.r * mix(0.84, 1.10, n);
-	ALBEDO = c; ROUGHNESS = 0.9; SPECULAR = 0.25;
+	ALBEDO = c; ROUGHNESS = 0.9; SPECULAR = 0.25; FOG = air_fog(v_w, CAMERA_POSITION_WORLD);
 	AO = mix(mix(sqrt(sh.b), 1.0, 0.4), 0.35, COLOR.g);
 	EMISSION = c * vec3(1.0, 0.86, 0.62) * COLOR.g * 0.75;
 }

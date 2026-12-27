@@ -6,11 +6,11 @@ const HALF := 1536.0
 const MATS := ["facade", "street", "cutout"]
 ## near: full detail, mid: LOD 1 instead of LOD 2, furn: street furniture, leaf: leaves and wire (metres to the cell)
 const TIER := [
-	{"near": 20.0, "mid": 20.0, "furn": 90.0, "leaf": 50.0},
+	{"near": 4.0, "mid": 14.0, "furn": 46.0, "leaf": 40.0},
 	{"near": 75.0, "mid": 260.0, "furn": 260.0, "leaf": 200.0},
 	{"near": 120.0, "mid": 380.0, "furn": 380.0, "leaf": 300.0},
 ]
-const SIZE := [64.0, 128.0, 384.0]
+const SIZE := [64.0, 128.0, 384.0, 768.0]
 var w: OpenWorld
 var _names: Array
 var _src: Array = []       ## per piece: [lod][material] -> [vertices, normals, uv, uv2, colour, index] or null
@@ -20,11 +20,12 @@ var _bx: PackedFloat32Array
 var _bs: PackedFloat32Array
 var _fi: PackedInt32Array
 var _fx: PackedFloat32Array
-var _cells: Array[Dictionary] = [{}, {}, {}]   ## level 0: 64 m, 1: 128 m, 2: 384 m. key -> cell
+var _cells: Array[Dictionary] = [{}, {}, {}, {}]   ## level 0: 64 m, 1: 128 m, 2: 384 m, 3: 768 m (Low and Medium: four quiet 384 m cells in one draw). key -> cell
 var _solid: Dictionary = {}
 var _solid_at := Vector2i(-99, -99)
 var _mats: Dictionary = {}
 var _halo: MultiMeshInstance3D
+var _halo_buf: PackedFloat32Array
 var _tier := 1
 var _pos := Vector3(1e9, 0, 0)
 var _jobs: Dictionary = {}   ## task id -> [cell, lod, result]
@@ -33,6 +34,7 @@ func setup(world: OpenWorld, d: Dictionary) -> void:
 	w = world
 	var kit: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(K + "kit.json"))
 	for m: String in ["facade", "facade_low", "street", "cutout", "halo"]: _mats[m] = load(kit.materials[m])
+	for m: String in ["facade", "facade_low", "street", "cutout"]: w._lit.append(_mats[m]) # haze
 	_names = d.names
 	for n: String in _names:
 		var tint: Array = d.tint.get(n, [])      # parked cars: body shape and paint
@@ -56,7 +58,7 @@ func setup(world: OpenWorld, d: Dictionary) -> void:
 		for q: Dictionary in e.colliders: c.append([q.type, Vector3(q.pos[0], q.pos[1], q.pos[2]), Vector3(q.size[0], q.size[1], q.size[2]) if q.type == "box" else Vector2(q.radius, q.height)])
 		_col.append(c)
 	_bi = d.bi; _bx = d.bx; _bs = d.bs; _fi = d.fi; _fx = d.fx
-	for lv in 3:
+	for lv in 4:
 		var s: float = SIZE[lv]; var g: Dictionary = _cells[lv]
 		for i in _bi.size(): _cell(g, lv, s, _bx[i * 6], _bx[i * 6 + 1], _bx[i * 6 + 2]).b.append(i)
 		if lv < 2:
@@ -64,7 +66,7 @@ func setup(world: OpenWorld, d: Dictionary) -> void:
 		for k: int in g: g[k].y /= g[k].n
 	# the two coarse levels are built once, on all cores
 	var todo := []
-	for lv: int in [1, 2]: for k: int in _cells[lv]: todo.append([_cells[lv][k], lv, {}])
+	for lv: int in [1, 2, 3]: for k: int in _cells[lv]: todo.append([_cells[lv][k], lv, {}])
 	var work := func(i: int) -> void: _merge(todo[i][0], todo[i][1], todo[i][2])
 	var id := WorkerThreadPool.add_group_task(work, todo.size(), -1, true)
 	while is_inside_tree() and not WorkerThreadPool.is_group_task_completed(id): await get_tree().process_frame
@@ -143,6 +145,18 @@ func _make_halo(kit: Dictionary) -> void:
 	_halo = MultiMeshInstance3D.new()
 	_halo.multimesh = mm; _halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _halo.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_halo)
+	_halo_buf = mm.buffer
+	_halo.custom_aabb = AABB(Vector3(-HALF, -100.0, -HALF), Vector3(HALF * 2.0, 600.0, HALF * 2.0))
+
+## Lamp glows fade out at 420 m: the ones beyond are not drawn. The camera moves up to 8 m and trails the car between two calls.
+func _near_halos() -> void:
+	if _halo == null: return
+	var mm := _halo.multimesh; var st := _halo_buf.size() / maxi(mm.instance_count, 1); var out := PackedFloat32Array(); var n := 0
+	for o in range(0, _halo_buf.size(), st):
+		var x := _halo_buf[o + 3] - _pos.x; var z := _halo_buf[o + 11] - _pos.z
+		if x * x + z * z < 193600.0: out.append_array(_halo_buf.slice(o, o + st)); n += 1
+	out.resize(_halo_buf.size())
+	mm.buffer = out; mm.visible_instance_count = n
 
 # ---------------------------------------------------------------- light and quality
 
@@ -199,12 +213,18 @@ func update(p: Vector3, jump: bool) -> void:
 			break
 	if p.distance_squared_to(_pos) < 64.0: return
 	_pos = p
+	_near_halos()
 	var q: Dictionary = TIER[_tier]
 	var up := maxf(p.y - w.terrain_height(p) - 30.0, 0.0) # high above the city everything is far
+	var whole := {}
+	for kb: int in _cells[3]:
+		var g: Dictionary = _cells[3][kb]
+		whole[kb] = _tier < 2 and maxf(_dist(g, p), up) >= q.mid
+		_show(g, 3 if whole[kb] else -1, 0.0)
 	for ka: int in _cells[2]:
 		var a: Dictionary = _cells[2][ka]
 		var da := maxf(_dist(a, p), up); var split: bool = da < q.mid
-		_show(a, -1 if split else 2, da)
+		_show(a, -1 if split or whole[(a.j / 2) * 64 + a.i / 2] else 2, da)
 		for bj in 3: for bi in 3:
 			var b: Variant = _cells[1].get((a.j * 3 + bj) * 64 + a.i * 3 + bi)
 			if b == null: continue

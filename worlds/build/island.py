@@ -86,8 +86,14 @@ blk = np.clip(smoothstep(9, 3, bw) + smoothstep(.25, .45, rocky) * smoothstep(46
 w.surface[:] = np.where(blur2(sandy, 1.) > .5, SURF['sand'], SURF['grass']); w.surface[(w.rock > .6)] = SURF['gravel']; w.surface[E < 9] = SURF['gravel']
 w.sea(0., deep=(.010, .135, .26), shallow=(.012, .405, .45), shader="island_water")
 LK = 216. ; a = np.linspace(0, 2 * np.pi, 29)[:-1]; w.lake(LK, [(C[0] + 98 * np.cos(t), C[1] + 98 * np.sin(t)) for t in a], deep=(.02, .17, .16), shallow=(.08, .42, .36))
-w.info.update(base_layers=[0, 1], strata=[[.38, .35, .33], [.27, .255, .25], [.45, .41, .375], [.31, .285, .275], [.50, .40, .335], [.34, .32, .31]], tint_rock=[.96, .93, .91], strata_h=3.6, verge_col=[.50, .43, .32], dirt_col=[.50, .37, .26])
-w.info["tod"].update({"1": dict(fill=[.92, .90, .84, .5]), "2": dict(fill=[.74, .70, .74, .5])})      # the woods went nearly black with a low sun
+w.info.update(base_layers=[0, 1], strata=[[.38, .35, .33], [.27, .255, .25], [.45, .41, .375], [.31, .285, .275], [.50, .40, .335], [.34, .32, .31]], tint_rock=[.96, .93, .91], strata_h=3.6, verge_col=[.50, .43, .32], dirt_col=[.50, .37, .26], dust=True, dust_floor=0., shaders=dict(terrain="desert_terrain", road="hills_road", cliff="desert_cliff", backdrop="desert_backdrop"))
+# clear sea air: a thin veil that only the distance shows, with a warm halo when the sun is low; the shade is filled because the woods went nearly black
+w.info["tod"].update({
+    "0": dict(e=.88, dust=[.00045, 40., .00007, 3.], dust_col=[.66, .80, .91], dust_sun=[.90, .95, .96], fog=.00012, fogc=[.66, .80, .91], fill=[.72, .84, .84, .38]),
+    "1": dict(sun=[1., .82, .56], e=1.12, gain=.80, scatter=.2, fog=.0002, fogc=[.84, .77, .68], fill=[.86, .82, .74, .52], dust=[.0012, 40., .00013, 7.], dust_col=[.72, .76, .80], dust_sun=[1., .85, .60], halo=.7, rays=.30),
+    "2": dict(sun=[1., .56, .32], e=.95, scatter=.25, fog=.0002, fogc=[.68, .52, .50], fill=[.72, .60, .64, .55], dust=[.0013, 40., .00016, 7.], dust_col=[.58, .50, .60], dust_sun=[1., .60, .36], halo=.7, rays=.20),
+    "3": dict(dust=[.0012, 60., .0004, 7.], dust_col=[.70, .76, .79], dust_sun=[.75, .80, .81], fog=.0005, fogc=[.70, .76, .79]),
+    "4": dict(e=.36, amb=.95, dust=[.0009, 40., .00014, 5.], dust_col=[.07, .095, .15], dust_sun=[.11, .13, .19], fogc=[.07, .095, .15])})
 if MAP_ONLY:
     e = w.edge("B2", "H2")
     for s_ in (16, 26): P, t, b = w.net.at(e, np.array([float(s_)])); print("B2", P, b, [(q, round(float(w.ground(P[0, 0] + rgt(t[0])[0] * q, P[0, 2] + rgt(t[0])[1] * q)) - P[0, 1], 2), round(float(samp(E, P[0, 0] + rgt(t[0])[0] * q, P[0, 2] + rgt(t[0])[1] * q)), 1), round(float(samp(w.YR, P[0, 0] + rgt(t[0])[0] * q, P[0, 2] + rgt(t[0])[1] * q)) - P[0, 1], 2)) for q in (-12, -9, -6.5, -4, 0, 4, 6.5, 9)])
@@ -120,19 +126,19 @@ def col_of(p):
 def kit(name, ranges, lods=None, piece=None, **k):
     p = K[piece or name]; w.kind(name, p["lods"] if lods is None else [p["lods"][i] for i in lods], mat="keep", ranges=ranges, collider=k.pop("collider", col_of(p)), **k)
 P_ = dict(tex=LEAVES, mat="leaf")
-for n in ("palm_a", "palm_b"): kit(n, ((0, 45, 420), (30, 80, 800), (40, 95, 1100))); kit(n + "_far", ((34, 420), (56, 800), (72, 1100)), lods=(1, 2), piece=n, density=(.75, 1, 1))
+for n in ("palm_a", "palm_b"): kit(n, ((0, 45, 420), (20, 74, 800), (34, 90, 1100))); kit(n + "_far", ((28, 400), (34, 740), (50, 1050)), lods=(1, 2), piece=n, density=(.75, 1, 1))
 def palms(n, prob, step, sizes):
     """scatter, then split: palms beside a road get the detailed mesh"""
     k = [q for q in w.kinds if q["name"] == n][0]; m = len(k["rows"]); T = w.scatter(n, prob, step=step, road=3.2, slope_max=.7, sizes=sizes, tilt=.25, sink=.25); r_ = k["rows"].pop(); c = samp(np.minimum(E, w.Dall), r_[:, 0], r_[:, 2]) < 15; k["rows"].append(r_[c]); [q for q in w.kinds if q["name"] == n + "_far"][0]["rows"].append(r_[~c]); print("  %s: %d beside roads" % (n, c.sum())); return T
-kit("tree_broad", ((30, 520), (56, 1000), (70, 1200)), lods=(1, 2), density=(.7, 1, 1)); kit("palm_short", ((0, 26, 110), (0, 60, 220), (24, 90, 320)), shadow=False)
-w.kind("areca", [clump("frond", 9, (.75, 1.25), 2.9, .95, .42, 3, 5), clump("frond", 5, (.8, 1.2), 2.9, 1.1, .42, 2, 6)], ranges=((0, 55), (32, 100), (50, 160)), shadow=False, density=(.6, 1, 1), params=dict(tint=[.95, 1.0, .85]), **P_)
+kit("tree_broad", ((22, 480), (32, 900), (42, 1150)), lods=(1, 2), density=(.7, 1, 1)); kit("palm_short", ((0, 26, 110), (0, 60, 220), (24, 90, 320)), shadow=False)
+w.kind("areca", [clump("frond", 9, (.75, 1.25), 2.9, .95, .42, 3, 5), clump("frond", 5, (.8, 1.2), 2.9, 1.1, .42, 2, 6)], ranges=((0, 52), (26, 95), (40, 150)), shadow=False, density=(.6, 1, 1), params=dict(tint=[.95, 1.0, .85]), **P_)
 w.kind("leafy", [cards("broad", 4, 2.3, 1.75, 3)], ranges=((50,), (95,), (150,)), shadow=False, density=(.6, 1, 1), params=dict(tint=[.92, 1.02, .85]), **P_)
 kit("bush_tropical", ((40,), (75,), (110,)), lods=(0,), shadow=False)
 w.kind("duneg", [cards("beach", 3, 1.25, 1.0, 8, .2)], ranges=((40,), (75,), (120,)), shadow=False, density=(.6, 1, 1), params=dict(tint=[1.02, 1.1, .86]), **P_)
 V_ = "res://world/gen/veg.res:"; RK = dict(tex="rocks", tex_n="rocks_n", params=dict(tint=[.62, .60, .60], sat=.25, gain=1.0))
-for i, (hx, hy, hz) in ((0, (1.1, .40, .52)), (1, (1.12, .92, 1.1))): w.kind("lava%d" % i, [V_ + "rock%d_0" % i, V_ + "rock%d_1" % i], mat="rock", ranges=((0, 130), (38, 260), (44, 420)), collider=[("box", (0, hy * .8, 0), (hx * .8, hy * .8, hz * .8))], **RK)
+for i, (hx, hy, hz) in ((0, (1.1, .40, .52)), (1, (1.12, .92, 1.1))): w.kind("lava%d" % i, [V_ + "rock%d_0" % i, V_ + "rock%d_1" % i], mat="rock", ranges=((0, 120), (20, 220), (26, 360)), collider=[("box", (0, hy * .8, 0), (hx * .8, hy * .8, hz * .8))], **RK)
 # ------------------------------------------------------------------ 6. village and harbour (before the light: houses cast baked shadows)
-HR = ((55, 170, 520), (55, 179, 900), (90, 250, 1300)); taken = []
+HR = ((40, 170, 520), (42, 170, 900), (66, 230, 1300)); taken = []
 for n in ("tropic_a", "tropic_b", "tropic_c", "harbour_shed"): kit(n, HR)
 kit("lighthouse", ((60, 260, 1800), (93, 280, 3000), (130, 380, 4000)))
 def house(kind, x, z, face, scale=1.):
@@ -186,7 +192,7 @@ dune = smoothstep(34, 50, S) * smoothstep(100, 70, S) * (1 - clm) * (H > 1.5) * 
 foot = np.clip(blur2(w.cliff_zone.astype(np.float32), 4.) * 2.5, 0, 1) * (S < 14) * (H > -9) + .8 * smoothstep(8, 5, bw) * (H > -2) + .35 * smoothstep(.3, .6, rocky) * (S < 40) * (H > -4)
 w.scatter("lava1", .42 * foot + .05 * smoothstep(.55, .8, w.rock) * (S > 40), step=6.5, road=5, slope_max=2.5, sizes=(.7, 3.4), power=1.8, tilt=.5, sink=.3); w.scatter("lava0", .4 * foot + .10 * smoothstep(.5, .8, w.rock) * (S > 40) + .05 * clm * land_ * seaward + .15 * high * smoothstep(.5, .65, f2), step=6, road=3.4, slope_max=2.5, sizes=(.5, 2.3), power=1.6, tilt=.8, sink=.12)
 w.cover[:] = np.clip(land_ * (.55 + .5 * f2) * smoothstep(1.2, 2.6, E), 0, 1)
-w.ground_cover("ferns", clump("fern", 5, (.45, .95), .85, .42, .35, 2, 9), range=(0, 26, 36), per_m2=.5, cells=(0,), ucell=1., tex=LEAVES, tint=(.95, 1.02, .85), scale=(.5, 1.35), wind=.5)
+w.ground_cover("ferns", clump("fern", 5, (.45, .95), .85, .42, .35, 2, 9), range=(0, 25, 36), per_m2=.42, cells=(0,), ucell=1., tex=LEAVES, tint=(.95, 1.02, .85), scale=(.5, 1.35), wind=.5)
 w.ground_cover("grass", cards("beach", 2, .95, .62, 4, .3), range=(0, 28, 42), per_m2=1.0, tex=LEAVES, cells=(0,), ucell=1., tint=(.66, .90, .42), scale=(.45, 1.15), wind=1.)
 # soft baked shade under the trees
 cnp = np.zeros((N, N), np.float32); sph = [np.zeros((N, N), np.float32) for _ in range(3)]

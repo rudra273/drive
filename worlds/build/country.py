@@ -112,7 +112,7 @@ nearest_fill()
 KJ = json.load(open(os.path.join(WORLDS, "kit_nature", "kit.json")))['pieces']
 def kit(n, ranges, solid=True, piece=None, first=0, **k):
     p = KJ[piece or n]; cl = [("box", c['pos'], [q / 2 for q in c['size']]) if c['type'] == 'box' else ("cyl", c['pos'], c['radius'], c['height']) for c in p['colliders']] if solid else []; return w.kind(n, p['lods'][first:], mat="keep", ranges=ranges, collider=cl, **k)
-kit("hedge", ((0, 55, 620), (28, 120, 1050), (36, 165, 1500)), shadow=True); kit("wall_stone", ((0, 260), (24, 420), (32, 600)), shadow=False); kit("fence_wood", ((0, 90), (22, 150), (30, 220)), shadow=False); kit("gate", ((100,), (170,), (240,)), shadow=False)
+kit("hedge", ((0, 44, 430), (17, 84, 640), (24, 112, 1050)), shadow=True); kit("wall_stone", ((0, 260), (24, 420), (32, 600)), shadow=False); kit("fence_wood", ((0, 90), (22, 150), (30, 220)), shadow=False); kit("gate", ((100,), (170,), (240,)), shadow=False)
 ROWS = {}; HP = []; TREEP = []; stony = fbm(X / 420, Z / 420, 2, 51) + .9 * T(330, 120, np.hypot(X + 440, Z + 490)) + .35 * T(300, 220, np.hypot(X + 10, Z - 70))
 def row(n, x, z, dx, dz, scale=1., sink=.05, custom=0.):
     """pieces along X that follow the slope lengthwise and stay upright across"""
@@ -212,8 +212,8 @@ for nm in ("VC", "E1", "K1", "N1", "P1", "F1", "HF", "S1", "S2", "L1", "R1", "L2
     nd = w.net.nodes[nm]; cs = [c for c in nd['corners'] if c['th'] < 2.9]
     if cs: c = max(cs, key=lambda c: abs(c['th'] - 1.9) * -1); k = len(c['P']) // 2; p = nd['p'] + c['P'][k] + c['nout'][k] * (2.2 if nm[0] != "V" else 3.0); w.put("signpost", p[0], p[1], np.arctan2(c['nout'][k][0], c['nout'][k][1]) + .4)
 # ------------------------------------------------------------------ 7. trees
-kit("oak", ((0, 24, 750), (22, 72, 1500), (36, 115, 2400)), density=(.8, 1., 1.)); kit("poplar", ((0, 24, 900), (24, 70, 1500), (36, 110, 2200))); kit("orchard", ((0, 24, 380), (20, 60, 700), (30, 95, 900)))
-kit("oak_wood", ((14, 700), (28, 1300), (46, 2200)), piece="oak", first=1, shadow=False, density=(.6, .85, 1.)); kit("oak_road", ((0, 22, 700), (18, 60, 1300), (30, 90, 2200)), piece="oak", density=(.8, 1., 1.)); clearh = np.ones((N, N), np.float32); ways = np.ones((N, N), np.float32)
+kit("oak", ((0, 20, 700), (18, 56, 1300), (26, 80, 2100)), density=(.8, 1., 1.)); kit("poplar", ((0, 22, 800), (20, 58, 1300), (28, 86, 2000))); kit("orchard", ((0, 20, 360), (17, 48, 620), (24, 72, 820)))
+kit("oak_wood", ((9, 600), (18, 1100), (30, 1900)), piece="oak", first=1, shadow=False, density=(.6, .85, 1.)); kit("oak_road", ((0, 16, 600), (9, 42, 1100), (20, 66, 1900)), piece="oak", density=(.8, 1., 1.)); clearh = np.ones((N, N), np.float32); ways = np.ones((N, N), np.float32)
 for h in houses: clearh = np.minimum(clearh, T(h[4] + 4, h[4] + 8, np.hypot(X - h[0], Z - h[1])))
 view = T(420, 330, np.hypot(X + 400, Z + 462)) * T(-.25, .15, ((X + 400) * .70 + (Z + 462) * .71) / (np.hypot(X + 400, Z + 462) + 1))      # nothing tall in front of the viewpoint
 inn = m < 1240; TREES = [w.scatter("oak_wood", np.where(inn, .80, .62 * T(1530, 1440, m) + .1) * (wood > .5) * clearh, step=9., road=17, slope_max=1.3, sizes=(.72, 1.25), tilt=0., sink=.25), w.scatter("oak_road", .85 * (wood > .5) * (E < 17) * clearh, step=9., road=4.6, slope_max=1.3, sizes=(.8, 1.2), tilt=0., sink=.25)]
@@ -229,7 +229,7 @@ def infield(f, P, mg):
     return k
 def grid_in(f, su, sv, mg, jit=0.):
     F = FLD[f]; th = F['k'] * np.pi / 16; u = np.array([np.cos(th), np.sin(th)]); v = np.array([-u[1], u[0]]); x, z = xs[F['px']], zs[F['px']]; a, b = x * u[0] + z * u[1], x * v[0] + z * v[1]; A, B = np.meshgrid(np.arange(a.min(), a.max(), su), np.arange(b.min(), b.max(), sv)); A = A.ravel() + jit * (RS.rand(A.size) - .5); B = B.ravel() + jit * (RS.rand(B.size) - .5); P = A[:, None] * u + B[:, None] * v; return P[infield(f, P, mg)], th
-kit("wheat", ((0, 55), (18, 72), (26, 108)), shadow=False, density=(.8, 1., 1.)); nw = 0
+kit("wheat", ((0, 50), (10, 66), (20, 100)), shadow=False, density=(.8, 1., 1.)); nw = 0
 for i, f in FLD.items():
     if f['t'] == ORCH: P, th = grid_in(i, 7.5, 8.5, 5., .6); w.put("orchard", P[:, 0], P[:, 1], RS.rand(len(P)) * 6.28, RS.uniform(.85, 1.2, len(P)), custom=RS.rand(len(P))); TREES.append(np.c_[P, np.full(len(P), .4)])
     if f['t'] == STUB: P, th = grid_in(i, 27, 21, 9., 7.); w.put("bale", P[:, 0], P[:, 1], RS.rand(len(P)) * 6.28, RS.uniform(.98, 1.12, len(P)), tilt=.8, sink=.04)
@@ -254,19 +254,25 @@ w.color = np.clip(np.dstack([blur2(col.astype(np.float32), .55), KD / 15.]), 0, 
 w.rock = np.maximum(((TY == WHEAT) * 1. + (TY == STUB) * .85 + (TY == YOUNG) * .8) * inside, square).astype(np.float32); w.gravel = np.maximum(grav, square).astype(np.float32); w.sand = np.clip((TY == PLOU) * inside + .8 * T(5.5, 4, DS_) + .85 * ww * T(.25, .6, f2), 0, 1).astype(np.float32)
 cov = np.select([TY == PAST, TY == MEAD, TY == ORCH, TY >= 0], [.30 + .5 * T(.5, .75, f2), .72, .55, 0.], .55); cov = np.maximum(cov, .95 * T(6.5, 4., E) * (vz > 0)); cov = np.maximum(cov, hn * .95); cov = np.where(vz < 0, .25, cov); cov = np.where(ww > .5, .35, cov) * T(1.5, 2.5, E) * (1 - np.clip(grav + square, 0, 1)) * T(4.2, 6, DS_) * T(1., 1.05, lk) * clearh; w.cover = np.clip(cov, 0, 1).astype(np.float32)
 w.surface[:] = SURF['grass']; w.surface[(E < 3.) | (yard > .5) | (square > .5) | (pull > .5)] = SURF['gravel']
-w.info.update(base_layers=[1, 0], layers=[2, 3, 3], strata=[[.5, .48, .42]] * 6, verge_col=[.42, .41, .27], dirt_col=[.60, .50, .37], asphalt=.96, shaders=dict(terrain="country_terrain", backdrop="country_backdrop"))
+w.info.update(base_layers=[1, 0], layers=[2, 3, 3], strata=[[.5, .48, .42]] * 6, verge_col=[.42, .41, .27], dirt_col=[.60, .50, .37], asphalt=.96, dust=True, dust_floor=45., shaders=dict(terrain="country_terrain", backdrop="country_backdrop", road="hills_road", cliff="desert_cliff"))
 w.lightmap[..., 3] = np.maximum(w.lightmap[..., 3], ww * .92)      # inside the wood the sky light keeps most of its strength
-w.info["tod"].update({"1": dict(fill=[1., .98, .90, .6]), "2": dict(fill=[.86, .81, .84, .6])})      # the woods went nearly black with a low sun
+# soft haze in the valley, thickest in the morning and evening; the shade is filled because the woods went nearly black with a low sun
+w.info["tod"].update({
+    "0": dict(e=.88, dust=[.0011, 32., .00014, 4.5], dust_col=[.70, .79, .88], dust_sun=[.92, .93, .90], fog=.0002, fogc=[.70, .79, .88], fill=[.74, .80, .84, .35]),
+    "1": dict(sun=[1., .81, .55], e=1.10, gain=.78, scatter=.25, fog=.0004, fogc=[.80, .76, .68], fill=[.80, .78, .74, .55], dust=[.0030, 28., .00022, 8.], dust_col=[.76, .74, .70], dust_sun=[1., .84, .58], halo=.75, rays=.30),
+    "2": dict(sun=[1., .58, .34], e=.95, scatter=.25, fog=.0004, fogc=[.58, .49, .50], fill=[.62, .57, .62, .55], dust=[.0030, 26., .00026, 7.], dust_col=[.54, .47, .52], dust_sun=[1., .62, .38], halo=.65, rays=.20),
+    "3": dict(dust=[.0022, 45., .0007, 8.], dust_col=[.72, .76, .78], dust_sun=[.77, .80, .80], fog=.0008, fogc=[.72, .76, .78]),
+    "4": dict(e=.36, amb=.95, dust=[.0018, 26., .00022, 6.], dust_col=[.085, .095, .14], dust_sun=[.12, .13, .18], fogc=[.085, .095, .14])})
 cc = w.color; w.color = cc[..., :3]; w.preview(os.path.join(sys.argv[1] if len(sys.argv) > 1 else RAW, "country_map.png")); w.color = cc
 # ------------------------------------------------------------------ 10. verges, flowers, undergrowth
 V = "res://world/gen/veg.res:"; GV = dict(mat="leaf", tex="ground_veg", shadow=False)
 w.kind("verge", [V + "grass_1"], ranges=((32,), (60,), (90,)), params=dict(tint=[1.15, 1.35, .85], sat=.8, cols=[2, 3, 0, 2], ucell=.25, cut=.4), density=(.45, .85, 1.), **GV); w.kind("shrub", [V + "shrub_0"], ranges=((60,), (110,), (170,)), params=dict(tint=[1.0, 1.05, .8], sat=.8, cols=[0, 1, 3, 1], ucell=.25, cut=.4), density=(.5, .85, 1.), **GV)
-kit("flowers", ((26,), (45,), (62,)), solid=False, shadow=False, density=(.5, .85, 1.)); kit("fern", ((22,), (32,), (44,)), first=1, solid=False, shadow=False, density=(.4, .65, .9))
+kit("flowers", ((26,), (45,), (62,)), solid=False, shadow=False, density=(.5, .85, 1.)); kit("fern", ((14,), (24,), (38,)), first=1, solid=False, shadow=False, density=(.4, .5, .9))
 op = (1 - np.clip(square + yard + pull, 0, 1)) * (vz > 2) * T(5, 8, DS_) * (lk > 1.04)
 w.scatter("verge", op * np.maximum(.75 * T(4.2, 2.6, E), .55 * hn * (E > 2) * (TY != PAST)), step=2.6, road=1.1, slope_max=.8, sizes=(.55, 1.15), sink=.05, cap=24000); w.scatter("verge", ((DS_ > 5) & (DS_ < 11)) * .8 + ((lk > 1.01) & (lk < 1.09)) * .9, step=2.6, road=2, slope_max=1.2, sizes=(.8, 1.5), sink=.05)
 fl = T(.52, .68, fbm(X / 42, Z / 42, 2, 73) * .5 + .5); w.scatter("flowers", op * fl * (.75 * T(3.8, 2.4, E) + .35 * hn * (TY >= 0) * (TY != PLOU) + .16 * (TY == MEAD) * (D < 60)), step=2.4, road=1.0, slope_max=.7, sizes=(.6, 1.05), sink=.04, cap=16000)
 w.scatter("shrub", (.10 * (ww > .5) + .32 * ((ww > .1) & (ww < .6)) + .10 * hn) * (D < 260) * op, step=6, road=3.2, slope_max=1., sizes=(.8, 1.9), sink=.08); w.scatter("fern", .65 * (ww > .55) * T(.35, .6, f2) * T(70, 30, D), step=2.7, road=1.6, slope_max=1., sizes=(.7, 1.35), sink=.03)
-w.ground_cover("tufts", V + "grass_1", range=(0, 30, 44), per_m2=2.4, cells=(2, 3), tex="ground_veg", tint=(.88, 1.08, .62), scale=(.17, .42), wind=.8)
+w.ground_cover("tufts", V + "grass_1", range=(0, 28, 42), per_m2=1.7, cells=(2, 3), tex="ground_veg", tint=(.88, 1.08, .62), scale=(.19, .48), wind=.8)
 # ------------------------------------------------------------------ 11. water, bridges, jetty
 an = np.linspace(0, 2 * np.pi, 41)[:-1]; w.lake(WL, [(LC[0] + 175 * 1.16 * np.cos(a), LC[1] + 125 * 1.16 * np.sin(a)) for a in an], deep=(.045, .13, .13), shallow=(.16, .24, .17))
 ss = np.linspace(0, SLEN * .985, 150); c = np.stack([np.interp(ss, np.linspace(0, SLEN, len(ST)), ST[:, i]) for i in (0, 1)], -1); t = np.gradient(c, axis=0); t /= np.linalg.norm(t, axis=1)[:, None]; r = rgt(t); y = slev(ss); Lp = np.vstack([np.c_[c[:, 0] + r[:, 0] * 8.6, y, c[:, 1] + r[:, 1] * 8.6], np.c_[c[:, 0] - r[:, 0] * 8.6, y, c[:, 1] - r[:, 1] * 8.6][::-1]])

@@ -1,5 +1,6 @@
 render_mode specular_disabled;
 // Snow Mountains rock walls with snow on the ledges and blue ice in the clefts. COLOR: rgb = sun visibility per time of day at this height, a = occlusion.
+#define DUST
 #include "ow_common.gdshaderinc"
 #include "strata.gdshaderinc"
 uniform sampler2DArray ground : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -25,8 +26,8 @@ void fragment() {
 	c *= mix(1.0, 0.72 + 0.5 * streak.g, smoothstep(0.6, 0.25, an.y) * 0.8);
 	float ice = smoothstep(0.60, 0.72, streak.b + (big.b - 0.5) * 0.3) * smoothstep(0.55, 0.3, an.y); c = mix(c, vec3(0.50, 0.64, 0.72) * mix(0.8, 1.2, streak.g), ice * 0.75);
 	float sn = smoothstep(0.40, 0.56, wn.y + (a.a - 0.5) * 0.5 + (big.g - 0.5) * 0.35); c = mix(c, texture(macro_tex, map_uv(v_w)).rgb * mix(vec3(1.0), a.rgb * DET, 0.12), sn);
-	c *= mix(vec3(0.90, 0.955, 1.05), vec3(1.0), clamp(sun_of(COLOR.rgb), 0.0, 1.0));
-	ALBEDO = c; AO = COLOR.a; ROUGHNESS = 1.0; SPECULAR = 0.0; v_sun = sun_of(COLOR.rgb);
+	c *= mix(vec3(0.80, 0.915, 1.10), vec3(1.0), clamp(sun_of(COLOR.rgb), 0.0, 1.0));
+	ALBEDO = c; AO = COLOR.a; ROUGHNESS = 1.0; SPECULAR = 0.0; v_sun = sun_of(COLOR.rgb); FOG = dust_fog(v_w);
 	vec3 nn = wn;
 #ifndef LOW
 	vec3 dn = textureGrad(ground_n, vec3(p * 0.16, rock_layer), gx * 0.16, gy * 0.16).xyz * 2.0 - 1.0; nn = normalize(wn + (tu * dn.x + vec3(0.0, 1.0, 0.0) * dn.y) * 1.1 * (1.0 - smoothstep(60.0, 220.0, dist)));
@@ -34,4 +35,4 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(nn, 0.0)).xyz);
 	if (lamps > 0.0) EMISSION = ALBEDO * texture(pool_map, map_uv(v_w)).rgb * lamps * 0.6;
 }
-void light() { DIFFUSE_LIGHT += clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? v_sun : 1.0) * LIGHT_COLOR / PI; }
+void light() { DIFFUSE_LIGHT += LAM(clamp(dot(NORMAL, LIGHT), 0.0, 1.0)) * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? v_sun : 1.0) * LIGHT_COLOR / PI; }

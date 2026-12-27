@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode shadows_disabled;
+#include "air.gdshaderinc"
 uniform sampler2D waves : filter_linear_mipmap, repeat_enable;
 uniform sampler2D sea_map : filter_linear, repeat_disable; // r depth/16 m, g blurred height
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
@@ -33,7 +34,7 @@ void fragment() {
 	foam = clamp(foam * inside + foam * 0.35 * (1.0 - inside), 0.0, 1.0);
 	ALBEDO = mix(body, vec3(0.88, 0.91, 0.91), foam);
 	ROUGHNESS = mix(mix(0.10, 0.24, smoothstep(100.0, 3000.0, dist)), 0.9, foam);
-	SPECULAR = 0.85; METALLIC = 0.0;
+	SPECULAR = 0.85; METALLIC = 0.0; FOG = air_fog(v_w, CAMERA_POSITION_WORLD);
 }
 void light() {
 	float nl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);

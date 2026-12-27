@@ -115,6 +115,6 @@ void fragment() {
 	emi += c * m.g * vec3(1.0, 0.88, 0.70) * 1.5 * lamps * (kind == 3.0 ? 0.0 : 1.0);
 	emi += alb * lamps * (night_amb * 3.0 + lamp_col * wall_l * 0.62);
 	emi += c * v_tint * v_flood * lamps * vec3(1.0, 0.80, 0.55);
-	ALBEDO = alb; EMISSION = emi; ROUGHNESS = 0.85; SPECULAR = 0.0; METALLIC = 0.0;
+	ALBEDO = alb; EMISSION = emi; ROUGHNESS = 0.85; SPECULAR = 0.0; METALLIC = 0.0; FOG = kit_fog(v_w, CAMERA_POSITION_WORLD);
 }
 void light() { DIFFUSE_LIGHT += clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION * LIGHT_COLOR / PI; }

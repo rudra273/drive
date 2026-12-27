@@ -51,8 +51,8 @@
     "res://worlds/kit_hills/mesh/shop_b_2.res"
    ],
    "tris": [
-    338,
-    114,
+    512,
+    168,
     36
    ],
    "colliders": [
@@ -90,8 +90,8 @@
     "res://worlds/kit_hills/mesh/shop_c_2.res"
    ],
    "tris": [
-    678,
-    208,
+    926,
+    288,
     46
    ],
    "colliders": [
@@ -129,8 +129,8 @@
     "res://worlds/kit_hills/mesh/shop_d_2.res"
    ],
    "tris": [
-    320,
-    142,
+    494,
+    196,
     28
    ],
    "colliders": [
@@ -168,8 +168,8 @@
     "res://worlds/kit_hills/mesh/shop_e_2.res"
    ],
    "tris": [
-    180,
-    76,
+    354,
+    130,
     38
    ],
    "colliders": [
@@ -207,8 +207,8 @@
     "res://worlds/kit_hills/mesh/shop_f_2.res"
    ],
    "tris": [
-    290,
-    104,
+    464,
+    158,
     32
    ],
    "colliders": [
@@ -246,8 +246,8 @@
     "res://worlds/kit_hills/mesh/hotel_2.res"
    ],
    "tris": [
-    834,
-    214,
+    1082,
+    294,
     52
    ],
    "colliders": [
@@ -285,8 +285,8 @@
     "res://worlds/kit_hills/mesh/lodge_2.res"
    ],
    "tris": [
-    722,
-    170,
+    970,
+    250,
     50
    ],
    "colliders": [
@@ -324,8 +324,8 @@
     "res://worlds/kit_hills/mesh/house_a_2.res"
    ],
    "tris": [
-    280,
-    92,
+    438,
+    130,
     28
    ],
    "colliders": [
@@ -363,8 +363,8 @@
     "res://worlds/kit_hills/mesh/house_b_2.res"
    ],
    "tris": [
-    244,
-    88,
+    386,
+    126,
     26
    ],
    "colliders": [
@@ -402,8 +402,8 @@
     "res://worlds/kit_hills/mesh/house_c_2.res"
    ],
    "tris": [
-    344,
-    108,
+    606,
+    170,
     34
    ],
    "colliders": [
@@ -441,8 +441,8 @@
     "res://worlds/kit_hills/mesh/bungalow_2.res"
    ],
    "tris": [
-    443,
-    115,
+    633,
+    153,
     32
    ],
    "colliders": [
@@ -872,7 +872,7 @@
     "res://worlds/kit_hills/mesh/tea_row_1.res"
    ],
    "tris": [
-    18,
+    40,
     6
    ],
    "colliders": [],
@@ -880,12 +880,12 @@
     [
      -1.6,
      -0.35,
-     -0.87
+     -0.93
     ],
     [
      1.6,
-     0.87,
-     0.9
+     0.97,
+     0.84
     ]
    ]
   }

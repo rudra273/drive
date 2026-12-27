@@ -42,5 +42,6 @@ void fragment() {
 	ALBEDO = t.rgb * tint * 1.12 * mix(0.62, 1.06, smoothstep(0.15, 0.9, v_y + n.y * 0.22));
 	AO = mix(0.55, 1.0, v_y) * mix(0.7, 1.0, n.y * 0.5 + 0.5);
 	ROUGHNESS = 1.0;
+	FOG = air_fog((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD);
 }
 #include "foliage_light.gdshaderinc"

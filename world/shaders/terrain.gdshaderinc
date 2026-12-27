@@ -120,7 +120,8 @@ void fragment() {
 	AO = sqrt(sh.b);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
+	FOG = air_fog(v_w, CAMERA_POSITION_WORLD);
 }
 void light() {
-	DIFFUSE_LIGHT += clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION * v_sun * LIGHT_COLOR / PI;
+	DIFFUSE_LIGHT += lam(clamp(dot(NORMAL, LIGHT), 0.0, 1.0)) * ATTENUATION * v_sun * LIGHT_COLOR / PI;
 }

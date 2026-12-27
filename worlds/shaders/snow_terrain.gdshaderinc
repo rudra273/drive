@@ -1,5 +1,6 @@
 render_mode diffuse_lambert;
 // Snow Mountains ground. control_tex: r rock, g dirty compacted snow, b forest (tints the land beyond the drawn trees), a ice.
+#define DUST
 #include "ow_common.gdshaderinc"
 #include "strata.gdshaderinc"
 // CDLOD: every patch is the same 8 x 8 grid at some power of two. Heights come from a texture (mip k = level k), vertices morph
@@ -79,23 +80,25 @@ void fragment() {
 		vec3 ic = mix(vec3(0.30, 0.42, 0.50), vec3(0.43, 0.555, 0.62), c2.g) * mix(0.9, 1.1, big.g); ic = mix(ic, vec3(0.78, 0.86, 0.90), cr * 0.75 + 0.12 * mid.b);
 		v_ice = ed * (1.0 - blown); col = mix(col, mix(ic, col * 0.99, blown), ed); rough = mix(1.0, 0.16, v_ice); spec = 0.5 * v_ice;
 	}
-	col *= mix(vec3(0.90, 0.955, 1.05), vec3(1.0), clamp(v_sun, 0.0, 1.0)); // blue shade
+	col *= mix(vec3(0.80, 0.915, 1.10), vec3(1.0), clamp(v_sun, 0.0, 1.0)); // blue shade
 	vec3 nn = wn;
 #ifndef LOW
+	float low = pow(clamp(dot((v_w - cam_pos) / max(dist, 0.01), to_sun), 0.0, 1.0), 5.0) * clamp(v_sun, 0.0, 1.0) * (1.0 - sun_sel.w) * (1.0 - nk) * (1.0 - v_ice); // the crust shines towards a low sun
+	col += dust_sun * low * (0.05 + 0.16 * smoothstep(0.45, 0.75, mid.g * 0.5 + dr.g * 0.5)) * (1.0 - lamps);
 	float nf = (1.0 - nk) * (1.0 - 0.75 * smoothstep(60.0, 420.0, dist)) * (1.0 - v_ice * 0.9);
 	vec3 d1 = texture(ground_n, vec3(wp * vec2(0.012, 0.034), 4.0)).xyz * 2.0 - 1.0; vec2 dn = d1.xy * 0.55;
 	vec3 d2 = texture(ground_n, vec3(wp * vec2(0.07, 0.15) + 0.4, 4.0)).xyz * 2.0 - 1.0; dn += d2.xy * 0.42 * near;
 	vec3 dw = vec3(dn.x * 0.8 + dn.y * 0.6, 0.0, dn.x * 0.6 - dn.y * 0.8); nn = normalize(wn + dw * nf); // back from wind space
 #ifdef HIGH
 	vec3 rn = textureGrad(ground_n, vec3(p * 0.11, 2.0), gx * 0.11, gy * 0.11).xyz * 2.0 - 1.0; nn = normalize(nn + (an.x > an.z ? vec3(0.0, rn.y, rn.x) : vec3(rn.x, rn.y, 0.0)) * nk * 1.2 * (1.0 - smoothstep(80.0, 260.0, dist)));
-	if (dist < 22.0) { vec2 g = floor(v_w.xz * 70.0); float tw = hash12(g + floor(dot(VIEW, vec3(1.0)) * 6.0)); col += step(0.9975, tw) * 0.5 * clamp(dot(lm.rgb, sun_sel.xyz), 0.0, 1.0) * (1.0 - sun_sel.w) * (1.0 - nk) * (1.0 - dist / 22.0); } // sparkle
+	if (dist < 34.0) { vec2 g = floor(v_w.xz * 70.0); float tw = hash12(g + floor(dot(VIEW, vec3(1.0)) * 6.0)); col += step(0.9975 - 0.006 * low, tw) * (0.5 + 0.5 * low) * clamp(dot(lm.rgb, sun_sel.xyz), 0.0, 1.0) * (1.0 - sun_sel.w) * (1.0 - nk) * (1.0 - dist / 34.0); } // sparkle
 #endif
 #endif
 	NORMAL = normalize((VIEW_MATRIX * vec4(nn, 0.0)).xyz);
-	ALBEDO = col; AO = lm.a; ROUGHNESS = rough; SPECULAR = spec;
+	ALBEDO = col; AO = lm.a; ROUGHNESS = rough; SPECULAR = spec; FOG = dust_fog(v_w);
 	if (lamps > 0.0) EMISSION = col * texture(pool_map, muv).rgb * lamps;
 }
 void light() {
-	vec3 rad = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? v_sun : 1.0) * LIGHT_COLOR / PI; DIFFUSE_LIGHT += clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * rad;
+	vec3 rad = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? v_sun : 1.0) * LIGHT_COLOR / PI; DIFFUSE_LIGHT += LAM(clamp(dot(NORMAL, LIGHT), 0.0, 1.0)) * rad;
 	if (v_ice > 0.02) SPECULAR_LIGHT += rad * v_ice * pow(clamp(dot(NORMAL, normalize(VIEW + LIGHT)), 0.0, 1.0), 180.0) * 1.6;
 }

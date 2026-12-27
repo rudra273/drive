@@ -100,7 +100,9 @@ def quay():
                 if len(Q) < 2: continue
                 pr = [(-9., -.35), (-8.2, .0), (-.55, .0), (-.5, .92), (0., .92), (0., -9.)]; mb = MB(); _x = [(.50, .49, .47, 1.), (.62, .60, .57, 1.), (.66, .64, .60, 1.), (.74, .72, .68, 1.), (.46, .45, .43, 1.)]
                 for m in range(5): _extrude(mb, Q, t[k], z, pr[m:m + 2], _x[m], uvs=.8 if m < 4 else 1.1, layer=6. if m < 4 else 5.)
-                w.static('struct', mb, np.floor(Q[len(Q) // 2, [0, 2]] / 512.) * 512. + 256.); w.solid(mb); n += len(Q)
+                kf = np.unique(np.r_[np.arange(0, len(Q), 3), len(Q) - 1]); mf = MB()      # the distance: a third of the points
+                for m in range(5): _extrude(mf, Q[kf], t[k][kf], z[kf], pr[m:m + 2], _x[m], uvs=.8 if m < 4 else 1.1, layer=6. if m < 4 else 5.)
+                w.static('struct', mb, np.floor(Q[len(Q) // 2, [0, 2]] / 512.) * 512. + 256., mf); w.solid(mb); n += len(Q)
             i = j + 1
     w.log("quay %.1f km" % (n * 6 / 1000))
 quay()
@@ -462,10 +464,15 @@ f1 = fbm(X / 120, Z / 120, 3, 71) * .5 + .5; f2 = fbm(X / 26, Z / 26, 3, 72) * .
 w.paint_ground(gcol, (.36, .34, .30), rock_at=(1.0, 1.4)); w.rock *= (1 - paved); w.color = mix(gcol, (.36, .34, .30), w.rock); w.color = mix(w.color, pcol, paved); w.gravel[:] = (1 - paved) * (1 - w.rock); w.sand[:] = 0
 w.surface[:] = np.where(paved > .5, SURF['asphalt'], np.where(w.rock > .6, SURF['gravel'], SURF['grass']))
 w.info["offroad_min"] = 15.      # a blind car in a street meets a facade after about 20 m
-w.info.update(base_layers=[6, 6], layers=[2, 0, 3], wet=1., shaders=dict(road="city_road"), asphalt=.86, tod={"4": dict(amb=.50, e=.14, fog=.0007, fogc=[.120, .098, .122]), "2": dict(lamps=.6)})
+w.info.update(base_layers=[6, 6], layers=[2, 0, 3], wet=1., shaders=dict(terrain="desert_terrain", road="city_road", cliff="desert_cliff", backdrop="desert_backdrop"), asphalt=.86, join_roads=True, dust=True, dust_floor=6., tod={ # city air: blue-grey by day, gold down the avenues, a warm violet glow over the lamps
+    "0": dict(e=.90, dust=[.0009, 70., .00012, 5.], dust_col=[.68, .77, .86], dust_sun=[.88, .91, .93], fog=.0002, fogc=[.68, .77, .86], fill=[.74, .82, .92, .42]),
+    "1": dict(sun=[1., .80, .52], e=1.10, gain=.80, scatter=.2, fog=.0003, fogc=[.82, .74, .66], fill=[.84, .80, .80, .55], dust=[.0015, 70., .00018, 9.], dust_col=[.72, .70, .72], dust_sun=[1., .80, .54], halo=.8, rays=.34),
+    "2": dict(lamps=.6, sun=[1., .56, .34], e=.92, scatter=.25, fog=.0003, fogc=[.60, .46, .48], fill=[.64, .56, .68, .55], dust=[.0020, 70., .00026, 9.], dust_col=[.48, .42, .54], dust_sun=[1., .58, .36], halo=.8, rays=.22),
+    "3": dict(dust=[.0016, 90., .0004, 8.], dust_col=[.68, .715, .75], dust_sun=[.73, .76, .785], fog=.0005, fogc=[.68, .715, .75]),
+    "4": dict(amb=.56, e=.16, fog=.0007, fogc=[.120, .098, .122], dust=[.0024, 60., .00036, 12.], dust_col=[.215, .165, .195], dust_sun=[.24, .185, .20])})
 # ------------------------------------------------------------------ 10. trees of the park, the ring and the hills
 KN = "res://worlds/kit_nature/mesh/"
-for n, r in (("oak", ((0, 34, 700), (28, 85, 1100), (48, 140, 1500))), ("tree_broad", ((0, 34, 700), (26, 80, 1100), (45, 130, 1500)))): w.kind(n, [KN + n + q for q in ("_0.res", "_1.res", "_imp.res")], mat="keep", colors=True, ranges=r, collider=[("cyl", (0, 1.6, 0), .24, 3.2)], density=(.45, .85, 1.))
+for n, r in (("oak", ((0, 34, 700), (22, 64, 1100), (34, 82, 1500))), ("tree_broad", ((0, 34, 700), (22, 62, 1100), (32, 80, 1500)))): w.kind(n, [KN + n + q for q in ("_0.res", "_1.res", "_imp.res")], mat="keep", colors=True, ranges=r, collider=[("cyl", (0, 1.6, 0), .24, 3.2)], density=(.45, .85, 1.))
 bmask = np.zeros((N, N), np.float32); oi = np.clip((X - RO).astype(int), 0, RN - 1); oj = np.clip((Z - RO).astype(int), 0, RN - 1); inside = (np.abs(X) < 1190) & (np.abs(Z) < 1190); bmask[inside] = (occ[oj, oi] == 3)[inside]; free = (1 - paved) * (WS < -26) * (blur2(bmask, 1.6) < .04) * (w.rock < .5)
 wood = smoothstep(.35, .65, fbm(X / 90, Z / 90, 3, 91) * .5 + .5); belt = (RS < -10) & ~inpark; hill = (RS > 26) & (RS < 420); bank = (np.abs(Z - 183) < 125) & (np.abs(X - 80) < 930)
 w.scatter("oak", free * (inpark * (.14 + .34 * wood) + belt * ~bank * .34 + bank * .16 + hill * (.35 + .45 * wood)), step=11.5, road=6.5, slope_max=1.6, sizes=(.7, 1.15), tilt=.1, sink=.15)
@@ -474,7 +481,7 @@ w.structures(rails=False)
 # ------------------------------------------------------------------ 11. places and output
 w.place_on("Central Avenue", "F7", "F6", .25); w.place_on("Grand Circle", "F3", "XN", .4); w.place_on("Diagonal", "H6", "G5", .25); w.place_on("Old Town", "J5", "J4", .2); w.place_on("Riverside", "E7", "F7", .3); w.place_on("Park Drive", "B5", "PM", .3); w.place_on("East Bridge", "I8", "I7", .25); w.place_on("Harbour", "RE7", "RE8", .72)
 def back(x, z): h = base(np.clip(x, -1536, 1536), np.clip(z, -1536, 1536)) + hills(x, z); return np.where(water(x, z) > -10, -40., h)
-w.backdrop(back, lambda x, z, y, ny: np.broadcast_to(np.array([.24, .29, .16]), y.shape + (3,)))
+w.backdrop(back, lambda x, z, y, ny: np.broadcast_to(np.array([.24, .29, .16]), y.shape + (3,)), rings=11)
 names = sorted(set([b[0] for b in B] + [f[0] for f in FX]))
 for k in ('hatch', 'saloon', 'van'):
     c = [f for f in FX if f[0] in TINT and TINT[f[0]][0] == 'body_' + k and abs(f[1] - 612) < 8]; print('parked', k, [tuple(np.round(f[1:], 1)) for f in c[:3]])

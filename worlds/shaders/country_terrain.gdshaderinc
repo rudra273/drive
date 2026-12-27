@@ -1,4 +1,5 @@
 render_mode specular_disabled;
+#define DUST
 #include "ow_common.gdshaderinc"
 // Green Countryside: terrain.gdshaderinc with field rows, bare soil and paving instead of rock walls.
 // CDLOD: every patch is the same 8 x 8 grid at some power of two. Heights come from a texture (mip k = level k), vertices morph
@@ -75,7 +76,7 @@ void fragment() {
 	vec3 dn = mix(texture(ground_n, vec3(p * 0.31, base_layers.x)).xyz, texture(ground_n, vec3(p * sc, id)).xyz, t) * 2.0 - 1.0;
 	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(wn + vec3(dn.x, 0.0, -dn.y) * mix(0.8, 1.2, t) * (1.0 - smoothstep(35.0, 130.0, dist) * 0.95)), 0.0)).xyz);
 #endif
-	ALBEDO = col; AO = lm.a; ROUGHNESS = 1.0; SPECULAR = 0.0;
+	FOG = dust_fog(v_w); ALBEDO = col; AO = lm.a; ROUGHNESS = 1.0; SPECULAR = 0.0;
 	if (lamps > 0.0) EMISSION = col * texture(pool_map, muv).rgb * lamps;
 }
-void light() { DIFFUSE_LIGHT += clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? v_sun : 1.0) * LIGHT_COLOR / PI; }
+void light() { DIFFUSE_LIGHT += LAM(clamp(dot(NORMAL, LIGHT), 0.0, 1.0)) * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? v_sun : 1.0) * LIGHT_COLOR / PI; }

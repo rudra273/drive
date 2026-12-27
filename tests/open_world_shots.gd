@@ -3,8 +3,9 @@ extends SceneTree
 ## tools/heavy.sh godot --resolution 1600x720 -s res://tests/open_world_shots.gd -- id=desert q=2 time=1 out=/dir [only=0,3,aerial] [at=x/z/yaw[/height[/pitch]]] [car=1] [brk=1]
 ## fix=1: the fixed comparison views in FIXED (on the road, in the lane, chase camera), for before and after pictures.
 ## exit=-60,-15,40,250,530,40r: on the drive out of the first exit, metres from the tunnel mouth, r = coming back in.
+## info=/file.json: try other values of the world's info (tod, dust, shaders ...), kinds or covers without baking.
 ## Views: every places() entry from chase-camera height, then `aerial`. only= picks by index or name part. q= and time= take lists. yaw 0 = north (-Z), 90 = east.
-var a := {"id": "desert", "q": "2", "time": "", "only": "", "at": "", "out": "user://shots", "car": "1", "brk": "0", "fix": "0", "tm": "", "exit": ""}
+var a := {"id": "desert", "q": "2", "time": "", "only": "", "at": "", "out": "user://shots", "car": "1", "brk": "0", "fix": "0", "tm": "", "exit": "", "info": ""}
 ## name, x, z, heading (degrees, 0 = north, 90 = east), optional "off" = stand on the ground there, not on the road
 const FIXED := {"desert": [
 	["reel", 455.0, 42.0, 72.0], ["straight_east", -150.0, 693.0, 87.0], ["straight_west", 180.0, 668.0, 267.0], ["canyon_north", 445.0, 190.0, 5.0],
@@ -22,6 +23,14 @@ func _run() -> void:
 	var w := WorldRegistry.create(a.id) as OpenWorld
 	if w == null: w = OpenWorld.new(); w.world_id = a.id # not in the menu (selftest)
 	root.add_child(w)
+	var held: Resource = null
+	if a.info != "": # the engine gets the same cached resource
+		held = load("res://worlds/%s/world.res" % a.id); var o: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(a.info))
+		for k: String in o:
+			if k == "tod": for t: String in o.tod: held.d.info.tod[t] = o.tod[t]
+			elif k in ["kinds", "covers"]: # {"oak": {"ranges": [...]}}
+				for q: Dictionary in held.d[k]: if o[k].has(q.name): q.merge(o[k][q.name], true)
+			else: held.d.info[k] = o[k]
 	var tiers: Array = Array((a.q as String).split(",")).map(func(x: String) -> int: return x.to_int())
 	var times: Array = Array((a.time as String).split(",")).map(func(x: String) -> int: return x.to_int()) if a.time != "" else [WorldRegistry.find(a.id).get("default_time", 0)]
 	w.set_quality(tiers[0]); w.set_time_of_day(times[0])
@@ -100,9 +109,11 @@ func _frame() -> void:
 
 func _breakdown(w: Node3D) -> void:
 	var g := {}
+	var kind := {}
+	for l: Dictionary in w._layers: for n: Node in l.nodes: kind[n] = "%s_%d" % [w._d.kinds[l.k].name, l.l]
 	for n: GeometryInstance3D in w.find_children("*", "GeometryInstance3D", true, false):
 		if not n.visible: continue
-		var k := "own"
+		var k: String = kind.get(n, "own")
 		for m: String in w._mats: if w._mats[m] == n.material_override: k = m
 		if not g.has(k): g[k] = []
 		g[k].append(n)

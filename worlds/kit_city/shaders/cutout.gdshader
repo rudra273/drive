@@ -11,7 +11,7 @@ void fragment() {
 	if (t.a < 0.42 || edge < 0.13) discard;
 	vec3 a = t.rgb * COLOR.rgb;
 	ALBEDO = a; EMISSION = a * lamps * (night_amb * 3.0 + lamp_col * lamp_wall(v_w.y - NODE_POSITION_WORLD.y, v_w) * 0.50);
-	ROUGHNESS = 0.8; SPECULAR = 0.0;
+	ROUGHNESS = 0.8; SPECULAR = 0.0; FOG = kit_fog(v_w, CAMERA_POSITION_WORLD);
 	if (!FRONT_FACING) NORMAL = -NORMAL;
 }
 void light() { float d = dot(NORMAL, LIGHT); DIFFUSE_LIGHT += (clamp(d, 0.0, 1.0) * 0.8 + clamp(0.4 - 0.4 * d, 0.0, 1.0) * 0.45) * ATTENUATION * LIGHT_COLOR / PI; }

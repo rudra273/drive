@@ -3,9 +3,10 @@ extends SceneTree
 ## Physics: HEAVY_MAX=120 tools/heavy.sh godot --headless --fixed-fps 120 -s res://tests/open_world_test.gd -- id=desert
 ## Budgets: HEAVY_MAX=120 tools/heavy.sh godot --resolution 1600x720 -s res://tests/open_world_test.gd -- id=desert parts=budget
 ## tod=<0-4> measures budgets at another time of day; sunlight (0) costs more than overcast.
+## car=<vehicle id> draws that vehicle in front of the camera as in play and counts it; tier=<0-2> measures one level only.
 ## args: id=, parts=geo,drive,exits,budget (default geo,drive,exits; budget needs a window), turns=<junction runs of the real car, default 12>
 const LIMIT := [[120, 90], [250, 140], [450, 200]] ## k triangles, draws per tier
-var a := {"id": "desert", "parts": "geo,drive,exits", "turns": "12", "v": "0", "tod": ""} ## v=1 lists every bad sample
+var a := {"id": "desert", "parts": "geo,drive,exits", "turns": "12", "v": "0", "tod": "", "car": "", "tier": ""} ## v=1 lists every bad sample
 var w: OpenWorld
 var fails := 0
 var space: PhysicsDirectSpaceState3D
@@ -467,12 +468,24 @@ func _budget() -> void:
 			pts.append(x.translated_local(Vector3(2, 0.05, 0)))
 	for i in 14: pts.append(w.respawn_transform(w.track_length * i / 14.0))
 	for i in 10: pts.append(w.road_transform(Vector3(rng.randf_range(-1300, 1300), 20, rng.randf_range(-1300, 1300)), Vector3(rng.randf() - 0.5, 0, rng.randf() - 0.5)))
+	for e in w.exits(): # every 25 m of the road from each exit into the world, both ways: what a drive through the tunnel sees
+		var at: Vector3 = (e.portal as Transform3D) * w.Link.at(-10.0).origin; var go: Vector3 = (e.portal as Transform3D).basis.z
+		for i in 32:
+			var r: Dictionary = w.nearest_road(at + go * 25.0); var d: Vector3 = r.dir; d = d * (1.0 if d.dot(go) >= 0.0 else -1.0); at = r.pos; go = d
+			for sg: float in [1.0, -1.0]: pts.append(w.road_transform(at, d * sg))
+	var car: Node3D = null
+	if a.car != "":
+		for e in VehicleRegistry.LIST: if e.id == a.car: car = (load(e.visual) as PackedScene).instantiate()
+		root.add_child(car); car.set_headlights(int(a.tod) in [2, 4])
 	w.set_time_of_day(int(a.tod) if a.tod != "" else int(WorldRegistry.find(a.id).get("default_time", 0)))
 	for q in 3:
+		if a.tier != "" and str(q) != a.tier: continue
 		w.set_quality(q)
+		if car: car.set_quality(q)
 		var tr: Array[float] = []; var dr: Array[float] = []; var wt := Vector3.ZERO; var wd := Vector3.ZERO
 		for x in pts:
 			var pos := x * Vector3(0, 2.1, 6.2)
+			if car: car.global_transform = x
 			cam.global_transform = Transform3D(Basis.looking_at((x * Vector3(0, 0.95, -2) - pos).normalized()), pos)
 			for i in 5: await process_frame; RenderingServer.force_draw(false)
 			var t := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0; var d := float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
@@ -480,4 +493,4 @@ func _budget() -> void:
 			if dr.is_empty() or d > dr.max(): wd = x.origin
 			tr.append(t); dr.append(d)
 		var mt: float = tr.max(); var md: float = dr.max(); tr.sort(); dr.sort()
-		check(mt <= LIMIT[q][0] and md <= LIMIT[q][1], "budget %s" % ["low", "medium", "high"][q], "%d views, triangles median %dk max %dk of %dk at %s, draws median %d max %d of %d at %s, shadow pass included, car not" % [pts.size(), tr[tr.size() / 2], mt, LIMIT[q][0], wt.round(), dr[dr.size() / 2], md, LIMIT[q][1], wd.round()])
+		check(mt <= LIMIT[q][0] and md <= LIMIT[q][1], "budget %s" % ["low", "medium", "high"][q], "%d views, triangles median %dk max %dk of %dk at %s, draws median %d max %d of %d at %s, shadow pass included, %s" % [pts.size(), tr[tr.size() / 2], mt, LIMIT[q][0], wt.round(), dr[dr.size() / 2], md, LIMIT[q][1], wd.round(), a.car + " included" if car else "car not"])

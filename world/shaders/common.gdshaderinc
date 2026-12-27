@@ -11,3 +11,6 @@ vec2 map_uv(vec3 w) { return w.xz / MAP + 0.5; }
 float baked_sun(vec3 s, float dist) { return s.r * mix(1.0, s.g, rt_shadow > 0.0 ? smoothstep(rt_shadow * 0.55, rt_shadow * 0.95, dist) : 1.0); }
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 float hash12(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+#include "air.gdshaderinc"
+// spreads light over grazing ground, as the open worlds do: a low sun would leave it nearly black in display space
+float lam(float x) { return sqrt(x); }

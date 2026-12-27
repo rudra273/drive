@@ -8,7 +8,7 @@ void fragment() {
 	vec3 t = texture(atlas, UV).rgb;
 	float em = step(0.94, UV.y) * step(0.88, UV.x) * step(UV.x, 0.935);
 	float indoor = em * step(0.75, COLOR.a);
-	ALBEDO = t * COLOR.rgb * (1.0 - em); ROUGHNESS = 0.55; SPECULAR = 0.45; METALLIC = 0.0; AO = mix(v_sh.b, 1.0, 0.5);
+	ALBEDO = t * COLOR.rgb * (1.0 - em); ROUGHNESS = 0.55; SPECULAR = 0.45; METALLIC = 0.0; FOG = air_fog((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD); AO = mix(v_sh.b, 1.0, 0.5);
 	EMISSION = COLOR.rgb * em * (indoor * 3.5 + (1.0 - indoor) * lamps);
 }
 void light() {

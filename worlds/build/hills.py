@@ -186,7 +186,7 @@ w.info.update(base_layers=[1, 0], layers=[2, 3, 3], strata=[[.40, .39, .34], [.3
     "1": dict(sun=[1., .80, .54], e=1.12, gain=.78, scatter=.2, fog=.0003, fogc=[.76, .74, .74], fill=[.74, .74, .76, .55], dust=[.0040, 34., .00026, 9.], dust_col=[.66, .70, .78], dust_sun=[1., .83, .58], halo=.7, rays=.30),
     "2": dict(sun=[1., .58, .36], e=.95, scatter=.25, fog=.0003, fogc=[.56, .50, .56], fill=[.58, .54, .66, .55], dust=[.0030, 34., .00030, 7.], dust_col=[.46, .44, .56], dust_sun=[.98, .62, .42], halo=.6, rays=.15),
     "3": dict(dust=[.0034, 60., .00085, 8.], dust_col=[.74, .78, .80], dust_sun=[.78, .81, .82], fog=.0008, fogc=[.74, .78, .80]),
-    "4": dict(dust=[.0020, 34., .00025, 6.], dust_col=[.075, .085, .125], dust_sun=[.10, .11, .15])})
+    "4": dict(e=.36, amb=.95, dust=[.0020, 34., .00025, 6.], dust_col=[.075, .085, .125], dust_sun=[.10, .11, .15])})
 # ------------------------------------------------------------------ 6. town
 KJ = json.load(open(os.path.join(WORLDS, "kit_nature", "kit.json")))['pieces']; KH = json.load(open(os.path.join(WORLDS, "kit_hills", "kit.json")))['pieces']
 def kit(n, ranges, solid=True, piece=None, first=0, **k):
@@ -319,7 +319,7 @@ for x, z, r in hb: i0, i1, j0, j1 = [int(np.clip((q - ORG) / CELL, 0, N - 1)) fo
 clearh = np.where(OCC, 0, clearh) * T(1.5, 5, PADS)
 vq, vt, vr, vy = VIEW; va = (X - vq[0]) * vr[0] + (Z - vq[1]) * vr[1]; vb = np.abs((X - vq[0]) * vt[0] + (Z - vq[1]) * vt[1]); ea = np.exp(-(np.maximum(vb - 22 - .9 * np.maximum(va, 0), 0) / 25) ** 2) * T(-2, 6, va) * T(420, 260, va); openv = 1 - np.clip(ea, 0, 1)      # nothing in front of the viewpoint
 sqv = (X - SQ[0][0]) * SQ[2][0] + (Z - SQ[0][1]) * SQ[2][1]; sqb = np.abs((X - SQ[0][0]) * SQ[1][0] + (Z - SQ[0][1]) * SQ[1][1]); openv = np.minimum(openv, 1 - T(4, 12, sqv) * T(30 + .4 * np.maximum(sqv, 0), 18 + .3 * np.maximum(sqv, 0), sqb) * T(170, 110, sqv))
-kit("tea_row", ((10, 46), (16, 82), (26, 135)), shadow=False, solid=False)
+kit("tea_row", ((0, 46), (14, 82), (24, 135)), shadow=False, solid=False)
 Hw = w.H; rows = []; mask = (tea > .5) & (D < 125) & (clearh > .8) & (E > 6.8); sl2 = w.slope(); tm = mask.astype(np.float32)
 for ax in (0, 1):      # one bush row piece on every grid line a contour crosses, so the pieces lie exactly on the painted rows
     A = Hw if ax == 0 else Hw.T; M = mask if ax == 0 else mask.T; Gs = sl2 if ax == 0 else sl2.T; a, b = A[:, :-1], A[:, 1:]; gm = (A[2:, 1:-1] - A[:-2, 1:-1]) / 6; gl = (A[1:-1, 2:] - A[1:-1, :-2]) / 6; dom = np.zeros_like(M); dom[1:-1, 1:-1] = (np.abs(gl) >= np.abs(gm)) if ax == 0 else (np.abs(gl) > np.abs(gm)); ok = M[:, :-1] & M[:, 1:] & dom[:, :-1]
@@ -361,12 +361,12 @@ w.water.append(dict(stream, poly=np.vstack([np.c_[pr[:, 0] + v_[0] * b_, y_, pr[
 w.water_level = lambda: np.maximum(np.where(lk < 1.12, WL, -1e3), np.where(sd_ < 9, SL, -1e3))
 kit("fern", ((20,), (32,), (44,)), first=1, solid=False, shadow=False, density=(.4, .7, 1.)); kit("flowers", ((22,), (40,), (55,)), solid=False, shadow=False, density=(.4, .8, 1.)); kit("bush_tropical", ((18, 60), (28, 100), (40, 150)), solid=False, shadow=False, density=(.5, .8, 1.))
 inn = clearh * (tea < .3) * (lk > 1.12) * (sd_ > bw + 1); w.scatter("fern", (.30 * forest + .22 * OCC + .10) * inn * T(30, 14, D), step=3., road=1.9, slope_max=1.5, sizes=(.7, 1.4), sink=.06, cap=11000); w.scatter("flowers", .5 * T(.56, .66, f2) * inn * T(26, 10, D) * (forest < .4), step=2.8, road=1.7, slope_max=.7, sizes=(.6, 1.), sink=.04, cap=6000); w.scatter("bush_tropical", (.34 * forest + .05) * inn * T(70, 30, D), step=5.5, road=2.9, slope_max=1.2, sizes=(.5, 1.15), sink=.1, cap=9000)
-w.cover[:] = np.clip((.65 + .5 * f2) * (1 - .8 * forest) * (tea < .3) * (1 - w.rock) * T(.6, 2.4, w.E) * T(1.06, 1.14, lk) * T(1, 3, PADS) * (1 - pave), 0, 1); w.ground_cover("tufts", V + "grass_1", range=(0, 28, 42), per_m2=2.0, cells=(2, 3), tex="ground_veg", tint=(.86, 1.06, .58), scale=(.17, .44), wind=.8)
+w.cover[:] = np.clip(1.25 * T(.44, .62, fbm(X / 9, Z / 9, 2, 83) * .5 + .5) * (1 - .8 * forest) * (tea < .3) * (1 - w.rock) * T(.6, 2.4, w.E) * T(1.06, 1.14, lk) * T(1, 3, PADS) * (1 - pave), 0, 1); w.ground_cover("tufts", V + "grass_1", range=(0, 28, 42), per_m2=1.9, cells=(2, 3), tex="ground_veg", tint=(1.15, 1.36, .74), scale=(.16, .62), wind=.8)
 w.structures(pier=1000., col=(.62, .60, .55, 1.), parapet=.85, rails=False)
 for (mt, *_), mb in w.tiles.t.items():
     if mt == 'struct': mb.uv2 = [np.where(np.asarray(q) == 6, 5, q).astype(np.float32) for q in mb.uv2]      # stone, not concrete
 # ------------------------------------------------------------------ 10. places, far land
-w.place_on("Hill Town", "TC", "TW", .22, back=False); w.place_on("Bus Stand", "TB", "TE", .30); w.place_on("Tea Factory", "E1", "E2", .72); w.place_on("Misty Falls", "W1", "VP", .37); w.place_on("Ridge View", "VP", "TW", .02); w.place_on("Hairpin Ghat", "V0", "TW", .30); w.place_on("Lake Road", "V2", "V1", .30); w.place_on("Forest Ghat", "EG", "V2", .12)
+w.place_on("Hill Town", "TC", "TW", .22, back=False); w.place_on("Bus Stand", "TB", "TE", .30); w.place_on("Tea Factory", "E1", "E2", .72); w.place_on("Misty Falls", "W1", "VP", .37); w.place_on("Ridge View", "VP", "TW", .02); w.views["Ridge View"] = (-0.9397, 0.3420); w.place_on("Hairpin Ghat", "V0", "TW", .30); w.place_on("Lake Road", "V2", "V1", .30); w.place_on("Forest Ghat", "EG", "V2", .12)
 def back(x, z):
     r = np.hypot(x, z); q = np.maximum(np.abs(x), np.abs(z)); s_ = np.maximum(q / 1960, 1.); ed = np.where(q < 1537, samp(w.H, x, z), blurE(x / s_, z / s_)); a = np.arctan2(-x, z); low_ = np.exp(-((a - .75) / .55) ** 2)
     rg = lambda f, s: 1 - np.abs(noise(x / f, z / f, s)) * 1.6; h = 60 + T(1900, 2900, r) * (150 + 210 * rg(1300, 90) + 60 * rg(420, 91)) * (1 - .62 * low_) + T(3200, 5200, r) * (190 + 260 * rg(2400, 92) + 80 * rg(700, 93)) + T(5600, 9000, r) * (330 + 330 * rg(3600, 94)); k = T(1537, 2500, q); return ed * (1 - k) + h * k

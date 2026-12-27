@@ -30,7 +30,7 @@ void fragment() {
 	else if (v_k > 3.5) e = a * 2.6 * lamps;
 	else if (v_k > 0.5) { e = a * v_g * 1.7; a *= 0.30; }
 	e += a * lamps * (night_amb * 3.0 + lamp_col * lamp_wall(v_w.y - NODE_POSITION_WORLD.y, v_w) * 0.55);
-	ALBEDO = a; EMISSION = e; ROUGHNESS = 0.6; SPECULAR = 0.3;
+	ALBEDO = a; EMISSION = e; ROUGHNESS = 0.6; SPECULAR = 0.3; FOG = kit_fog(v_w, CAMERA_POSITION_WORLD);
 }
 void light() {
 	DIFFUSE_LIGHT += clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION * LIGHT_COLOR / PI;

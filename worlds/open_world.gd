@@ -19,9 +19,9 @@ const SKY_EL := [47.9, 19.1, 7.0, 40.7] ## and its height
 const SKY_AZ := [214.243539663462, 216.123046875, 216.03515625, 241.700288923794] ## sun azimuth in each panorama (world/build/sky.py)
 ## lod0: terrain detail distance. near: static tile detail distance. far: how far static tiles are drawn. dens: scatter and ground cover density.
 const TIER := [
-	{"lod0": 98.0, "near": {"road": 90.0, "cliff": 50.0, "": 90.0}, "far": 4500.0, "shadow": 0.0, "wind": 0.0},
+	{"lod0": 98.0, "near": {"road": 60.0, "cliff": 50.0, "struct": 40.0, "": 90.0}, "far": 4500.0, "shadow": 0.0, "wind": 0.0},
 	{"lod0": 104.0, "near": {"road": 160.0, "cliff": 150.0, "": 180.0}, "far": 6000.0, "shadow": 55.0, "wind": 1.0},
-	{"lod0": 135.0, "near": {"road": 230.0, "cliff": 290.0, "": 300.0}, "far": 6000.0, "shadow": 85.0, "wind": 1.0},
+	{"lod0": 104.0, "near": {"road": 230.0, "cliff": 290.0, "": 300.0}, "far": 6000.0, "shadow": 85.0, "wind": 1.0},
 ]
 ## Same fields as World.TOD (read by the game's effects); sel: channel of the baked light map.
 var TOD: Array[Dictionary] = [
@@ -164,7 +164,10 @@ func places() -> Array[Dictionary]:
 		# lie on the ground: slope along and across
 		var r := Vector3(-dir.z, 0, dir.x)
 		var near := nearest_road(at)
-		if near.dist < near.width * 0.5: o.append({"name": q.name, "transform": _on_road(near, at, dir)}); continue
+		if near.dist < near.width * 0.5: 
+			var x := _on_road(near, at, dir)
+			if q.has("view"): x.basis = Basis(x.basis.y, (-x.basis.z).signed_angle_to(Vector3(q.view[0], 0, q.view[1]), x.basis.y)) * x.basis # a stop that looks away from the road
+			o.append({"name": q.name, "transform": x.orthonormalized()}); continue
 		var a := terrain_height(at + dir * 1.5) - terrain_height(at - dir * 1.5)
 		var b := terrain_height(at - r) - terrain_height(at + r)
 		at.y = terrain_height(at)
@@ -717,6 +720,19 @@ func _build_tiles() -> void:
 			var n := _inst(e.m, m, Vector3(e.pos[0], e.pos[1], e.pos[2]), mat != "road"); n.visible = false
 			if not g.has(k): g[k] = {"mat": mat, "x": int(e.i) / 3 * TILE * 3.0 - HALF, "z": int(e.j) / 3 * TILE * 3.0 - HALF, "far": null, "near": []}
 			g[k].near.append(n)
+		if mat == "road" and _d.info.get("join_roads", false): # towns: the 9 near tiles of a far tile in 3 strips, on Low and Medium
+			for k: int in g:
+				var row := {}
+				for n: MeshInstance3D in g[k].near:
+					var j := int((n.position.z - float(g[k].z)) / TILE)
+					if not row.has(j): row[j] = []
+					row[j].append(n)
+				var strips: Array[MeshInstance3D] = []
+				for j: int in row:
+					var st := SurfaceTool.new(); var o := Vector3(g[k].x + TILE * 1.5, 0, g[k].z + (j + 0.5) * TILE)
+					for n: MeshInstance3D in row[j]: st.append_from(n.mesh, 0, Transform3D(Basis.IDENTITY, n.position - o))
+					strips.append(_inst(st.commit(), m, o, false)); strips[-1].visible = false
+				g[k].strips = strips
 		# four far tiles joined into one mesh for the distance
 		var big := {}
 		for k: int in g:
@@ -733,17 +749,20 @@ func _build_tiles() -> void:
 
 func _update_tiles(c: Vector3) -> void:
 	var q: Dictionary = TIER[_tier]
+	var street: float = 16.0 if _tier == 0 and _d.info.get("join_roads", false) else float(q.near.road) # flat streets can be coarse closer by
 	for g in _big:
 		var any_near := false
 		for t: Dictionary in g.tiles:
 			var dx := maxf(maxf(t.x - c.x, c.x - t.x - TILE * 3.0), 0.0); var dz := maxf(maxf(t.z - c.z, c.z - t.z - TILE * 3.0), 0.0)
 			var d := sqrt(dx * dx + dz * dz)
-			t.is_near = d < q.near.get(t.mat, q.near[""]); t.is_far = d < q.far
+			t.is_near = d < (street if t.mat == "road" else float(q.near.get(t.mat, q.near[""]))); t.is_far = d < q.far
 			if t.is_near: any_near = true
 		var whole: bool = g.node != null and not any_near
 		if g.node != null: g.node.visible = whole
 		for t: Dictionary in g.tiles:
-			for n: MeshInstance3D in t.near: if n.visible != t.is_near: n.visible = t.is_near
+			var joined: bool = _tier < 2 and t.has("strips")
+			for n: MeshInstance3D in t.near: if n.visible != (t.is_near and not joined): n.visible = t.is_near and not joined
+			if t.has("strips"): for n: MeshInstance3D in t.strips: n.visible = t.is_near and joined
 			if t.far != null: t.far.visible = not t.is_near and t.is_far and not whole
 
 # ---------------------------------------------------------------- instanced kinds
@@ -803,7 +822,12 @@ func _build_kinds() -> void:
 				n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if k.shadow and l == 0 and not imp else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				n.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 				add_child(n); nodes.append(n)
-			_layers.append({"k": ki, "l": l, "nodes": nodes, "m": m, "at": Vector2(1e9, 1e9), "col": col, "stride": 20 if col else 16})
+			_layers.append({"k": ki, "l": l, "nodes": nodes, "m": m, "at": Vector2(1e9, 1e9), "col": col, "stride": 20 if col else 16, "fine": not imp and _tris(mesh) >= 40, "tris": _tris(mesh)})
+
+func _tris(m: Mesh) -> int:
+	var n := 0
+	for i in m.get_surface_count(): n += (m as ArrayMesh).surface_get_array_index_len(i) / 3 if m is ArrayMesh else 2
+	return n
 
 ## Kit materials (mat "keep") get the version with the low dust or mist layer, when their kit has one.
 func _dust_shader(m: ShaderMaterial) -> void:
@@ -865,6 +889,9 @@ func _update_layer(l: Dictionary, c: Vector3) -> void:
 		var j0 := maxi(int((c.z - hi - slack + HALF) / KC), 0); var j1 := mini(int((c.z + hi + slack + HALF) / KC), 47)
 		var split := hi > (90.0 if _tier > 0 else 200.0)
 		var dens: float = k.density[_tier]
+		# Detailed meshes with a short range: only the instances near their ring, not the whole 64 m cells. 12 m spare, because layers wait their turn.
+		var pick: bool = l.fine and hi <= 90.0
+		var k1 := (hi + slack + 12.0) * (hi + slack + 12.0); var k0 := maxf(lo - slack - 16.0, 0.0); k0 *= k0
 		for j in range(j0, j1 + 1):
 			for i in range(i0, i1 + 1):
 				if not cells.has(j * 48 + i): continue
@@ -879,7 +906,10 @@ func _update_layer(l: Dictionary, c: Vector3) -> void:
 				var b := _cell_buffer(l.k, j * 48 + i, l.col)
 				if dens < 1.0: b = b.slice(0, int(ceilf(b.size() / l.stride * dens)) * l.stride)
 				var q := 0 if not split else (2 if (j + 0.5) * KC - HALF > c.z else 0) + (1 if (i + 0.5) * KC - HALF > c.x else 0)
-				parts[q].append_array(b)
+				if pick and (far2 > k1 or nx * nx + nz * nz < k0): _append_near(parts[q], b, l.stride, c, k0, k1)
+				else: parts[q].append_array(b)
+	if (parts[1].size() + parts[2].size() + parts[3].size()) > 0 and (parts[0].size() + parts[1].size() + parts[2].size() + parts[3].size()) / l.stride * l.tris < (2500 if _tier == 0 else 5000):
+		for q in 3: parts[0].append_array(parts[q + 1]); parts[q + 1].clear() # so little that one draw is cheaper than leaving out what is behind the camera
 	for q in 4:
 		var n: MultiMeshInstance3D = l.nodes[q]
 		var m: int = parts[q].size() / l.stride
@@ -889,6 +919,16 @@ func _update_layer(l: Dictionary, c: Vector3) -> void:
 			n.multimesh.buffer = parts[q]
 	if l.m != null:
 		l.m.set_shader_parameter("lod_lo", lo); l.m.set_shader_parameter("lod_hi", hi); l.m.set_shader_parameter("lod_last", 1.0 if l.l == k.lods.size() - 1 or rg[l.l + 1] <= hi else 0.0)
+
+## Appends the instances whose squared distance to c lies between k0 and k1, in runs.
+func _append_near(out: PackedFloat32Array, b: PackedFloat32Array, st: int, c: Vector3, k0: float, k1: float) -> void:
+	var from := -1
+	for i in range(0, b.size(), st):
+		var x := b[i + 3] - c.x; var y := b[i + 7] - c.y; var z := b[i + 11] - c.z; var d := x * x + z * z
+		if d < k1 and d + y * y >= k0:
+			if from < 0: from = i
+		elif from >= 0: out.append_array(b.slice(from, i)); from = -1
+	if from >= 0: out.append_array(b.slice(from))
 
 func _slack(hi: float) -> float: return clampf(hi * 0.08, 8.0, 60.0)
 

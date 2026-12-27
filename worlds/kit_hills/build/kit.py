@@ -53,7 +53,10 @@ def two(b, l, hw, dep, fr, sgs, win, roof_tin, h=6.5, hotel=None, bal=True):
     for j, y in enumerate(fl):
         for i in range(int(2 * hw / 2.1)): x = (i + .5) * 2 * hw / int(2 * hw / 2.1); (w[0].win(x, y + .75, 1.25, 1.35, win, l, (WHITE, (.95, .94, .9, 1))) if (i + j) % 3 != 1 or not bal else w[0].door(x, 1., 2.1, DOOR, l, (.42, .62, .60, 1), y=y + .05, step=False))
         if bal and l < 2: w[0].bx(.1, y - .14, 2 * hw - .1, y, 0, 1.0, WHITE, CON, bot=True); rail(b, l, (hw - .12, -.95), (-hw + .12, -.95), y); [rail(b, 1, (s_ * (hw - .12), -.95), (s_ * (hw - .12), 0), y) for s_ in (1, -1)]
-    if l < 2: [w[i].win(dep / 2, y + .8, 1.1, 1.2, win, l, None) for i in (1, 3) for y in fl]; [w[2].win(x, y + .8, 1.1, 1.2, win, l, None) for x in (hw * .6, hw * 1.4) for y in fl]
+    if l < 2: [w[i].win(dep / 2, y + .8, 1.1, 1.2, win, l, None) for i in (1, 3) for y in fl]; [w[2].win(x, y + .8, 1.1, 1.2, win, l, (WHITE, (.95, .94, .9, 1))) for x in (hw * .4, hw * 1., hw * 1.6) for y in fl]
+    if l < 2:
+        dress(b, l, w, h, (.88, .86, .82, 1), 3.55); w[2].door(hw * .5, 1.05, 2.1, DOOR, l, (.44, .52, .46, 1), step=False); w[2].win(hw * 1.4, 1.1, 1.1, 1.1, win, l, (WHITE, (.95, .94, .9, 1)))
+        if h > 8: [w[i].bx(0, 6.55, w[i].w, 6.71, 0, .07, WHITE, (.88, .86, .82, 1)) for i in (1, 2, 3)]
     if hotel is not None: sign(b, w[0], .5, 2 * hw - .5, h - .1, h - .1 + (2 * hw - 1) / 4, hotel, .16, l)
     if roof_tin: gab(w[1], h, 1.7), gab(w[3], h, 1.7), tinroof(b, l, -hw, hw, 0., dep, h, 1.7)
     else:
@@ -68,14 +71,24 @@ def hotel(b, l): two(b, l, 6.2, 9., (S_TEA, S_GEN, SHUT), (3, 6, 15), W_A, False
 def lodge(b, l):
     two(b, l, 5.4, 8., (S_GEN, S_CLO), (8, 14), W_B, True, 9.4)
 # ---------------------------------------------------------------- houses
+def dress(b, l, w, h, c, mid=None):
+    """trim that turns bare walls into built ones: base band, floor band, corner strips, a rain pipe at the back"""
+    for i in (1, 2, 3):
+        q = w[i]; q.bx(0, .0, q.w, .55, 0, .05, WHITE, mul(c, .72))
+        if mid: q.bx(0, mid, q.w, mid + .16, 0, .07, WHITE, c)
+        if not l: [q.bx(a, .55, a + .26, h, 0, .05, WHITE, c) for a in (0., q.w - .26)]
+    if not l: w[2].bx(w[2].w * .5 - .05, .1, w[2].w * .5 + .05, h, .02, .12, PAINT, (.40, .42, .44, 1))
 def house(b, l, hw, d, h, rise, win, porch=True, g=-5.5):
     plinth(b, l, -hw, hw, -d, d, 0, g); w = body(b, l, -hw, hw, -d, d, h); gab(w[1], h, rise); gab(w[3], h, rise); tinroof(b, l, -hw, hw, -d, d, h, rise); n = max(2, int(hw * 2 / 2.6)); ys = (.95,) if h < 4 else (.95, 3.75)
     for y in ys:
         for i in range(n):
             x = (i + .5) * 2 * hw / n
             if y > 1 or i != n // 2: w[0].win(x, y, 1.2, 1.3, win, l, (WHITE, (.95, .94, .9, 1)))
-            if l < 2: w[2].win(x, y, 1.15, 1.25, win, l, None)
-        if l < 2: [w[i].win(d, y, 1.15, 1.25, win, l, None) for i in (1, 3)]
+            if l < 2 and (y > 1 or i): w[2].win(x, y, 1.15, 1.25, win, l, (WHITE, (.95, .94, .9, 1)))
+        if l < 2: [w[i].win(d, y, 1.15, 1.25, win, l, (WHITE, (.95, .94, .9, 1))) for i in (1, 3)]
+    if l < 2:      # back door with a hood, painted plinth band, corner strips, a vent in each gable: no side is a plain wall
+        w[2].door(hw / n, .95, 2.05, DOOR, l, (.44, .52, .46, 1), step=False); w[2].bx(hw / n - .8, 2.3, hw / n + .8, 2.42, 0, .7, CORR, W1, bot=True); dress(b, l, w, h, (.86, .84, .80, 1), 3.35 if h > 4 else None)
+        for i in (1, 3): w[i].q(d - .3, h + .35, d + .3, h + .95, SHUT, (.50, .50, .48, 1), 0, .03, True)
     w[0].door((n // 2 + .5) * 2 * hw / n, 1.05, 2.15, DOOR, l, (.36, .56, .54, 1), step=False)
     if porch and l < 2:
         b.f([V(-hw, 3.0, -d), V(hw, 3.0, -d), V(hw, 2.45, -d - 1.7), V(-hw, 2.45, -d - 1.7)], CORR, W1, -1, out=UP); b.f([V(-hw, 3.0, -d), V(hw, 3.0, -d), V(hw, 2.45, -d - 1.7), V(-hw, 2.45, -d - 1.7)], TIMBER, (.6, .58, .55, 1), out=-UP); b.box(-hw, hw, g, 0., -d - 1.7, -d, STONE, (.8, .8, .77, 1), ao=.7)
@@ -159,12 +172,15 @@ def bunting(b, l):      # flags across a 13 m street, along x
     C = ((.86, .24, .18, 1), (.96, .74, .20, 1), (.18, .52, .62, 1), (.24, .56, .32, 1), (.94, .92, .88, 1)); n = 22
     for i in range(n):
         x0, x1 = -6.6 + i * .6, -6.6 + (i + .7) * .6; y = lambda x: 5.2 + .9 * (x / 6.6) ** 2; p = [V(x0, y(x0), 0), V(x1, y(x1), 0), V((x0 + x1) / 2, y((x0 + x1) / 2) - .42, 0)]; b.f(p, PAINT, C[i % 5], out=(0, 0, -1)); b.f(p, PAINT, mul(C[i % 5], .8), out=(0, 0, 1))
-def tea_row(b, l):      # 3.2 m of a clipped hedge along x: flat top, dark sides
-    n = 3 if not l else 1; r = np.random.RandomState(7); xs = np.linspace(-1.6, 1.6, n + 1); T_, S_ = (1.18, 1.18, 1.02, 1), (.34, .40, .34, 1); h = [.82 + (r.uniform(-.09, .09) if 0 < i < n else 0) for i in range(n + 1)]; e = [r.uniform(-.09, .09) if 0 < i < n else 0 for i in range(n + 1)]
-    pr = lambda i: [(-.86 + e[i], -.35), (-.62 + e[i], h[i] - .1), (.62 + e[i], h[i]), (.86 + e[i], -.35)] if not l else [(-.84, -.35), (-.45, .82), (.45, .82), (.84, -.35)]
+def tea_row(b, l):      # 3.2 m of a clipped hedge along x: a rounded, uneven table on dark sides
+    n = 4 if not l else 1; r = np.random.RandomState(7); xs = np.linspace(-1.6, 1.6, n + 1); T_, M_, S_ = (1.20, 1.20, 1.02, 1), (.92, .96, .80, 1), (.32, .38, .32, 1)
+    if l: P_ = [[(-.84, -.35), (-.45, .82), (.45, .82), (.84, -.35)]] * 2; N_ = [nz(V(0, .35, -1)), nz(V(0, 1, -.5)), nz(V(0, 1, .5)), nz(V(0, .35, 1))]; K = [S_, T_, T_, S_]
+    else:
+        P_ = []; N_ = [nz(V(0, .2, -1)), nz(V(0, .7, -1)), nz(V(0, 1, -.25)), nz(V(0, 1, .25)), nz(V(0, .7, 1)), nz(V(0, .2, 1))]; K = [S_, M_, T_, T_, M_, S_]
+        for i in range(n + 1): u = (lambda a: r.uniform(-a, a)) if 0 < i < n else (lambda a: 0.); e = u(.10); h = .84 + u(.10); P_.append([(-.80 + e, -.35), (-.84 + e + u(.07), .46 + u(.10)), (-.40 + e, h), (.40 + e, h + u(.05)), (.84 + e + u(.07), .46 + u(.10)), (.80 + e, -.35)])
     for i in range(n):
-        A, C = pr(i), pr(i + 1); N_ = [nz(V(0, .35, -1)), nz(V(0, 1, -.5)), nz(V(0, 1, .5)), nz(V(0, .35, 1))]; K = [S_, T_, T_, S_]
-        for j in range(3): b.f([V(xs[i], A[j][1], A[j][0]), V(xs[i + 1], C[j][1], C[j][0]), V(xs[i + 1], C[j + 1][1], C[j + 1][0]), V(xs[i], A[j + 1][1], A[j + 1][0])], LEAF, [K[j], K[j], K[j + 1], K[j + 1]], uv=[(xs[i] / 1.5, j * .6), (xs[i + 1] / 1.5, j * .6), (xs[i + 1] / 1.5, j * .6 + .6), (xs[i] / 1.5, j * .6 + .6)], nrm=np.array([N_[j], N_[j], N_[j + 1], N_[j + 1]]), out=(0, 1, (j - 1) * 2))
+        A, C = P_[i], P_[i + 1]
+        for j in range(len(A) - 1): m = (len(A) - 2) / 2.; b.f([V(xs[i], A[j][1], A[j][0]), V(xs[i + 1], C[j][1], C[j][0]), V(xs[i + 1], C[j + 1][1], C[j + 1][0]), V(xs[i], A[j + 1][1], A[j + 1][0])], LEAF, [K[j], K[j], K[j + 1], K[j + 1]], uv=[(xs[i] / 1.5, j * .45), (xs[i + 1] / 1.5, j * .45), (xs[i + 1] / 1.5, j * .45 + .45), (xs[i] / 1.5, j * .45 + .45)], nrm=np.array([N_[j], N_[j], N_[j + 1], N_[j + 1]]), out=(0, 1, (j - m) * 2))
 def bx(w, h, d, y=0., z=0., x=0.): return dict(type="box", pos=[x, y + h / 2, z], size=[w, h, d])
 P = dict(shop_a=(shop_a, [bx(8, 4.4, 6, 0, 3)]), shop_b=(shop_b, [bx(8, 7, 7, 0, 3.5)]), shop_c=(shop_c, [bx(9, 9.6, 8, 0, 4)]), shop_d=(shop_d, [bx(6.4, 6.6, 7, 0, 3.5)]), shop_e=(shop_e, [bx(8.4, 7, 7, 0, 3.5)]), shop_f=(shop_f, [bx(6.8, 7, 7, 0, 3.5)]), hotel=(hotel, [bx(12.4, 9.6, 9, 0, 4.5)]), lodge=(lodge, [bx(10.8, 9.6, 8, 0, 4)]),
          house_a=(house_a, [bx(9.2, 4.5, 8.1, 0, -.85)]), house_b=(house_b, [bx(7.2, 4, 7.3, 0, -.85)]), house_c=(house_c, [bx(8.4, 7, 8.5, 0, -.85)]), bungalow=(bungalow, [bx(14.8, 5.5, 10.4, 0, -1.)]), factory=(factory, [bx(34, 11, 12), bx(10, 5, 9, 0, .5, 22.)]),
