@@ -296,7 +296,7 @@ func _build_welcome() -> void:
 	mid.add_child(row)
 	var group := ButtonGroup.new()
 	for o: Array in [["start", "Everything at the start", "Recommended", "One longer wait now. After that worlds open faster, and nothing has to get ready while you play."],
-			["menu", "Quietly in the menu", "Start sooner", "The other worlds get ready while you are in the menu. If you drive off early, there may be a short wait."]]:
+			["menu", "Quietly in the menu", "Start sooner", "The other worlds get ready while you are in the menu. If you drive off early, you may have to wait."]]:
 		row.add_child(_choice(o[1], o[2], o[3], group, Settings.values["prepare"] == o[0], func() -> void: Settings.set_value("prepare", o[0])))
 	mid.add_child(UI.label("You can change this later in Settings, under Display.", 24, UI.MUTED))
 	var go := _btn("Continue", func() -> void: welcome_done.emit(), "Primary", 32, Vector2(300, 96))
