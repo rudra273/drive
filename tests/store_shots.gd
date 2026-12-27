@@ -1,11 +1,12 @@
 extends SceneTree
 ## Store screenshots from the real game, driven by the debug autopilot.
 ## tools/heavy.sh godot --resolution 1920x1080 -s tests/store_shots.gd -- out=<dir> [only=1,2]
-## name, world, where (metres along the route, or a place's name), time of day, paint, camera, seconds driven before the shot
+## name, world, where (metres along the route, or a place's name; unused in a race), time of day, paint, camera, seconds driven before the shot, vehicle, mode
 const SHOTS := [
-	["1_night_city", "city", "Old Town", 4, 0, 0, 3.5], ["2_snow_mountains", "snow", "Village Square", 0, 0, 0, 3.0], ["3_desert_canyon", "desert", 300.0, 1, 3, 0, 4.0],
-	["4_tropical_island", "island", "Palm Beach", 0, 1, 0, 4.0], ["5_green_countryside", "country", "Green Lane", 1, 0, 0, 3.0], ["6_coast_viaduct", "coast", 1830.0, 0, 3, 0, 4.0],
-	["7_cockpit", "city", "Central Avenue", 4, 0, 3, 4.0], ["8_coast_sunset", "coast", 1010.0, 2, 3, 0, 3.0],
+	["1_night_city", "city", "Old Town", 4, 0, 0, 3.5, "car", "free"], ["2_desert_race", "desert", 0.0, 1, 0, 0, 5.0, "car", "race"],
+	["3_snow_mountains", "snow", "Village Square", 0, 0, 0, 3.0, "car", "free"], ["4_forest_bike", "forest", 1900.0, 0, 0, 0, 4.0, "bike", "free"],
+	["5_hill_town_bus", "hills", "Hairpin Ghat", 0, 0, 1, 4.0, "bus", "free"], ["6_tropical_island", "island", "Palm Beach", 0, 1, 0, 4.0, "car", "free"],
+	["7_desert_buggy", "desert", 300.0, 1, 0, 0, 4.0, "buggy", "free"], ["8_cockpit", "city", "Central Avenue", 4, 0, 3, 4.0, "car", "free"],
 ]
 var out := "user://"
 var only := PackedStringArray()
@@ -45,16 +46,13 @@ func _run() -> void:
 	for q: Array in SHOTS:
 		if not only.is_empty() and not only.has((q[0] as String).left(1)):
 			continue
-		if main.state != 1 and main.world_id != q[1]:
+		if main.state != 1:
 			main.to_menu()
-		while main.state != 1 and main.world_id != q[1]:
-			await process_frame
 		if main.world_id != q[1]:
 			await main.switch_world(q[1])
-			while main.state != 1:
-				await process_frame
-		if main.state == 1:
-			await main.start_drive("free")
+		if main.vehicle.id != q[7]:
+			await main.select_vehicle(q[7])
+		await main.start_drive(q[8])
 		t0 = Time.get_ticks_msec()
 		while main.state != 3:
 			await process_frame
@@ -72,9 +70,10 @@ func _run() -> void:
 		var x: Transform3D = main.world.respawn_transform(s)
 		if main.world.has_method("focus_at"):
 			main.world.focus_at(x.origin)
-		main.car.reset_to(x)
-		main._s = s
-		main.camera.snap()
+		if q[8] != "race":
+			main.car.reset_to(x)
+			main._s = s
+			main.camera.snap()
 		# The autopilot steers along the route, which free roam does not track by itself.
 		var until := Time.get_ticks_msec() + int(q[6] * 1000.0)
 		while Time.get_ticks_msec() < until:
