@@ -36,6 +36,21 @@ Textures, skies, rocks and plants: Poly Haven, CC0.
 Made with Godot Engine, MIT licence. Copyright (c) 2014-present Godot Engine contributors; (c) 2007-2014 Juan Linietsky, Ariel Manzur. Physics: Jolt Physics, MIT licence.
 
 All sound is synthesised for Drive Odyssey."""
+## The same as store/PRIVACY_POLICY.md and the page below. Change all three together.
+const PRIVACY := """Drive Odyssey does not collect, share or sell any personal data.
+
+The game has no accounts, ads or analytics, and it does not ask for internet access.
+
+Your settings, best laps and ghost laps are saved only on your device. Uninstalling the game or clearing its data deletes them.
+
+If you turn on tilt steering, the game reads your phone's motion sensor to steer. The readings are not saved or sent anywhere.
+
+The game can vibrate your phone. You can turn this off under Sound.
+
+Google Play may collect its own information when you download the game, under Google's privacy policy.
+
+Developer: ROSMOX. Contact: admin@rosmox.com"""
+const PRIVACY_PAGE := "https://www.rosmox.com/products/drive-odyssey/privacy-policy"
 
 var page := ""
 var _pages := {}
@@ -592,11 +607,11 @@ func _build_settings() -> void:
 	var side := VBoxContainer.new()
 	side.set_anchors_and_offsets_preset(PRESET_LEFT_WIDE)
 	side.custom_minimum_size.x = 260
-	side.add_theme_constant_override("separation", 10)
+	side.add_theme_constant_override("separation", 8)
 	s.add_child(side)
 	side.add_child(UI.label("Settings", 48, UI.TEXT, 700))
-	for t: String in ["Controls", "Driving", "Display", "Sound", "Credits"]:
-		var b := _btn(t, func() -> void: show_tab(t), "", 30, Vector2(0, 88))
+	for t: String in ["Controls", "Driving", "Display", "Sound", "Credits", "Privacy"]:
+		var b := _btn(t, func() -> void: show_tab(t), "", 30, Vector2(0, 70))
 		b.toggle_mode = true
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		side.add_child(b)
@@ -604,7 +619,7 @@ func _build_settings() -> void:
 	var gap := Control.new()
 	gap.size_flags_vertical = SIZE_EXPAND_FILL
 	side.add_child(gap)
-	side.add_child(_btn("Done", go_back, "Primary", 30, Vector2(0, 92)))
+	side.add_child(_btn("Done", go_back, "Primary", 30, Vector2(0, 84)))
 	for t: String in _tab_btns:
 		var v := VBoxContainer.new()
 		v.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -645,6 +660,14 @@ func _build_settings() -> void:
 	c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	c.size_flags_horizontal = SIZE_EXPAND_FILL
 	(_tabs["Credits"] as VBoxContainer).add_child(c)
+	var policy := UI.label(PRIVACY, 24, UI.TEXT, 500)
+	policy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	policy.size_flags_horizontal = SIZE_EXPAND_FILL
+	(_tabs["Privacy"] as VBoxContainer).add_child(policy)
+	# opens in the phone's browser; the game itself stays offline
+	var web := _btn("Read it online", func() -> void: OS.shell_open(PRIVACY_PAGE), "", 26, Vector2(300, 80))
+	web.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	(_tabs["Privacy"] as VBoxContainer).add_child(web)
 
 func show_tab(t: String) -> void:
 	for k: String in _tabs:

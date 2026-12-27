@@ -347,6 +347,13 @@ func _frames(n: int) -> void:
 ## Every vehicle: picking by touch, driving, paint, records, falls, and that nothing of the others stays behind.
 func _garage(coast_best: float) -> void:
 	print("Garage")
+	for size: Vector2i in [Vector2i(1280, 720), Vector2i(1600, 720), Vector2i(1560, 720)]:
+		root.size = size
+		main.screens.open("settings")
+		await _frames(3)
+		var out_of: Array = main.screens._pages["settings"].find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.is_visible_in_tree() and not root.get_visible_rect().encloses(b.get_global_rect()))
+		ok(out_of.is_empty(), "%dx%d: every button of the settings on screen" % [size.x, size.y])
+		main.go_back()
 	var g: Control = main.screens.garage()
 	var ids: Array = Vehicles.list().map(func(e: Dictionary) -> String: return e.id)
 	print("  offered: ", ids)

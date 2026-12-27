@@ -45,9 +45,9 @@ func _run() -> void:
 				main.camera._shot_t = 99.0
 				await _wait(0.6)
 				await _save("menu2")
-			"controls", "settings", "display", "sound", "credits":
+			"controls", "settings", "display", "sound", "credits", "privacy":
 				main.screens.open("settings")
-				main.screens.show_tab({"controls": "Controls", "settings": "Driving", "display": "Display", "sound": "Sound", "credits": "Credits"}[s])
+				main.screens.show_tab({"controls": "Controls", "settings": "Driving", "display": "Display", "sound": "Sound", "credits": "Credits", "privacy": "Privacy"}[s])
 				await _frames(4)
 				await _save(s)
 				main.screens.go_back()
