@@ -13,9 +13,34 @@ if [ ! -f "$KEY" ]; then
   "$JAVA_HOME/bin/keytool" -genkeypair -keystore "$KEY" -storetype PKCS12 -alias "$USER_ALIAS" -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Drive Odyssey"
   echo "Key created. Copy it somewhere safe outside this Mac."
 fi
-if [ -z "$UPLOAD_PASSWORD" ]; then echo "Signing with $KEY"; read -r -s -p "Upload key password: " UPLOAD_PASSWORD; echo; fi
+# The password comes from a Mac window, or from the Keychain once you chose to save it there. It is never printed or written to a file.
+# To forget it: security delete-generic-password -s "Drive Odyssey upload key"
+SAVED="Drive Odyssey upload key"
+opens(){ [ -n "$UPLOAD_PASSWORD" ] && "$JAVA_HOME/bin/keytool" -list -keystore "$KEY" -alias "$USER_ALIAS" -storepass:env UPLOAD_PASSWORD >/dev/null 2>&1; }
+ask(){ osascript - "$1" <<'WINDOW'
+on run argv
+	activate
+	set r to display dialog (item 1 of argv) default answer "" with hidden answer with title "Drive Odyssey release" buttons {"Cancel", "Use once", "Save and build"} default button 3 cancel button 1
+	return (button returned of r) & linefeed & (text returned of r)
+end run
+WINDOW
+}
 export UPLOAD_PASSWORD
-"$JAVA_HOME/bin/keytool" -list -keystore "$KEY" -alias "$USER_ALIAS" -storepass:env UPLOAD_PASSWORD >/dev/null || { echo "That password does not open the key."; exit 1; }
+[ -n "$UPLOAD_PASSWORD" ] || UPLOAD_PASSWORD="$(security find-generic-password -s "$SAVED" -a "$USER_ALIAS" -w 2>/dev/null || true)"
+TEXT="Password of your upload key. Save and build keeps it in this Mac's Keychain, so you are not asked again."
+until opens; do
+  echo "Waiting for your password in the window that opened."
+  R="$(ask "$TEXT" 2>/dev/null)" || { echo "Cancelled. Nothing was built."; exit 1; }
+  UPLOAD_PASSWORD="${R#*$'\n'}"
+  if opens && [ "${R%%$'\n'*}" = "Save and build" ]; then
+    Q="${UPLOAD_PASSWORD//\\/\\\\}"; Q="${Q//\"/\\\"}"
+    # through stdin, so that it does not show in the list of running programs
+    printf 'add-generic-password -U -s "%s" -a "%s" -w "%s"\n' "$SAVED" "$USER_ALIAS" "$Q" | security -i >/dev/null 2>&1
+    if [ "$(security find-generic-password -s "$SAVED" -a "$USER_ALIAS" -w 2>/dev/null)" = "$UPLOAD_PASSWORD" ]; then echo "Saved in the Keychain."; else echo "Could not save it in the Keychain; used once."; fi
+    unset Q
+  fi
+  unset R; TEXT="That password does not open the key. Please try again."
+done
 export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$KEY" GODOT_ANDROID_KEYSTORE_RELEASE_USER="$USER_ALIAS" GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$UPLOAD_PASSWORD"
 OUT="${1:-builds/drive-odyssey.aab}"; case "$OUT" in /*) ;; *) OUT="$PWD/$OUT";; esac; rm -f "$OUT"
 # Gentle on the computer: low priority, two build workers, and nothing left running afterwards.
