@@ -17,7 +17,7 @@ FOUR VEHICLES
 • Sports Coupe: rear-wheel drive, a V8 and a full cockpit
 • Desert Buggy: long suspension, made for dirt
 • Sport Twin: a motorcycle that really leans
-• Touring Coach: 12 metres of bus on mountain hairpins
+• Touring Coach: over 10 metres of bus on mountain hairpins
 
 EIGHT PLACES TO DRIVE
 • Desert Canyon: red rock walls, long straights and dirt tracks
