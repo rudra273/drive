@@ -18,6 +18,8 @@ signal atlas_opened
 signal depart_requested(id: String)
 signal journey_picked(id: String, afresh: bool)
 signal click
+## First start: the choices are made and stored.
+signal welcome_done
 
 const UI := preload("res://ui/apex_ui.gd")
 const WorldCard := preload("res://ui/world_card.gd")
@@ -83,6 +85,8 @@ func _ready() -> void:
 	theme = UI.theme()
 	process_mode = PROCESS_MODE_ALWAYS
 	_build_loading()
+	_build_welcome()
+	_fit()
 	get_tree().root.size_changed.connect(_fit)
 
 func build(worlds: Array[Dictionary], vehicles: Array[Dictionary]) -> void:
@@ -270,6 +274,57 @@ func _build_loading() -> void:
 func set_progress(p: float, text: String) -> void:
 	_bar.anchor_right = clampf(p, 0.0, 1.0)
 	_bar_text.text = text
+
+# --- first start -----------------------------------------------------------------------------------------
+
+func _build_welcome() -> void:
+	var p := _page("welcome")
+	var bg := ColorRect.new()
+	bg.color = UI.INK
+	bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	p.add_child(bg)
+	var mid := VBoxContainer.new()
+	mid.set_anchors_and_offsets_preset(PRESET_CENTER)
+	mid.grow_horizontal = GROW_DIRECTION_BOTH
+	mid.grow_vertical = GROW_DIRECTION_BOTH
+	mid.add_theme_constant_override("separation", 22)
+	_safe(p).add_child(mid)
+	mid.add_child(_wordmark(64))
+	mid.add_child(UI.label("Welcome. How should the worlds get ready?", 32))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 18)
+	mid.add_child(row)
+	var group := ButtonGroup.new()
+	for o: Array in [["start", "Everything at the start", "Recommended", "One longer wait now. After that worlds open faster, and nothing has to get ready while you play."],
+			["menu", "Quietly in the menu", "Start sooner", "The other worlds get ready while you are in the menu. If you drive off early, there may be a short wait."]]:
+		row.add_child(_choice(o[1], o[2], o[3], group, Settings.values["prepare"] == o[0], func() -> void: Settings.set_value("prepare", o[0])))
+	mid.add_child(UI.label("You can change this later in Settings, under Display.", 24, UI.MUTED))
+	var go := _btn("Continue", func() -> void: welcome_done.emit(), "Primary", 32, Vector2(300, 96))
+	go.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	mid.add_child(go)
+
+## A large option with an explanation; the chosen one has a bright frame.
+func _choice(title: String, tag: String, text: String, group: ButtonGroup, on: bool, cb: Callable) -> Button:
+	var b := _btn("", cb, "", 28, Vector2(500, 236))
+	b.toggle_mode = true
+	b.button_group = group
+	b.set_pressed_no_signal(on)
+	var frame := UI.box(UI.RAISED)
+	frame.set_border_width_all(4)
+	frame.border_color = UI.ACCENT
+	for st: String in ["pressed", "hover_pressed"]:
+		b.add_theme_stylebox_override(st, frame)
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 26)
+	v.mouse_filter = MOUSE_FILTER_IGNORE
+	v.add_theme_constant_override("separation", 8)
+	b.add_child(v)
+	v.add_child(UI.label(tag, 22, UI.ACCENT))
+	v.add_child(UI.label(title, 32, UI.TEXT, 700))
+	var l := UI.label(text, 24, UI.MUTED, 500)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(l)
+	return b
 
 # --- showroom menu ---------------------------------------------------------------------------------------
 
@@ -570,6 +625,7 @@ func _build_settings() -> void:
 	var g: VBoxContainer = _tabs["Display"]
 	g.add_child(_row("Graphics quality", _segment("quality", ["Auto", "Low", "Medium", "High"], [-1, 0, 1, 2])))
 	g.add_child(_row("Frame rate", _segment("fps30", ["60 fps", "30 fps, saves battery"], [false, true])))
+	g.add_child(_row("Prepare worlds", _segment("prepare", ["At the start", "In the menu"], ["start", "menu"])))
 	g.add_child(_row("Speed units", _segment("units_kmh", ["km/h", "mph"], [true, false])))
 	g.add_child(_row("Frame rate counter", _segment("show_fps", ["On", "Off"], [true, false])))
 	g.add_child(_row("Camera shake", _segment("camera_shake", ["On", "Off"], [true, false])))

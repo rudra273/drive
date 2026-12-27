@@ -136,9 +136,14 @@ func _ready() -> void:
 	_load.call_deferred()
 
 func _load() -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if not Settings.values["welcomed"] and Settings.profile.is_empty() and DisplayServer.get_name() != "headless" and not FileAccess.file_exists("user://autopilot.json"):
+		screens.open("welcome")
+		await screens.welcome_done
+		Settings.set_value("welcomed", true)
+		screens.open("loading")
 	var t0 := Time.get_ticks_msec()
-	await get_tree().process_frame
-	await get_tree().process_frame
 	if OS.is_debug_build():
 		_dev = (load("res://game/dev_stats.gd") as GDScript).new()
 		add_child(_dev)
@@ -170,6 +175,10 @@ func _load() -> void:
 	quality.start()
 	_keep_models()
 	await _warm_up()
+	if Settings.values["prepare"] == "start":
+		prep.plan(world, Settings.tier)
+		await _finish_shaders(ShaderPrep.Rush.ALL, "Preparing all worlds")
+		_mark("worlds")
 	if _dev:
 		_dev.car = car
 	print("Loaded in %d ms, tier %d, %s" % [Time.get_ticks_msec() - t0, Settings.tier, RenderingServer.get_video_adapter_name()])
@@ -689,8 +698,8 @@ func start_drive(mode: String) -> void:
 	if racing and not await _ready_to_race():
 		racing = false
 	trial = mode == "trial" and vehicle.trial
-	if _is_open and not trial and not racing and prep.near_left() > 0:
-		await _finish_shaders()
+	if _is_open and not trial and not racing and prep.left(ShaderPrep.Rush.NEAR) > 0:
+		await _finish_shaders(ShaderPrep.Rush.NEAR, "Opening the roads")
 	roam = _is_open and not trial and not racing
 	_mode = "journey" if touring else "race" if racing else "trial" if trial else "free"
 	screens.set_trial(trial, racing, touring)
@@ -736,17 +745,21 @@ func start_drive(mode: String) -> void:
 	camera.snap()
 	audio.start_engine()
 
-## The player was quicker than the menu's preparations: the worlds behind the exits must be ready before driving off.
-func _finish_shaders() -> void:
+## Gets shaders of other worlds ready behind the loading screen: all of them at the start, or before driving off those behind the exits,
+## when the player was quicker than the menu's preparations.
+func _finish_shaders(what: ShaderPrep.Rush, text: String) -> void:
+	var all := prep.left(what)
+	if all == 0:
+		return
 	_set_state(State.LOADING)
-	screens.set_progress(0.0, "Opening the roads")
+	screens.set_progress(0.0, text)
 	screens.open("loading")
-	var all := prep.near_left()
-	prep.rush = true
-	while prep.near_left() > 0:
-		screens.set_progress(1.0 - float(prep.near_left()) / all, "Opening the roads")
+	prep.rush = what
+	while prep.left(what) > 0:
+		var done := 1.0 - float(prep.left(what)) / all
+		screens.set_progress(done, "%s  %d%%" % [text, roundi(done * 100.0)])
 		await get_tree().process_frame
-	prep.rush = false
+	prep.rush = ShaderPrep.Rush.NONE
 
 ## The rivals' files and the racing line, behind the loading screen the first time. False when something is missing.
 func _ready_to_race() -> bool:

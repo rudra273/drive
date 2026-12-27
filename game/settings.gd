@@ -11,6 +11,8 @@ var values := {
 	"auto_tier": -1, "seen_help": false, "camera_shake": true, "keep_clean": false,
 	"vehicle": "car", "vehicle_paint": {},
 	"world": "coast", "world_time": {}, "world_best": {}, "world_loading": "",
+	"prepare": "start", ## the other worlds' shaders: "start" behind the first loading screen, "menu" quietly in the menu (game/shader_prep.gd)
+	"welcomed": false,
 	"race_level": 1, "race_best": {},
 	"journeys": {}, "journey_best": {}, ## by id: a journey under way (game/journey.gd save()), and {time, points, runs} of finished ones
 }

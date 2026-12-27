@@ -51,6 +51,11 @@ func _run() -> void:
 				await _frames(4)
 				await _save(s)
 				main.screens.go_back()
+			"welcome":
+				main.screens.open("welcome")
+				await _frames(4)
+				await _save(s)
+				main.screens.open("menu")
 			"count":
 				await main.start_drive("trial")
 				await _wait(1.8)

@@ -1,5 +1,6 @@
 extends Node
-## Gets the shaders of all other worlds ready while the player is in the menu, so that neither a loading screen nor a crossing has to.
+## Gets the shaders of all other worlds ready, so that no crossing has to: behind the first loading screen, or, if the player chose that,
+## quietly while they are in the menu (Settings "prepare").
 ## Compiling one stops the picture for up to a tenth of a second, and it cannot be done beside the drawing. So they are taken one at a
 ## time, with a pause after each slow one, never just after a touch, and the showroom camera stands still meanwhile.
 ## The phone keeps what was compiled: from the second start on all of this is over in a moment.
@@ -11,8 +12,10 @@ const SLOW_MS := 30
 const TOUCH_MS := 700 ## hands off after a touch
 const AT_ONCE := 3 ## behind the loading screen
 
-## Behind a loading screen: as fast as possible, but only what the exits of the present world need.
-var rush := false
+enum Rush { NONE, NEAR, ALL }
+
+## Behind a loading screen, as fast as possible: only what the exits of the present world need, or everything.
+var rush := Rush.NONE
 
 var _m: Node
 var _near: Array[String] = []
@@ -61,8 +64,8 @@ func _add(to: Array[String], id: String) -> void:
 		if not Warmup.is_done(_tier, k) and not k in _near and not k in to:
 			to.append(k)
 
-func near_left() -> int:
-	return _near.size()
+func left(what: Rush) -> int:
+	return _near.size() + (_rest.size() if what == Rush.ALL else 0)
 
 ## The showroom camera waits for this.
 func busy() -> bool:
@@ -89,14 +92,14 @@ func _process(_dt: float) -> void:
 		return
 	if not busy() or Warmup.running > 0:
 		return
-	if rush:
-		if _near.is_empty():
+	if rush != Rush.NONE:
+		if left(rush) == 0:
 			return
 	elif _m.state != _m.State.MENU or now < _wait_until:
 		return
 	if _batch.is_empty():
 		var from := _rest if _near.is_empty() else _near
-		_batch.assign(from.slice(0, AT_ONCE if rush else 1))
+		_batch.assign(from.slice(0, AT_ONCE if rush != Rush.NONE else 1))
 		_lit = false
 	_draw()
 

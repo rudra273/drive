@@ -10,7 +10,7 @@ var _worst := 0.0
 var _slow := 0
 
 ## Set by tools/phone_test.sh through user://autopilot.json: {"quality":0-2,"time":0-3,"camera":0-3,"world":id,"spots":n,"hold":seconds,
-## "vehicle":id,"nitro":true to hold it whenever there is some,
+## "prepare":"start" or "menu","vehicle":id,"nitro":true to hold it whenever there is some,
 ## "cross":exit id ("" = the first open one),"kmh":n,"times":n to drive through that exit and back instead of the tour}
 var _auto := {}
 var _spot := -1
@@ -34,6 +34,7 @@ func _ready() -> void:
 			for k: String in ["quality", "time", "camera", "paint"]:
 				Settings.set_value(k, int(_auto.get(k, 0)))
 			Settings.set_value("show_fps", true)
+			Settings.set_value("prepare", str(_auto.get("prepare", "start")))
 			if _auto.has("vehicle"):
 				Settings.set_value("vehicle", str(_auto.vehicle))
 			var id := str(_auto.get("world", "coast"))
