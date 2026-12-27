@@ -389,6 +389,9 @@ func _garage(coast_best: float) -> void:
 	ok(main.vehicle.id == ids[posmod(4, ids.size())] and g._name.text == main.vehicle.name, "three quick presses end on " + main.vehicle.id)
 	main.go_back()
 	ok(main.screens.page == "menu" and main.state == 1, "back returns to the menu")
+	var before: String = main.vehicle.id
+	await _swipe(mid, Vector2(-220, 10))
+	ok(main.screens.page == "menu" and main.vehicle.id == ids[posmod(ids.find(before) + 1, ids.size())], "swipe in the menu: " + main.vehicle.id)
 
 	for id: String in ids:
 		await _ride(id)
@@ -474,7 +477,11 @@ func _garage(coast_best: float) -> void:
 	ok(old.get_ref() == null, "the vehicle before is gone")
 	print("  nodes %s, memory MB %s, links %s" % [nodes, mem, links])
 	ok(nodes[1] == nodes[3] and absf(mem[3] - mem[1]) < 1.0 and links[1] == links[3], "nothing piles up (%d nodes, %.2f MB, %d links)" % [nodes[3] - nodes[1], mem[3] - mem[1], links[3] - links[1]])
-	for f: String in Vehicles.model_files(Vehicles.find("bus"), 0):
+	# the garage keeps every vehicle at hand, but only as detailed as the graphics level needs
+	var tier: int = st.tier
+	ok(ids.all(func(id: String) -> bool: return main.stock.ready_for(id, tier)), "all vehicles kept ready at level %d" % tier)
+	for i in range(tier + 1, 3):
+		var f: String = Vehicles.find("bus").models % ["low", "medium", "high"][i]
 		ok(not ResourceLoader.has_cached(f), "not in memory: " + f)
 
 	# worlds and vehicles together

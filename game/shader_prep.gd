@@ -17,6 +17,9 @@ enum Rush { NONE, NEAR, ALL }
 ## Behind a loading screen, as fast as possible: only what the exits of the present world need, or everything.
 var rush := Rush.NONE
 
+## Shaders of the vehicles, from game/garage_stock.gd.
+var vehicles: Array[String] = []
+
 var _m: Node
 var _near: Array[String] = []
 var _rest: Array[String] = []
@@ -53,6 +56,7 @@ func plan(world: Node3D, tier: int) -> void:
 		for e: Dictionary in world.exits():
 			if e.available:
 				_add(_near, str(e.to))
+	_take(_rest, vehicles)
 	for w: Dictionary in Worlds.list():
 		_add(_rest, str(w.id))
 	_t0 = Time.get_ticks_msec()
@@ -60,7 +64,10 @@ func plan(world: Node3D, tier: int) -> void:
 	_n = 0
 
 func _add(to: Array[String], id: String) -> void:
-	for k in Warmup.listed(id, _tier):
+	_take(to, Array(Warmup.listed(id, _tier)))
+
+func _take(to: Array[String], keys: Array) -> void:
+	for k: String in keys:
 		if not Warmup.is_done(_tier, k) and not k in _near and not k in to:
 			to.append(k)
 

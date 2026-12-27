@@ -43,7 +43,7 @@ func build(vehicles: Array[Dictionary]) -> void:
 	stage.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	stage.offset_left = LEFT + 20.0
 	stage.offset_bottom = -150.0
-	stage.gui_input.connect(_swipe)
+	stage.gui_input.connect(swipe)
 	add_child(stage)
 	_left = _button("‹", func() -> void: step(-1), "", 60, Vector2(92, 132))
 	_right = _button("›", func() -> void: step(1), "", 60, Vector2(92, 132))
@@ -120,13 +120,14 @@ func step(d: int) -> void:
 	_show()
 	picked.emit(_vehicles[_i].id)
 
-## Fades the showroom out or in. Awaitable.
-func cover(on: bool) -> void:
+## Fades the showroom out or in, only as a blink when the next vehicle is ready. Awaitable.
+func cover(on: bool, quick: bool = false) -> void:
+	var t := (0.05 if on else 0.12) if quick else (0.13 if on else 0.3)
 	if _fade:
 		_fade.kill()
 	_fade = create_tween()
-	_fade.tween_property(veil, "modulate:a", 1.0 if on else 0.0, 0.13 if on else 0.3)
-	await get_tree().create_timer(0.14 if on else 0.3).timeout
+	_fade.tween_property(veil, "modulate:a", 1.0 if on else 0.0, t)
+	await get_tree().create_timer(t).timeout
 
 func _button(text: String, cb: Callable, variation: String, fs: int, ms: Vector2) -> Button:
 	return UI.button(text, func() -> void:
@@ -199,17 +200,17 @@ func _mark(now: int) -> void:
 		if i == now:
 			_paint.text = b.tooltip_text
 
-func _swipe(e: InputEvent) -> void:
+## Also for the menu. Changes as soon as the finger has gone far enough, not when it lifts.
+func swipe(e: InputEvent) -> void:
 	# touches arrive here as mouse events too
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
-		if e.pressed:
-			_from = e.position
-		elif _from.is_finite():
-			var d: Vector2 = e.position - _from
+		_from = e.position if e.pressed else Vector2.INF
+	elif e is InputEventMouseMotion and _from.is_finite():
+		var d: Vector2 = e.position - _from
+		if absf(d.x) > SWIPE and absf(d.x) > absf(d.y) * 1.4:
 			_from = Vector2.INF
-			if absf(d.x) > SWIPE and absf(d.x) > absf(d.y) * 1.4:
-				click.emit()
-				step(-1 if d.x > 0.0 else 1)
+			click.emit()
+			step(-1 if d.x > 0.0 else 1)
 
 func _unhandled_key_input(e: InputEvent) -> void:
 	if is_visible_in_tree() and (e.is_action_pressed("ui_page_up") or e.is_action_pressed("ui_page_down")):

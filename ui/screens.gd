@@ -333,6 +333,13 @@ func _build_menu() -> void:
 	_shade(p, Color(UI.INK, 0.93), Color(UI.INK, 0.0), true, Rect2(0, 0, 0.58, 1))
 	_shade(p, Color(UI.INK, 0.0), Color(UI.INK, 0.95), false, Rect2(0, 0.62, 1, 0.38))
 	var s := _safe(p)
+	# The open part of the picture changes the vehicle by swiping, as in the garage.
+	var stage := Control.new()
+	stage.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	stage.offset_left = 490.0
+	stage.offset_bottom = -150.0
+	stage.gui_input.connect(_garage.swipe)
+	s.add_child(stage)
 	var left := VBoxContainer.new()
 	left.set_anchors_and_offsets_preset(PRESET_LEFT_WIDE)
 	left.custom_minimum_size.x = 470
@@ -386,7 +393,7 @@ func _build_menu() -> void:
 	s.add_child(right)
 	var ride := VBoxContainer.new()
 	ride.add_theme_constant_override("separation", 6)
-	ride.add_child(UI.label("Vehicle and paint", 24))
+	ride.add_child(UI.label("Vehicle and paint, or swipe", 24))
 	_vehicle_btn = _btn("", func() -> void: open("garage"), "", 30, Vector2(348, 88))
 	ride.add_child(_vehicle_btn)
 	var time: Array = _stepper("Time of day", func() -> PackedStringArray: return _time_names, _time_now, func(i: int) -> void:

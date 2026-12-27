@@ -21,6 +21,7 @@ const Vehicles := preload("res://vehicle/registry.gd")
 const Stage := preload("res://game/world_stage.gd")
 const ShaderWarmup := preload("res://game/shader_warmup.gd")
 const ShaderPrep := preload("res://game/shader_prep.gd")
+const GarageStock := preload("res://game/garage_stock.gd")
 const Crossing := preload("res://game/crossing.gd")
 const Race := preload("res://game/race.gd")
 const RaceLine := preload("res://game/race_line.gd")
@@ -66,6 +67,8 @@ var quality: Node = Quality.new()
 var crossing: Node = Crossing.new()
 ## Gets the shaders of the other worlds ready in the menu.
 var prep := ShaderPrep.new()
+## Keeps all vehicles ready for the garage.
+var stock := GarageStock.new()
 var audio: Node = CarAudio.new()
 var hud: Control = Hud.new()
 var touch: Control = Touch.new()
@@ -155,6 +158,9 @@ func _load() -> void:
 	add_child(crossing)
 	prep.setup(self)
 	add_child(prep)
+	stock.setup(self)
+	prep.vehicles = stock.keys
+	add_child(stock)
 	vehicle = Vehicles.find(Settings.values["vehicle"])
 	var got := await _fetch([vehicle.scene, vehicle.visual], 0.0, 0.3, "Loading the " + str(vehicle.name).to_lower())
 	if not got and vehicle.id != "car":
@@ -177,14 +183,19 @@ func _load() -> void:
 	_keep_models()
 	await _warm_up()
 	if Settings.values["prepare"] == "start":
+		var show := func(share: float) -> void: screens.set_progress(share, "Preparing the garage")
+		stock.progress.connect(show)
+		await stock.fill(Settings.tier)
+		stock.progress.disconnect(show)
 		prep.plan(world, Settings.tier)
-		await _finish_shaders(ShaderPrep.Rush.ALL, "Preparing all worlds")
+		await _finish_shaders(ShaderPrep.Rush.ALL, "Preparing everything")
 		_mark("worlds")
 	if _dev:
 		_dev.car = car
 	print("Loaded in %d ms, tier %d, %s" % [Time.get_ticks_msec() - t0, Settings.tier, RenderingServer.get_video_adapter_name()])
 	to_menu()
 	screens.notice(notice)
+	_restock()
 
 func _exit_tree() -> void:
 	Stage.show_nothing(get_tree().root)
@@ -292,7 +303,8 @@ func select_vehicle(id: String) -> void:
 	_swapping = true
 	while _wanted != vehicle.id:
 		var entry := Vehicles.find(_wanted)
-		await screens.garage().cover(true)
+		var quick := stock.ready_for(entry.id, Settings.tier)
+		await screens.garage().cover(true, quick)
 		var files: Array[String] = [entry.scene, entry.visual]
 		files.append_array(Vehicles.model_files(entry, Settings.tier))
 		if not await _fetch(files, 0.0, 1.0, ""):
@@ -312,8 +324,9 @@ func select_vehicle(id: String) -> void:
 		_move_car(world.spawn_transform())
 		_suit_world()
 		_load_best()
-		await _warm_vehicle()
-	screens.garage().cover(false)
+		if not quick:
+			await _warm_vehicle()
+	screens.garage().cover(false, stock.ready_for(vehicle.id, Settings.tier))
 	_swapping = false
 
 ## Waits for a vehicle that is on its way. False when the player went somewhere else meanwhile.
@@ -625,6 +638,14 @@ func _on_tier(t: int) -> void:
 		_keep_models()
 		_prepare_shaders()
 		prep.plan(world, t)
+		_restock()
+
+## The garage at the present graphics level, bit by bit in the menu. Nothing to do when that is there already.
+func _restock() -> void:
+	var before := Settings.tier
+	await stock.fill(before)
+	if state == State.MENU and before == Settings.tier:
+		prep.plan(world, before)
 
 func _prepare_shaders() -> void:
 	var shaders := ShaderWarmup.new()

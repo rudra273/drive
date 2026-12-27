@@ -32,12 +32,7 @@ static func shaders_of(world: Node) -> PackedStringArray:
 		var many := n as MultiMeshInstance3D
 		var one := n as MeshInstance3D
 		var mesh: Mesh = many.multimesh.mesh if many and many.multimesh else one.mesh if one else null
-		var mats: Array[Material] = [g.material_override]
-		if mesh and g.material_override == null:
-			mats.clear()
-			for s in mesh.get_surface_count():
-				mats.append(mesh.surface_get_material(s))
-		for m in mats:
+		for m in _materials(g, mesh):
 			if m is ShaderMaterial and (m as ShaderMaterial).shader and not (m as ShaderMaterial).shader.resource_path.is_empty():
 				var k: String = (m as ShaderMaterial).shader.resource_path + ("|m" if many else "|s")
 				out[k] = out.get(k, false) or g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -46,6 +41,25 @@ static func shaders_of(world: Node) -> PackedStringArray:
 		keys.append(k if out[k] else k + "n")
 	keys.sort()
 	return keys
+
+static func _materials(g: GeometryInstance3D, mesh: Mesh) -> Array[Material]:
+	if g.material_override or mesh == null:
+		return [g.material_override]
+	var out: Array[Material] = []
+	for s in mesh.get_surface_count():
+		var own: Material = (g as MeshInstance3D).get_surface_override_material(s) if g is MeshInstance3D else null
+		out.append(own if own else mesh.surface_get_material(s))
+	return out
+
+## All materials in use below this node. Whoever holds them keeps their textures and shaders loaded.
+static func materials_of(root: Node) -> Array[Material]:
+	var out: Array[Material] = []
+	for n in root.find_children("*", "GeometryInstance3D", true, false):
+		var mesh: Mesh = (n as MeshInstance3D).mesh if n is MeshInstance3D else (n as MultiMeshInstance3D).multimesh.mesh if n is MultiMeshInstance3D and (n as MultiMeshInstance3D).multimesh else null
+		for m in _materials(n, mesh):
+			if m and not m in out:
+				out.append(m)
+	return out
 
 static func listed(world_id: String, tier: int) -> PackedStringArray:
 	var j: Variant = JSON.parse_string(FileAccess.get_file_as_string(LIST)) if FileAccess.file_exists(LIST) else null

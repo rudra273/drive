@@ -72,8 +72,12 @@ func show_at(t: float, viewer: Vector3) -> void:
 	visible = near > 0.01
 
 ## Shows this vehicle from now on. file: its low-detail model, parts: the meshes to merge, so the ghost is one draw call.
+static var _hulls := {} ## by model file: joining the parts takes a while
+
 func set_model(file: String, parts: Array, length: float) -> void:
-	_mesh.mesh = _hull(file, parts)
+	if not _hulls.has(file):
+		_hulls[file] = _hull(file, parts)
+	_mesh.mesh = _hulls[file]
 	_room = maxf(4.0, length * 0.9)
 
 func _hull(file: String, parts: Array) -> ArrayMesh:
