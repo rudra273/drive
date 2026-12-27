@@ -1,7 +1,7 @@
 # Drive Odyssey: architecture and contracts
 
 Realistic driving simulator for Android (Godot 4.8, GDScript, Jolt, **GL Compatibility renderer everywhere**).
-A coastal-mountain circuit and open worlds; a sports car, a coach and a motorcycle with real vehicle dynamics. Landscape, touch first.
+A coastal-mountain circuit and open worlds; a sports car, a buggy, a coach and a motorcycle with real vehicle dynamics. Landscape, touch first.
 
 ## Rules for every contributor
 - Units m, kg, s, N, rad. Y up. Car forward is **-Z**, right is +X. Car origin: ground level, midway between axles.
@@ -57,3 +57,14 @@ Any vehicle's visual is a Node3D scene, child of the body at identity, with: `MO
 `track_position(p: Vector3, hint: float = -1.0) -> Dictionary {s, lateral, width}` cheap, `respawn_transform(s: float) -> Transform3D`, `set_time_of_day(i)`, `time_names() -> PackedStringArray`, `set_quality(tier)`, `is_dark() -> bool`, `minimap_points() -> PackedVector2Array` (xz). Colliders on layer 1 with meta `surface`.
 ### game/ ui/ audio/
 Main scene, state machine (menu/showroom, countdown, driving, pause), cameras, lap timing, touch input, HUD, settings, quality manager with dynamic resolution, tyre smoke/skids, synthesised engine/tyre/wind audio.
+- **Crossing** (`game/crossing.gd`, `game/world_stage.gd`): near an exit the next world is built on a thread, put into a room of its own in slices, and the car
+  is carried over inside the tunnel. Exits are part of a world's data (`worlds/README.md`); `game/world_links.json` lists them for the travel map and journeys.
+- **Race** (`game/race*.gd`): five rivals on a computed line, in every world listed in `RACES` of `game/worlds.gd`. **Journeys** (`game/journey.gd`): goals across
+  worlds, data in `game/journeys.gd`. **Water** (`game/water.gd`, `water_fx.gd`): `world.water_height(p)` and `water_depth(p)`.
+- **Shaders** (`game/shader_warmup.gd`, `game/shader_prep.gd`): compiling one takes a phone up to half a second or more, so none may be left for the drive. The loaded
+  world's are drawn once behind the loading screen; the others' behind the first one or in the menu (setting `prepare`). The names are in `game/shader_list.json`.
+
+**After changing worlds or their shaders** renew both lists:
+`tools/heavy.sh godot --headless --fixed-fps 60 -s res://tests/crossing_test.gd -- parts=shaders write=1` and
+`tools/heavy.sh godot --headless -s res://tests/journey_test.gd -- parts=links write=1`.
+Every shader that worlds share saves loading time: look for an existing one before adding another.

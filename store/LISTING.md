@@ -6,33 +6,37 @@ Copy each part into Play Console. Character counts are within Google's limits.
 Drive Odyssey
 
 ## Short description (80 max)
-Realistic car physics in 5 open worlds and a coast circuit. Play offline.
+Realistic driving across 7 connected open worlds. Race, explore, play offline.
 
 ## Full description (4000 max)
-Take a mid-engined supercar anywhere you like: through a night city, across a desert, over snowy passes, around a tropical island and down quiet country lanes.
+Start in a red desert and drive all the way to a tropical island. Seven open worlds are joined by road tunnels, with no loading screen on the way through.
 
 Drive Odyssey is about the feel of driving. Weight shifts when you brake. Tyres grip, slide and recover. Go in too fast and you run wide. Get it right and the hairpins flow.
 
-THE CAR
-• Detailed car with a full cockpit and working dashboard
-• 9 paint colours, from candy red to matte graphite
-• Simulated tyres, suspension, gearbox and aerodynamics
-• ABS, traction control and stability control
+FOUR VEHICLES
+• Sports Coupe: rear-wheel drive, a V8 and a full cockpit
+• Desert Buggy: long suspension, made for dirt
+• Sport Twin: a motorcycle that really leans
+• Touring Coach: 12 metres of bus on mountain hairpins
 
-SIX PLACES TO DRIVE
-• Night City: 29 km of streets, avenues, bridges and ring road. Turn left or right wherever you want
+EIGHT PLACES TO DRIVE
 • Desert Canyon: red rock walls, long straights and dirt tracks
-• Snow Mountains: a high pass, a tunnel, a frozen lake and a wooden village
+• Green Countryside: hedge lanes, farms and a village
+• Hill Town: tea gardens, a bazaar and steep ghat roads
+• Snow Mountains: a high pass, a frozen lake and a wooden village
+• Forest Trails: gravel, mud and rivers to drive through
+• Night City: avenues, bridges and a ring road
 • Tropical Island: beaches, jungle and the road up the volcano
-• Green Countryside: stone walls, hedge lanes, farms and a village
 • Coast Circuit: 7 km of cliffs, viaduct, hairpins and tunnel
-• Change the time of day, from clear day to dusk, and night in the open worlds
 
 HOW YOU PLAY
-• Free Roam: leave the road, use the map and travel to 8 places in each open world
+• Free Roam: leave the road, use the map, drive from world to world
+• Race: you against five rivals, at three levels
+• Journeys: longer trips across several worlds
 • Time Trial: beat your best lap and race your own ghost
-• Steer with the on-screen wheel, buttons or tilt
-• Chase, far, hood and cockpit cameras
+• Steer with a wheel, arrows or tilt, on the left or the right
+• Look around with a finger, or drive from the cockpit
+• Change the time of day, from clear day to night
 
 MADE FOR MANY PHONES
 • Picks a graphics level for your phone, and you can change it
@@ -42,8 +46,8 @@ MADE FOR MANY PHONES
 CREDITS
 Car model based on "Car Concept" by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Modified for this game. Environment textures from Poly Haven (CC0). Made with Godot Engine.
 
-## Release notes for 1.0.0 (500 max)
-First release: one car, five open worlds, a 7 km coast circuit, Free Roam and Time Trial.
+## Release notes for 1.1.0 (500 max)
+Bigger world: Hill Town and Forest Trails are new, and seven worlds are now joined by tunnels. New vehicles: buggy, motorcycle and coach. Race five rivals, go on journeys, use nitro, splash through rivers and look around with a finger. Better light and scenery everywhere.
 
 ## Store settings
 - Type: Game. Category: Racing (or Simulation)

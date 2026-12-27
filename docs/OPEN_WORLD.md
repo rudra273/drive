@@ -63,3 +63,6 @@ Night lighting: at most the sun/moon as a real light plus the car's own. Street 
 ## Quality bar
 Real photo textures where we have them, natural shapes, no visible tiling, no floating or buried objects, no pop-in the player notices.
 Look at the pictures from driver height and from above, compare with a commercial racing game, and iterate. Report honestly what is not good yet.
+
+## Later additions
+Exits and tunnels between worlds, water, and light with haze per time of day are described in `worlds/README.md`; how the game uses them in `ARCHITECTURE.md`.
