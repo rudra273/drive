@@ -13,12 +13,13 @@ static var _done := {} ## "tier key" of all that has been drawn
 static var running := 0
 
 static func is_done(tier: int, key: String) -> bool:
-	return _done.has("%d %s" % [tier, key])
+	return _done.has("%d %s" % [tier, key]) or (key.ends_with("n") and _done.has("%d %s" % [tier, key.trim_suffix("n")]))
 
 static func mark_done(tier: int, key: String) -> void:
 	_done["%d %s" % [tier, key]] = true
 
-## What this node needs of a world: "shader path|m or s" (m: drawn as MultiMesh).
+## What this node needs of a world: "shader path|m or s" (m: drawn as MultiMesh), and an n behind that when nothing drawn with it casts a
+## shadow: that takes one more program, which most of a world never needs.
 static func shaders_of(world: Node) -> PackedStringArray:
 	var out := {}
 	var todo: Array[Node] = [world]
@@ -38,8 +39,11 @@ static func shaders_of(world: Node) -> PackedStringArray:
 				mats.append(mesh.surface_get_material(s))
 		for m in mats:
 			if m is ShaderMaterial and (m as ShaderMaterial).shader and not (m as ShaderMaterial).shader.resource_path.is_empty():
-				out[(m as ShaderMaterial).shader.resource_path + ("|m" if many else "|s")] = true
-	var keys := PackedStringArray(out.keys())
+				var k: String = (m as ShaderMaterial).shader.resource_path + ("|m" if many else "|s")
+				out[k] = out.get(k, false) or g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var keys := PackedStringArray()
+	for k: String in out:
+		keys.append(k if out[k] else k + "n")
 	keys.sort()
 	return keys
 
@@ -97,7 +101,7 @@ static func stand_in(key: String) -> GeometryInstance3D:
 	var box := BoxMesh.new()
 	box.size = Vector3.ONE * 0.2
 	var out: GeometryInstance3D
-	if key.ends_with("|m"):
+	if "|m" in key:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true
@@ -110,5 +114,7 @@ static func stand_in(key: String) -> GeometryInstance3D:
 		out = MeshInstance3D.new()
 		(out as MeshInstance3D).mesh = box
 	out.material_override = m
+	if key.ends_with("n"):
+		out.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	out.custom_aabb = AABB(Vector3.ONE * -9000.0, Vector3.ONE * 18000.0) # some move their vertices far away
 	return out

@@ -138,7 +138,8 @@ func _ready() -> void:
 func _load() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
-	if not Settings.values["welcomed"] and Settings.profile.is_empty() and DisplayServer.get_name() != "headless" and not FileAccess.file_exists("user://autopilot.json"):
+	var alone := FileAccess.file_exists("user://autopilot.json") or " ".join(OS.get_cmdline_user_args()).contains("autopilot=") # nobody there to tap
+	if not Settings.values["welcomed"] and Settings.profile.is_empty() and DisplayServer.get_name() != "headless" and not (alone and OS.is_debug_build()):
 		screens.open("welcome")
 		await screens.welcome_done
 		Settings.set_value("welcomed", true)
