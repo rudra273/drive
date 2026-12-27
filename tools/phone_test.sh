@@ -37,6 +37,16 @@ tour) # tour <outdir> <quality 0-2> [time] [camera] [spots] [hold] [world id] [v
   adb shell dumpsys meminfo $P | grep "TOTAL PSS" >> "$O/q$Q.log"
   adb shell am force-stop --user 0 $P; adb shell "run-as $P rm -f files/autopilot.json"
   cat "$O/q$Q.log" ;;
+drive) # drive <outdir> <autopilot json> [seconds at most]: anything else the autopilot can do (game/dev_stats.gd), one picture halfway
+  O="$2"; mkdir -p "$O"; adb shell am force-stop --user 0 $P
+  printf '%s' "$3" | adb shell "run-as $P sh -c 'mkdir -p files; cat > files/autopilot.json'"
+  adb logcat -c; adb shell am start --user 0 -n $P/com.godot.game.GodotAppLauncher >/dev/null; I=0
+  for _ in $(seq "${4:-60}"); do
+    LOG=$(adb logcat -d -s godot:V); echo "$LOG" | grep -q "TOUR DONE" && break
+    if [ $I = 0 ] && echo "$LOG" | grep -q "SPOT 0"; then sleep 5; shot "$O/drive.png"; I=1; else sleep 1; fi
+  done
+  adb logcat -d -s godot:V AndroidRuntime:E DEBUG:F | grep -E "SPOT|SLOW|STATS|Loaded|WATER|PLACE|ERROR|FATAL|error" | sed 's/.*I godot *: //' | tee "$O/drive.log"
+  adb shell dumpsys meminfo $P | grep "TOTAL PSS"; adb shell am force-stop --user 0 $P; adb shell "run-as $P rm -f files/autopilot.json" ;;
 cross) # cross <outdir> <quality 0-2> [world id] [exit id] [vehicle id] [km/h] [times] [nitro 0/1]: drives through an exit into the next world and back
   O="$2"; Q="$3"; mkdir -p "$O"; X=""; [ "${9:-0}" = 1 ] && X=',"nitro":true'
   adb shell am force-stop --user 0 $P

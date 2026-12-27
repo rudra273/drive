@@ -10,6 +10,7 @@ var _worst := 0.0
 var _slow := 0
 
 ## Set by tools/phone_test.sh through user://autopilot.json: {"quality":0-2,"time":0-3,"camera":0-3,"world":id,"spots":n,"hold":seconds,
+## "race":true to race for "hold" seconds, "at":name of a place to drive straight ahead from it for "hold" seconds,
 ## "prepare":"start" or "menu","vehicle":id,"nitro":true to hold it whenever there is some,
 ## "cross":exit id ("" = the first open one),"kmh":n,"times":n to drive through that exit and back instead of the tour}
 var _auto := {}
@@ -53,6 +54,7 @@ var _kmh := 120.0
 var _peak := 0.0 ## longest frame since _peak was cleared, ms
 var _peak_at := 0
 var _nitro := false
+var _wet := 0 ## physics ticks in water
 
 ## App memory in MB: what the engine counts itself (code, textures, buffers), and what the system sees where it tells.
 func _memory() -> String:
@@ -177,11 +179,29 @@ func _steps() -> void:
 func _tour(dt: float) -> void:
 	if _m.state == 1:
 		# The spots are along the main route, which Free Roam does not follow.
-		await _m.start_drive("trial" if _m.world.has_method("is_open") else "free")
+		if _auto.get("race", false):
+			await _m.start_drive("race")
+		elif _auto.has("at"):
+			await _m.start_drive("free")
+			for pl: Dictionary in _m.world.places():
+				if pl.name == _auto.at:
+					_m._put_car(pl.transform)
+		else:
+			await _m.start_drive("trial" if _m.world.has_method("is_open") else "free")
 	if _m.state != 3:
 		return
 	_m.input.active = false
 	_spot_t -= dt
+	if _auto.get("race", false) or _auto.has("at"):
+		if _spot < 0:
+			_spot = 0
+			_spot_t = float(_auto.get("hold", 20.0))
+			print("SPOT 0 ", "race" if _auto.get("race", false) else _auto.at)
+		elif _spot_t <= 0.0:
+			print("WATER %d ticks" % _wet if _auto.has("at") else "PLACE %d" % _m.race.place)
+			print("TOUR DONE")
+			_auto = {}
+		return
 	if _auto.get("noui", false): # what the display and controls cost: compare a run with and without
 		_m.hud.visible = false
 		_m.touch.visible = false
@@ -212,6 +232,11 @@ func _physics_process(_dt: float) -> void:
 		return
 	# Same simple driver as tests/game_lap.gd.
 	var v: float = car.get("speed")
+	if _auto.has("at"):
+		car.set("steer", 0.0)
+		car.set("throttle", 0.7 if v < 14.0 else 0.0)
+		_wet += int(_m.world.water_depth(car.global_position) > 0.0)
+		return
 	var s: float = _m._s
 	var l: Vector3 = car.global_transform.affine_inverse() * (_m.world.respawn_transform(s + 6.0 + v * 0.45) as Transform3D).origin
 	car.set("steer", clampf(atan2(l.x, -l.z) * 3.2, -1.0, 1.0))
