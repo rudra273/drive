@@ -66,7 +66,7 @@ func at(world: Vector2) -> Vector2:
 	return size * 0.5 + (world - _bounds.get_center()) * _k
 
 func _draw() -> void:
-	draw_style_box(UI.box(UI.SOLID, 4), Rect2(Vector2.ZERO, size))
+	draw_style_box(UI.box(UI.SOLID, 14), Rect2(Vector2.ZERO, size))
 	# A square every 500 m, to judge distances by.
 	var c := _bounds.get_center().snappedf(500.0)
 	for i in range(-8, 9):

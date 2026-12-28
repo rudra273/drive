@@ -57,7 +57,7 @@ const PRIVACY_PAGE := "https://www.rosmox.com/products/drive-odyssey/privacy-pol
 var page := ""
 var _pages := {}
 var _time_names := PackedStringArray()
-var _bar: ColorRect
+var _bar: Panel
 var _bar_text: Label
 var _lights: Array[Panel] = []
 var _light_box: Control
@@ -89,7 +89,7 @@ var _travel_from := "worlds"
 var _journeys := JourneyList.new()
 var _touring := false
 var _vehicles: Array[Dictionary] = []
-var _map_title: Label
+var _map_title: Button
 var _map_hint: Label
 var _place_grid: GridContainer
 var _restart_btn: Button
@@ -136,7 +136,18 @@ func set_world(entry: Dictionary, times: PackedStringArray, is_open: bool, place
 		_place_grid.remove_child(c)
 		c.queue_free()
 	for i in places.size():
-		var b := _btn("%d   %s" % [i + 1, places[i]], func() -> void: travel_requested.emit(i), "", 25, Vector2(272, 88))
+		var b := _btn(places[i], func() -> void: travel_requested.emit(i), "", 27, Vector2(272, 84))
+		for st: String in ["normal", "hover", "pressed"]: # room for the number, which looks like its pin on the map
+			var room := UI.theme().get_stylebox(st, "Button").duplicate() as StyleBoxFlat
+			room.content_margin_left = 66
+			b.add_theme_stylebox_override(st, room)
+		var n := UI.label(str(i + 1), 24, UI.INK, 700)
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		n.add_theme_stylebox_override("normal", UI.box(UI.ACCENT, 18, Vector2.ZERO))
+		n.position = Vector2(16, 24)
+		n.size = Vector2(36, 36)
+		b.add_child(n)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		b.clip_text = true
@@ -175,6 +186,8 @@ func open(p: String) -> void:
 			_garage.opened()
 		"settings":
 			show_tab("Controls")
+		"pause":
+			_pause_at.text = "%s in %s" % [_vehicle.get("name", ""), _world.get("name", "")]
 		"map":
 			_map_title.text = _world.name
 			map_opened.emit()
@@ -261,31 +274,45 @@ func _wordmark(size_px: int) -> Control:
 
 # --- loading ---------------------------------------------------------------------------------------------
 
-func _build_loading() -> void:
-	var p := _page("loading")
+const PHOTO := "res://ui/cards/road.jpg"
+
+## A picture over the whole page, in memory only while the page is open.
+func _photo(p: Control, dark: float) -> void:
 	var bg := ColorRect.new()
 	bg.color = UI.INK
 	bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	p.add_child(bg)
-	var mid := VBoxContainer.new()
-	mid.set_anchors_and_offsets_preset(PRESET_CENTER)
-	mid.grow_horizontal = GROW_DIRECTION_BOTH
-	mid.grow_vertical = GROW_DIRECTION_BOTH
-	mid.add_theme_constant_override("separation", 26)
-	p.add_child(mid)
-	mid.add_child(_wordmark(92))
-	var rail := ColorRect.new()
-	rail.color = Color(1, 1, 1, 0.14)
-	rail.custom_minimum_size = Vector2(480, 6)
-	mid.add_child(rail)
-	_bar = ColorRect.new()
-	_bar.color = UI.ACCENT
+	var t := TextureRect.new()
+	t.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	t.modulate = Color.WHITE.darkened(dark)
+	t.mouse_filter = MOUSE_FILTER_IGNORE
+	p.add_child(t)
+	p.visibility_changed.connect(func() -> void: t.texture = load(PHOTO) if p.visible else null)
+
+func _build_loading() -> void:
+	var p := _page("loading")
+	_photo(p, 0.12)
+	_shade(p, Color(UI.INK, 0.0), Color(UI.INK, 0.96), false, Rect2(0, 0.4, 1, 0.6))
+	var low := VBoxContainer.new()
+	low.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE)
+	low.grow_vertical = GROW_DIRECTION_BEGIN
+	low.add_theme_constant_override("separation", 12)
+	_safe(p).add_child(low)
+	low.add_child(_wordmark(92))
+	_bar_text = UI.label("Loading", 28, Color("d3dadb"))
+	low.add_child(_bar_text)
+	var rail := Panel.new()
+	rail.add_theme_stylebox_override("panel", UI.box(Color(1, 1, 1, 0.2), 4))
+	rail.custom_minimum_size.y = 8
+	low.add_child(rail)
+	_bar = Panel.new()
+	_bar.add_theme_stylebox_override("panel", UI.box(UI.ACCENT, 4))
 	_bar.set_anchors_and_offsets_preset(PRESET_LEFT_WIDE)
 	_bar.anchor_right = 0.0
 	_bar.offset_right = 0.0
 	rail.add_child(_bar)
-	_bar_text = UI.label("Loading", 24, UI.MUTED)
-	mid.add_child(_bar_text)
 
 func set_progress(p: float, text: String) -> void:
 	_bar.anchor_right = clampf(p, 0.0, 1.0)
@@ -295,10 +322,8 @@ func set_progress(p: float, text: String) -> void:
 
 func _build_welcome() -> void:
 	var p := _page("welcome")
-	var bg := ColorRect.new()
-	bg.color = UI.INK
-	bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	p.add_child(bg)
+	_photo(p, 0.3)
+	_shade(p, Color(UI.INK, 0.62), Color(UI.INK, 0.92), false, Rect2(0, 0, 1, 1))
 	var mid := VBoxContainer.new()
 	mid.set_anchors_and_offsets_preset(PRESET_CENTER)
 	mid.grow_horizontal = GROW_DIRECTION_BOTH
@@ -306,7 +331,7 @@ func _build_welcome() -> void:
 	mid.add_theme_constant_override("separation", 22)
 	_safe(p).add_child(mid)
 	mid.add_child(_wordmark(64))
-	mid.add_child(UI.label("Welcome. How should the worlds get ready?", 32))
+	mid.add_child(UI.label("Welcome. How should the worlds get ready?", 36, UI.TEXT, 700))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 18)
 	mid.add_child(row)
@@ -314,8 +339,8 @@ func _build_welcome() -> void:
 	for o: Array in [["start", "Everything at the start", "Recommended", "One longer wait now. After that worlds open faster, and nothing has to get ready while you play."],
 			["menu", "Quietly in the menu", "Start sooner", "The other worlds get ready while you are in the menu. If you drive off early, you may have to wait."]]:
 		row.add_child(_choice(o[1], o[2], o[3], group, Settings.values["prepare"] == o[0], func() -> void: Settings.set_value("prepare", o[0])))
-	mid.add_child(UI.label("You can change this later in Settings, under Display.", 24, UI.MUTED))
-	var go := _btn("Continue", func() -> void: welcome_done.emit(), "Primary", 32, Vector2(300, 96))
+	mid.add_child(UI.label("You can change this later in Settings, under Display.", 26, Color("c3cdcf"), 500))
+	var go := _btn("Continue", func() -> void: welcome_done.emit(), "Primary", 36, Vector2(300, 96))
 	go.size_flags_horizontal = SIZE_SHRINK_BEGIN
 	mid.add_child(go)
 
@@ -325,7 +350,9 @@ func _choice(title: String, tag: String, text: String, group: ButtonGroup, on: b
 	b.toggle_mode = true
 	b.button_group = group
 	b.set_pressed_no_signal(on)
-	var frame := UI.box(UI.RAISED)
+	for st: String in ["normal", "hover"]:
+		b.add_theme_stylebox_override(st, UI.box(Color(UI.SOLID, 0.9), 14))
+	var frame := UI.box(UI.SOLID, 14)
 	frame.set_border_width_all(4)
 	frame.border_color = UI.ACCENT
 	for st: String in ["pressed", "hover_pressed"]:
@@ -335,9 +362,9 @@ func _choice(title: String, tag: String, text: String, group: ButtonGroup, on: b
 	v.mouse_filter = MOUSE_FILTER_IGNORE
 	v.add_theme_constant_override("separation", 8)
 	b.add_child(v)
-	v.add_child(UI.label(tag, 22, UI.ACCENT))
-	v.add_child(UI.label(title, 32, UI.TEXT, 700))
-	var l := UI.label(text, 24, UI.MUTED, 500)
+	v.add_child(UI.label(tag, 24, UI.ACCENT))
+	v.add_child(UI.label(title, 36, UI.TEXT, 700))
+	var l := UI.label(text, 25, Color("c3cdcf"), 500)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(l)
 	return b
@@ -735,7 +762,7 @@ func _slider(key: String, lo: float, hi: float) -> Control:
 func _build_countdown() -> void:
 	var p := _page("countdown")
 	_light_box = PanelContainer.new()
-	_light_box.add_theme_stylebox_override("panel", UI.box(Color(UI.INK, 0.92), 6, Vector2(24, 18)))
+	_light_box.add_theme_stylebox_override("panel", UI.box(Color(UI.INK, 0.86), 24, Vector2(26, 18)))
 	_light_box.set_anchors_and_offsets_preset(PRESET_CENTER_TOP)
 	_light_box.grow_horizontal = GROW_DIRECTION_BOTH
 	_light_box.offset_top = 126 # over the cars on the grid, under the buttons
@@ -766,6 +793,7 @@ func set_lights(n: int) -> void:
 # --- pause and results -----------------------------------------------------------------------------------
 
 var _finish_btn: Button
+var _pause_at: Label
 
 func _build_pause() -> void:
 	var p := _page("pause")
@@ -773,30 +801,34 @@ func _build_pause() -> void:
 	var s := _safe(p)
 	var v := VBoxContainer.new()
 	v.set_anchors_and_offsets_preset(PRESET_LEFT_WIDE)
-	v.custom_minimum_size.x = 440
-	v.add_theme_constant_override("separation", 10)
+	v.custom_minimum_size.x = 580
+	v.add_theme_constant_override("separation", 12)
 	s.add_child(v)
-	v.add_child(UI.label("Paused", 48, UI.TEXT, 700))
-	v.add_child(_btn("Resume", func() -> void: resume_requested.emit(), "Primary", 34, Vector2(0, 96)))
-	_map_btn = _btn("Places", func() -> void: open("map"))
-	_restart_btn = _btn("Restart", func() -> void: restart_requested.emit())
-	_finish_btn = _btn("Finish session", func() -> void: finish_requested.emit())
-	var reset := _btn("Reset to road", func() -> void: reset_requested.emit())
-	var maps := HBoxContainer.new()
-	maps.add_theme_constant_override("separation", 10)
-	v.add_child(maps)
-	for b: Button in [_map_btn, _btn("Travel map", func() -> void: open("travel"))]:
-		b.size_flags_horizontal = SIZE_EXPAND_FILL
-		maps.add_child(b)
-	for b: Button in [_restart_btn, reset, _finish_btn]:
-		v.add_child(b)
-	# Two side by side: with the map button there are too many for one column.
-	var last := HBoxContainer.new()
-	last.add_theme_constant_override("separation", 10)
-	v.add_child(last)
-	for b: Button in [_btn("Settings", func() -> void: open("settings")), _btn("Main menu", func() -> void: menu_requested.emit())]:
-		b.size_flags_horizontal = SIZE_EXPAND_FILL
-		last.add_child(b)
+	v.add_child(UI.label("Paused", 60, UI.TEXT, 700))
+	_pause_at = UI.label("", 27, Color("c3cdcf"), 500)
+	v.add_child(_pause_at)
+	var go := _btn("Resume", func() -> void: resume_requested.emit(), "Primary", 40, Vector2(0, 100))
+	go.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	v.add_child(Parts.with_icon(go, "play", 38))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	v.add_child(grid)
+	_map_btn = _tile("Places", "pin", func() -> void: open("map"))
+	_restart_btn = _tile("Restart", "again", func() -> void: restart_requested.emit())
+	_finish_btn = _tile("Finish session", "flag", func() -> void: finish_requested.emit())
+	for b: Button in [_map_btn, _tile("Travel map", "route", func() -> void: open("travel")), _restart_btn,
+			_tile("Reset to road", "road", func() -> void: reset_requested.emit()), _finish_btn,
+			_tile("Settings", "settings", func() -> void: open("settings")), _tile("Main menu", "home", func() -> void: menu_requested.emit())]:
+		grid.add_child(b)
+
+func _tile(text: String, icon: String, cb: Callable) -> Button:
+	var b := Parts.with_icon(_btn(text, cb, "", 29, Vector2(284, 88)), icon, 32)
+	b.size_flags_horizontal = SIZE_EXPAND_FILL
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.add_theme_constant_override("h_separation", 16)
+	return b
 
 func set_trial(on: bool, race: bool = false, journey: bool = false) -> void:
 	_trial = on
@@ -819,12 +851,12 @@ func _build_map() -> void:
 	var s := _safe(p)
 	var v := VBoxContainer.new()
 	v.set_anchors_and_offsets_preset(PRESET_LEFT_WIDE)
+	v.offset_top = 88
 	v.custom_minimum_size.x = 554
-	v.add_theme_constant_override("separation", 12)
+	v.add_theme_constant_override("separation", 14)
 	s.add_child(v)
-	_map_title = UI.label("Map", 48, UI.TEXT, 700)
-	v.add_child(_map_title)
-	_map_hint = UI.label("", 26, UI.MUTED)
+	_map_title = Parts.header(s, "Map", go_back)
+	_map_hint = UI.label("", 26, Color("c3cdcf"), 500)
 	_map_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_map_hint)
 	_place_grid = GridContainer.new()
@@ -832,11 +864,6 @@ func _build_map() -> void:
 	_place_grid.add_theme_constant_override("h_separation", 10)
 	_place_grid.add_theme_constant_override("v_separation", 10)
 	v.add_child(_place_grid)
-	var gap := Control.new()
-	gap.size_flags_vertical = SIZE_EXPAND_FILL
-	gap.mouse_filter = MOUSE_FILTER_IGNORE
-	v.add_child(gap)
-	v.add_child(_btn("Back", go_back, "Primary", 30, Vector2(0, 92)))
 	_map.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_map.offset_left = 586
 	_map.place_picked.connect(func(i: int) -> void:
@@ -851,85 +878,92 @@ func _build_results() -> void:
 	_results_box = VBoxContainer.new()
 	_results_box.set_anchors_and_offsets_preset(PRESET_LEFT_WIDE)
 	_results_box.custom_minimum_size.x = 860
-	_results_box.add_theme_constant_override("separation", 8)
+	_results_box.add_theme_constant_override("separation", 7)
 	s.add_child(_results_box)
+
+func _result_title(text: String, note: String, bright: bool) -> void:
+	for c in _results_box.get_children():
+		c.queue_free()
+	_results_box.add_child(UI.label(text, 68, UI.ACCENT if bright else UI.TEXT, 700))
+	_results_box.add_child(UI.label(note, 34, UI.TEXT))
+
+## One line of a table. cells: [text, width], a width of 0 takes what is left. mine: yellow; high: height.
+func _line(cells: Array, mine: bool, high: float, color: Color = UI.TEXT, px: int = 30) -> void:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", UI.box(UI.ACCENT if mine else Color(1, 1, 1, 0.075 if px == 30 else 0.0), 10, Vector2(22, 0)))
+	p.custom_minimum_size.y = high
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 16)
+	p.add_child(h)
+	for i in cells.size():
+		var l := UI.label(cells[i][0], px, UI.INK if mine else color, 700 if mine or i == 0 else 600)
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		l.size_flags_vertical = SIZE_FILL
+		l.custom_minimum_size.x = cells[i][1]
+		if cells[i][1] == 0:
+			l.size_flags_horizontal = SIZE_EXPAND_FILL
+		elif i > 0:
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		h.add_child(l)
+	_results_box.add_child(p)
 
 ## rows: from game/race.gd. record: the best result was beaten.
 func show_race(rows: Array[Dictionary], record: bool) -> void:
-	for c in _results_box.get_children():
-		c.queue_free()
 	var mine: Dictionary = rows.filter(func(r: Dictionary) -> bool: return r.you)[0]
-	_results_box.add_child(UI.label("You won" if mine.place == 1 else "You finished " + UI.place_text(mine.place), 56, UI.ACCENT if mine.place == 1 else UI.TEXT, 700))
-	_results_box.add_child(UI.label("%s  %s" % ["New best result" if record else "Your time", UI.lap_text(mine.time)], 34, UI.TEXT, 700))
-	var grid := GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 44)
-	grid.add_theme_constant_override("v_separation", 8)
-	grid.size_flags_vertical = SIZE_EXPAND_FILL
-	_results_box.add_child(grid)
-	for h: String in ["Place", "Driver", "Time", "Gap"]:
-		grid.add_child(UI.label(h, 24, UI.MUTED))
+	_result_title("You won" if mine.place == 1 else "You finished " + UI.place_text(mine.place), "%s  %s" % ["New best result" if record else "Your time", UI.lap_text(mine.time)], mine.place == 1)
 	for r in rows:
-		var c := UI.ACCENT if r.you else UI.TEXT
-		var name_l := UI.label(r.name, 30, c)
-		name_l.custom_minimum_size.x = 210
-		grid.add_child(UI.label(str(r.place), 30, c))
-		grid.add_child(name_l)
-		grid.add_child(UI.label(UI.lap_text(r.time), 30, c))
-		grid.add_child(UI.label("+%.1f s" % r.gap if r.place > 1 else "", 30, c))
+		_line([[str(r.place), 40], [r.name, 0], [UI.lap_text(r.time), 150], ["+%.1f s" % r.gap if r.place > 1 else "", 130]], r.you, 56.0)
 	_result_buttons("Race again")
 	open("results")
 
 ## rows: [label, value]. record: the best so far.
 func show_journey(title: String, rows: Array[Array], record: bool) -> void:
-	for c in _results_box.get_children():
-		c.queue_free()
-	_results_box.add_child(UI.label("Journey complete", 56, UI.ACCENT, 700))
-	_results_box.add_child(UI.label(title + ("   Your best so far" if record else ""), 34, UI.TEXT, 700))
+	_result_title("Journey complete", title + ("   Your best so far" if record else ""), true)
 	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 60)
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 10)
-	grid.size_flags_vertical = SIZE_EXPAND_FILL
 	_results_box.add_child(grid)
 	for r in rows:
-		grid.add_child(UI.label(r[0], 30, UI.MUTED))
-		grid.add_child(UI.label(r[1], 30, UI.TEXT, 700))
+		var p := PanelContainer.new()
+		p.add_theme_stylebox_override("panel", UI.box(Color(1, 1, 1, 0.075), 12, Vector2(22, 12)))
+		p.size_flags_horizontal = SIZE_EXPAND_FILL
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", -4)
+		p.add_child(v)
+		v.add_child(UI.label(r[1], 50, UI.TEXT, 700))
+		v.add_child(UI.label(r[0], 25, Color("c3cdcf"), 500))
+		grid.add_child(p)
 	_result_buttons("Drive it again")
 	open("results")
 
 func _result_buttons(again: String) -> void:
+	var gap := Control.new()
+	gap.size_flags_vertical = SIZE_EXPAND_FILL
+	_results_box.add_child(gap)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	row.add_child(_btn(again, func() -> void: restart_requested.emit(), "Primary", 32, Vector2(280, 96)))
-	row.add_child(_btn("Main menu", func() -> void: menu_requested.emit(), "", 28, Vector2(220, 96)))
+	row.add_theme_constant_override("separation", 14)
+	row.add_child(Parts.with_icon(_btn(again, func() -> void: restart_requested.emit(), "Primary", 36, Vector2(330, 100)), "again", 36))
+	row.add_child(Parts.with_icon(_btn("Main menu", func() -> void: menu_requested.emit(), "", 30, Vector2(250, 100)), "home", 32))
 	_results_box.add_child(row)
 
 func show_results(laps: Array[Dictionary], best: float) -> void:
-	for c in _results_box.get_children():
-		c.queue_free()
 	var new_best := laps.any(func(l: Dictionary) -> bool: return l.best)
-	_results_box.add_child(UI.label("New best lap" if new_best else "Session results", 56, UI.ACCENT if new_best else UI.TEXT, 700))
-	_results_box.add_child(UI.label("Best  " + UI.lap_text(best), 40, UI.TEXT, 700))
-	var grid := GridContainer.new()
-	grid.columns = 6
-	grid.add_theme_constant_override("h_separation", 34)
-	grid.add_theme_constant_override("v_separation", 8)
-	grid.size_flags_vertical = SIZE_EXPAND_FILL
-	_results_box.add_child(grid)
-	for h: String in ["Lap", "Time", "Sector 1", "Sector 2", "Sector 3", ""]:
-		grid.add_child(UI.label(h, 24, UI.MUTED))
+	_result_title("New best lap" if new_best else "Session results", "Best  " + UI.lap_text(best), new_best)
+	if laps.is_empty():
+		var none := UI.label("No full lap completed. Cross the line twice to set a time.", 28, Color("c3cdcf"), 500)
+		_results_box.add_child(none)
+	else:
+		_line([["", 90], ["Time", 150], ["Sector 1", 100], ["Sector 2", 100], ["Sector 3", 100], [" ", 0], ["", 110]], false, 30.0, Color("c3cdcf"), 23)
 	var first := maxi(0, laps.size() - 7)
 	for i in range(first, laps.size()):
 		var l := laps[i]
 		var top: bool = l.valid and is_equal_approx(l.time, best)
-		var c := UI.ACCENT if top else UI.TEXT if l.valid else UI.MUTED
-		grid.add_child(UI.label(str(i + 1), 28, c))
-		grid.add_child(UI.label(UI.lap_text(l.time), 28, c))
+		var cells := [["Lap %d" % (i + 1), 90], [UI.lap_text(l.time), 150]]
 		for k in 3:
-			grid.add_child(UI.label("%.2f" % l.splits[k], 28, c))
-		grid.add_child(UI.label("Best" if top else "Invalid" if not l.valid else UI.delta_text(l.diff) if l.diff != 0.0 else "", 28, c if l.valid else UI.BAD))
-	if laps.is_empty():
-		_results_box.add_child(UI.label("No full lap completed. Cross the line twice to set a time.", 28, UI.MUTED))
+			cells.append(["%.2f" % l.splits[k], 100])
+		cells.append([" ", 0])
+		cells.append(["Best" if top else "Invalid" if not l.valid else UI.delta_text(l.diff) if l.diff != 0.0 else "", 110])
+		_line(cells, top, 46.0, UI.TEXT if l.valid else UI.MUTED)
 	_result_buttons("Drive again")
 	open("results")
