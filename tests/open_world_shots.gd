@@ -5,7 +5,7 @@ extends SceneTree
 ## exit=-60,-15,40,250,530,40r: on the drive out of the first exit, metres from the tunnel mouth, r = coming back in.
 ## info=/file.json: try other values of the world's info (tod, dust, shaders ...), kinds or covers without baking.
 ## Views: every places() entry from chase-camera height, then `aerial`. only= picks by index or name part. q= and time= take lists. yaw 0 = north (-Z), 90 = east.
-var a := {"id": "desert", "q": "2", "time": "", "only": "", "at": "", "out": "user://shots", "car": "1", "brk": "0", "fix": "0", "tm": "", "exit": "", "info": ""}
+var a := {"id": "desert", "q": "2", "time": "", "only": "", "at": "", "out": "user://shots", "car": "1", "brk": "0", "fix": "0", "tm": "", "exit": "", "info": "", "look": "chase"} ## look=front,side,near: the car itself, with fix=1
 ## name, x, z, heading (degrees, 0 = north, 90 = east), optional "off" = stand on the ground there, not on the road
 const FIXED := {"forest": [["start", -1012.0, 250.0, 1.0], ["west_bend", -986.0, -563.0, 31.0], ["north", 2.0, -975.0, 80.0], ["east", 936.0, -548.0, 136.0], ["lake_side", 933.0, 541.0, 213.0], ["south", -68.0, 922.0, 284.0]],
 	"desert": [
@@ -53,6 +53,11 @@ func _run() -> void:
 			var yaw := deg_to_rad(q[3]); var fw := Vector3(sin(yaw), 0, -cos(yaw)); var at := Vector3(q[1], 0, q[2]); at.y = w.terrain_height(at)
 			var x := w.road_transform(at, fw) if q.size() < 5 else Transform3D(Basis.looking_at(fw), at + Vector3.UP * 0.05)
 			var pos := x * Vector3(0, 2.1, 6.2)
+			if a.look != "chase":
+				for l: String in (a.look as String).split(","):
+					var from: Vector3 = {"front": Vector3(-1.7, 1.45, -4.9), "side": Vector3(-5.2, 1.2, -1.6), "near": Vector3(2.2, 1.7, 4.4)}[l]
+					views.append([q[0] + "_" + l, Transform3D(Basis.looking_at((x * Vector3(0, 0.62, 0) - x * from).normalized()), x * from), x])
+				continue
 			views.append([q[0], Transform3D(Basis.looking_at((x * Vector3(0, 1.25, -2) - pos).normalized()), pos), x])
 	elif a.exit != "": # chase camera behind the car, metres from the mouth of the first exit; r = driving back in
 		var e := w.exits()[0]; var pts: PackedVector3Array = w._d.edges[e.edge].p

@@ -18,7 +18,7 @@ const COCKPIT_LEAVE: float = 0.75       # and back again beyond this, so it cann
 ## n name, c paint, f grazing colour, m metalness, r roughness, k clear coat, l flake, s stripe, sc stripe colour, i interior accent, b caliper
 const PAINTS: Array[Dictionary] = [
 	{n = "Carmine Candy", c = Color("9c0410"), f = Color("33000a"), m = 0.62, r = 0.36, k = 1.0, l = 0.8, s = 0.0, sc = Color.BLACK, i = Color("6e0d10"), b = Color("d8b400")},
-	{n = "Azure Pearl", c = Color("0a4fae"), f = Color("23106b"), m = 0.62, r = 0.36, k = 1.0, l = 0.8, s = 0.0, sc = Color.BLACK, i = Color("16305e"), b = Color("c41212")},
+	{n = "Azure Pearl", c = Color("0a4fae"), f = Color("0c1f78"), m = 0.62, r = 0.36, k = 1.0, l = 0.8, s = 0.0, sc = Color.BLACK, i = Color("16305e"), b = Color("c41212")},
 	{n = "Liquid Silver", c = Color("8f959c"), f = Color("5b636d"), m = 0.9, r = 0.34, k = 1.0, l = 0.5, s = 0.0, sc = Color.BLACK, i = Color("6e0d10"), b = Color("c41212")},
 	{n = "Solar Orange", c = Color("c84a08"), f = Color("7a2404"), m = 0.40, r = 0.40, k = 1.0, l = 0.7, s = 0.0, sc = Color.BLACK, i = Color("8a3a08"), b = Color("1a1a1c")},
 	{n = "Glacier White", c = Color("a9adb2"), f = Color("8f9aaa"), m = 0.05, r = 0.45, k = 1.0, l = 0.12, s = 1.0, sc = Color("0b2f73"), i = Color("16305e"), b = Color("0f55c9")},

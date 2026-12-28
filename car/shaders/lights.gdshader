@@ -27,7 +27,7 @@ void fragment() {
 		float lens = on * (1.0 - smoothstep(0.72 - aa, 0.72 + aa, d));        // four projector lenses
 		float ring = on * (1.0 - smoothstep(0.09, 0.09 + aa, abs(d - 0.80)));
 		col = mix(vec3(0.02), vec3(0.16, 0.18, 0.21), ring) + lens * vec3(0.05, 0.06, 0.08) * (1.2 - d);
-		em = vec3(0.86, 0.93, 1.0) * (line * seg * (drl * 3.2 + head * 1.5) + lens * head * 6.0 * (1.15 - d) + head * 0.35);
+		em = vec3(0.86, 0.93, 1.0) * (line * seg * (drl * 9.0 + head * 1.5) + lens * head * 6.0 * (1.15 - d) + head * 0.35);
 	} else if (ch < 0.75) {
 		float line = band(v, 0.5, 0.17, a.y) * band(u, 0.5, 0.46, a.x);
 		float seg = 0.6 + 0.4 * band(fract(u * 22.0), 0.5, 0.36, a.x * 22.0);

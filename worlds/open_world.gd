@@ -1139,6 +1139,19 @@ func _build_rays() -> void:
 	_rays.custom_aabb = AABB(Vector3(-HALF, -500, -HALF), Vector3(HALF * 2.0, 2000, HALF * 2.0))
 	_rays.visible = false
 
+## What the bodywork mirrors beside the road: info.reflect = [strength, metres from the car to the trees, their height], picture worlds/<id>/reflect.png. Medium and High.
+var _refl_at := Vector3.ZERO
+var _refl_m := 0.0
+var _refl_tex: Texture2D
+func _update_reflect(cam: Camera3D) -> void:
+	var q: Array = _d.info.get("reflect", [0.0, 9.0, 16.0]) if _tier > 0 else [0.0, 9.0, 16.0]
+	var step_ := cam.global_position - _refl_at; _refl_at = cam.global_position
+	if q[0] > 0.0 and _refl_tex == null: _refl_tex = _own("reflect"); RenderingServer.global_shader_parameter_set("refl_strip", _refl_tex)
+	if step_.length_squared() < 400.0: _refl_m = fposmod(_refl_m - step_.dot(cam.global_basis.z), float(q[2]) * 4.0) # not when the camera jumps
+	RenderingServer.global_shader_parameter_set("refl_env", Vector4(float(q[0]) * (1.0 - _deep), _refl_m, q[1], q[2]))
+
+func _exit_tree() -> void: RenderingServer.global_shader_parameter_set("refl_env", Vector4(0.0, 0.0, 9.0, 16.0))
+
 ## Only drawn on High, with a sun that asks for them and roughly in front of the camera.
 func _update_rays(cam: Camera3D) -> void:
 	var k := float(TOD[_tod].get("rays", 0.0)) if _tier == 2 else 0.0
@@ -1219,6 +1232,7 @@ func _process(dt: float) -> void:
 	var jump := c.distance_squared_to(_last_pos) > 3600.0
 	if not _links.is_empty(): _dim(c)
 	if _dusty: _move_dust(c, dt, jump); _update_rays(cam)
+	_update_reflect(cam)
 	if c.distance_squared_to(_last_pos) > 9.0:
 		_last_pos = c
 		_update_terrain(c)

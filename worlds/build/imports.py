@@ -9,5 +9,5 @@ def preset(rel, hq=False, mip=True, mode=2, normal=0):
     if not all(l in old for l in s.split("[params]")[1].splitlines() if l): open(q, "w").write(s); print("preset", rel)
 if __name__ == "__main__":
     i = sys.argv[1]
-    preset(i + "/macro"); preset(i + "/control", hq=True, mip=False); preset(i + "/light", hq=True, mip=False); preset(i + "/pools", mip=False); preset(i + "/water", mode=0, mip=False)
+    preset(i + "/macro"); preset(i + "/control", hq=True, mip=False); preset(i + "/light", hq=True, mip=False); preset(i + "/pools", mip=False); preset(i + "/water", mode=0, mip=False); preset(i + "/reflect", hq=True)
     for n in ("signs",): preset("shared/" + n)

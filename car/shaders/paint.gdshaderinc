@@ -1,5 +1,6 @@
 // Car paint: a mirror-sharp lacquer (the built-in lobe, which also samples the sky) over a coloured metallic base coat
 // whose broad highlight and flake sparkle are added per light. FULL is the medium/high tier.
+#define REFL_SOFT 2.6      // the lacquer mirrors softer than glass
 #include "res://car/shaders/ground.gdshaderinc"
 #include "res://car/shaders/dirt.gdshaderinc"
 uniform vec3 base_color : source_color = vec3(0.45, 0.01, 0.015);
@@ -61,9 +62,9 @@ void fragment() {
 	// base coat facing the sky picks up more light than plain diffuse: approximates the blurry metallic reflection
 	float open = smoothstep(0.05, 0.6, ao_v);         // panel gaps and hems: no light, no reflection
 	ALBEDO = col * mix(0.02, 1.0, open);
-	METALLIC = metal * 0.16 * coat * open;
+	METALLIC = metal * 0.85 * coat * open;        // the flakes mirror sky, trees and road in the paint's own colour
 	ROUGHNESS = aa_rough(mix(rough, 0.035, coat), n);
-	SPECULAR = mix(0.4, 0.7, coat) * open;
+	SPECULAR = mix(0.4, 1.0, coat) * open;
 	EMISSION = vec3(0.0);
 	base_k = metal;
 	coat_k = coat;
@@ -171,9 +172,9 @@ void light() {
 		float lh = clamp(dot(LIGHT, h), 0.0, 1.0);
 		vec3 e = LIGHT_COLOR * ATTENUATION * nl;
 		float nh = clamp(dot(flake_n, h), 0.0, 1.0);
-		DIFFUSE_LIGHT += e * (1.0 - base_k * 0.45) / 3.14159;
+		DIFFUSE_LIGHT += e * (1.0 - base_k * 0.75) / 3.14159;      // metallic paint: deep colour, the light sits in the highlight
 		float fv = 0.25 / max(lh * lh, 0.12);
-		float base = ggx(nh, rough * rough + 0.10) * fv * base_k;
+		float base = ggx(nh, rough * rough + 0.06) * fv * base_k * 0.62;
 		vec3 s = ALBEDO * base * (1.0 + spark * 1.5);
 		float f = 0.045 + 0.955 * pow(1.0 - lh, 5.0);
 		s += vec3(min(ggx(clamp(dot(NORMAL, h), 0.0, 1.0), 0.022), 900.0) * fv * f * coat_k);
