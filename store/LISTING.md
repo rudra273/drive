@@ -30,8 +30,9 @@ EIGHT PLACES TO DRIVE
 • Coast Circuit: 7 km of cliffs, viaduct, hairpins and tunnel
 
 HOW YOU PLAY
-• Free Roam: leave the road, use the map, drive from world to world
-• Race: you against five rivals, at three levels
+• Pick where to start on one big world map
+• Free Roam: leave the road and drive from world to world
+• Race: you against up to five rivals. Easy waits for you, Hard does not
 • Journeys: longer trips across several worlds
 • Time Trial: beat your best lap and race your own ghost
 • Steer with a wheel, arrows or tilt, on the left or the right
@@ -40,14 +41,21 @@ HOW YOU PLAY
 
 MADE FOR MANY PHONES
 • Picks a graphics level for your phone, and you can change it
+• Ultra graphics on strong phones, and up to 120 fps where the screen allows it
+• Eases off by itself when the phone gets warm
 • Works fully offline
 • No ads, no purchases, no account
 
 CREDITS
 Car model based on "Car Concept" by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Modified for this game. Environment textures from Poly Haven (CC0). Made with Godot Engine.
 
-## Release notes for 1.1.0 (500 max)
-Bigger world: Hill Town and Forest Trails are new, and seven worlds are now joined by tunnels. New vehicles: buggy, motorcycle and coach. Race five rivals, go on journeys, use nitro, splash through rivers and look around with a finger. Better light and scenery everywhere.
+## Release notes for 1.2.0 (500 max)
+New world map: see every place at once and tap where to start.
+Forest Trails rebuilt: new trees, worn roads, real sunlight and shadows.
+New car paint, and trees mirrored in the windows.
+Easy races are now really easy.
+Up to 120 fps where your screen allows it, and Ultra graphics on strong phones.
+Steadier when the phone gets warm.
 
 ## Store settings
 - Type: Game. Category: Racing (or Simulation)
