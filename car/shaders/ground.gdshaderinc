@@ -13,10 +13,14 @@ vec4 beside(vec3 wr, vec3 axle, float rough) {
 	vec3 dw = fwidth(wr); // how far the mirrored view swings within a pixel: picks the mip, so curved panels do not shimmer
 	if (refl_env.x <= 0.0 || wr.y < -0.05) return vec4(0.0);
 	vec2 r = normalize(axle.xz); float s = dot(wr.xz, r); float t = refl_env.z / max(abs(s), 0.03); // metres to the wall
-	float h = (0.8 + wr.y * t) / refl_env.w; if (h > 1.0) return vec4(0.0);
+	float h = (0.8 + wr.y * t) / refl_env.w; float a = refl_env.x * (1.0 - smoothstep(0.86, 1.0, h)) * (1.0 - 0.5 * smoothstep(60.0, 200.0, t));
+	if (h > 1.0) { // over the walls: treetops leaning in from both sides, a gap of sky in the middle. This is what the rear window shows the chase camera
+		t = refl_env.w * 0.8 / wr.y; float x = abs(s) * t / refl_env.z; // 0 above the middle of the road, 1 at the walls
+		h = 0.93 - 0.75 * min(x * 1.5, 1.0); a = refl_env.x * (1.0 - smoothstep(0.75, 1.0, x)) * smoothstep(0.0, 0.08, x);
+	}
 	float u = (refl_env.y + dot(wr.xz, vec2(r.y, -r.x)) * t) / (refl_env.w * 4.0) + step(s, 0.0) * 0.47;
 	vec4 c = textureLod(refl_strip, vec2(u, 1.0 - clamp(h, 0.01, 0.99)), clamp(max(log2(max(length(dw) * t * 256.0 / refl_env.w, 0.001)) + 0.5, REFL_SOFT) + rough * 9.0, 0.0, 6.5));
-	c.a *= refl_env.x * (1.0 - smoothstep(0.86, 1.0, h)) * (1.0 - 0.5 * smoothstep(60.0, 200.0, t)); return c;
+	c.a *= a; return c;
 }
 #define GROUND_REFLECTION(nn, ao_term) { \
 	vec3 wn = mat3(INV_VIEW_MATRIX) * (nn); \
