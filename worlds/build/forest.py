@@ -183,12 +183,12 @@ if STAGE == "map": w.color[wet] = (.16, .28, .30); w.preview(os.path.join(sys.ar
 clr = np.ones((N, N), np.float32)
 for x, z, rr in BOX: clr = np.minimum(clr, T(rr + .5, rr + 5, np.hypot(X - x, Z - z))) if rr > 0 else clr
 V = "res://world/gen/veg.res:"; KT = "res://worlds/kit_trees/"; LF = dict(mat="conifer", tex=KT + "tex/trees.png"); near = T(80, 45, D); dens = .30 + .70 * T(80, 36, D); fp = dens * forest * clr * T(1505, 1440, np.maximum(np.abs(X), np.abs(Z))); mix_ = T(.44, .60, fbm(X / 150, Z / 150, 3, 77) * .5 + .5 + .22 * valley); pin_ = T(.50, .62, fbm(X / 180, Z / 180, 3, 78) * .5 + .5) * (1 - mix_)
-TREES = []; IT = dict(imp_rows=4, imp_tex=KT + "tex/imp.png", imp_tex_n=KT + "tex/imp_n.png", bark=[1., .96, .9]); IMP = dict(pine=dict(imp_row=3, imp_size=[9.6, 14.], tint=[.88, 1., .84], **IT))
+TREES = []; IT = dict(lod_fade=8., imp_rows=4, imp_tex=KT + "tex/imp.png", imp_tex_n=KT + "tex/imp_n.png", bark=[1., .96, .9]); IMP = dict(pine=dict(imp_row=3, imp_size=[9.6, 14.], tint=[.88, 1., .84], **IT))
 # the engine draws whole 64 m cells of a level, so only the first row beside a road has the full tree. Behind it: the light mesh for a short way, then pictures
 FARR = (420, 600, 820); FIRS = (("a", "", [.92, 1., .88]), ("b", "_b", [.83, .96, .93]), ("c", "_c", [1.02, 1.02, .80]))      # three scanned firs, each with its own green
 for i_, (m_, n_, t_) in enumerate(FIRS):
     p_ = dict(imp_row=i_, imp_size=[9.6, 19.2], tint=t_, **IT); c_ = [("cyl", (0, 1.6, 0), .28, 3.6)]
-    w.kind("spruce_row" + n_, [KT + "mesh/fir_%s_0.res" % m_, KT + "mesh/fir_%s_1.res" % m_, "impostor"], ranges=((0, 20, FARR[0]), (9, 34, FARR[1]), (15, 46, FARR[2])), collider=c_, params=p_, **LF); w.kind("spruce" + n_, [KT + "mesh/fir_%s_1.res" % m_, "impostor"], ranges=((16, FARR[0]), (22, FARR[1]), (28, FARR[2])), collider=c_, density=(.72, .85, 1.), shadow=False, params=p_, **LF)
+    w.kind("spruce_row" + n_, [KT + "mesh/fir_%s_0.res" % m_, KT + "mesh/fir_%s_1.res" % m_, "impostor"], ranges=((0, 20, FARR[0]), (9, 34, FARR[1]), (15, 46, FARR[2])), collider=c_, params=p_, **LF)['shadow_lods'] = [0, 0, 2]; w.kind("spruce" + n_, [KT + "mesh/fir_%s_1.res" % m_, "impostor"], ranges=((16, FARR[0]), (22, FARR[1]), (28, FARR[2])), collider=c_, density=(.72, .85, 1.), shadow=False, params=p_, **LF)
 w.kind("pine", [KT + "mesh/pine_1.res", "impostor"], ranges=((18, FARR[0]), (30, FARR[1]), (44, FARR[2])), collider=[("cyl", (0, 1.6, 0), .28, 3.6)], density=(.72, .85, 1.), shadow=False, params=IMP["pine"], **LF)
 kit("poplar", ((18, FARR[0]), (28, FARR[1]), (40, FARR[2])), first=1, density=(.75, .85, 1.), colors=True, shadow=False)      # slim, birch-like
 def trees(n, p, step, road, h, **k): TREES.append((w.scatter(n, p, step=step, road=road, tilt=0., sink=.25, **k), h, n))

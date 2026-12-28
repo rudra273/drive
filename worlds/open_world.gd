@@ -899,7 +899,7 @@ func _update_layer(l: Dictionary, c: Vector3) -> void:
 				var ax := absf((i + 0.5) * KC - HALF - c.x); var az := absf((j + 0.5) * KC - HALF - c.z)
 				var nx := maxf(ax - 32.0, 0.0); var nz := maxf(az - 32.0, 0.0)
 				if nx * nx + nz * nz > (hi + slack) * (hi + slack): continue
-				var near := lo - slack - 4.0 # kit meshes fade in over the 4 m before lo
+				var near := lo - slack - 8.0 # kit meshes fade in over the 4 m before lo, conifers over 8 m
 				var far2 := (ax + 32.0) * (ax + 32.0) + (az + 32.0) * (az + 32.0)
 				if near > 0.0 and far2 < near * near: # all of the cell is nearer than this level; the shader measures in 3D, so count the height too
 					var dy := c.y - terrain_height(Vector3((i + 0.5) * KC - HALF, 0.0, (j + 0.5) * KC - HALF))
@@ -1187,6 +1187,8 @@ func _apply_quality() -> void:
 	for k: String in ["terrain", "terrain_hole"]: _mats[k].set_shader_parameter("lod0", TIER[_tier].lod0)
 	for l in _layers:
 		l.at = Vector2(1e9, 1e9)
+		var sl: Variant = _d.kinds[l.k].get("shadow_lods") # per tier, how many of the levels cast shadows: a shadow must not vanish at a switch close by
+		if sl != null: for n: MultiMeshInstance3D in l.nodes: n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if l.l < int(sl[_tier]) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if l.m != null: l.m.set_shader_parameter("wind", TIER[_tier].wind)
 	for c in _covers: _setup_cover(c)
 	env.glow_enabled = _tier > 0
