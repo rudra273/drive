@@ -39,6 +39,8 @@ var _blurb: Label
 var _go: Button
 var _safe := Rect2()
 var _pulse := 0.0
+var _since := 0 ## when the choice changed, ms
+const CALM := 600 ## a double tap by accident only chooses
 
 func build(worlds: Array[Dictionary]) -> void:
 	_worlds = worlds
@@ -167,6 +169,8 @@ func _on_page(p: Vector2) -> Vector2:
 func choose(id: String) -> void:
 	if not _spots.has(id):
 		return
+	if id != chosen:
+		_since = Time.get_ticks_msec()
 	chosen = id
 	_shade.set_shader_parameter("region", _spots[id].region)
 	for i in _worlds.size():
@@ -185,7 +189,8 @@ func choose(id: String) -> void:
 
 func _tap(id: String) -> void:
 	if id == chosen:
-		_start()
+		if Time.get_ticks_msec() - _since > CALM:
+			_start()
 	else:
 		click.emit()
 		choose(id)

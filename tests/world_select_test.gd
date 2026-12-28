@@ -1,5 +1,6 @@
 extends SceneTree
-## Taps every land and name of the world picker at several screen shapes: godot -s tests/world_select_test.gd -- out=/dir
+## Taps every land and name of the world picker at several screen shapes: godot --headless -s tests/world_select_test.gd
+## With a window and -- out=/dir it also saves pictures; the real mouse over the window can then disturb the taps.
 
 const Worlds := preload("res://game/worlds.gd")
 const UI := preload("res://ui/apex_ui.gd")
@@ -14,14 +15,15 @@ func ok(good: bool, what: String) -> void:
 	if not good:
 		print("  FAIL ", what)
 
+## A finger, the way the phone sends it: the engine makes the mouse events from it.
 func _tap(p: Vector2) -> void:
 	for down: bool in [true, false]:
-		var e := InputEventMouseButton.new()
-		e.button_index = MOUSE_BUTTON_LEFT
+		var e := InputEventScreenTouch.new()
 		e.pressed = down
-		e.position = p
-		e.global_position = p
-		root.push_input(e, true)
+		e.position = root.get_final_transform() * p
+		Input.parse_input_event(e)
+		Input.flush_buffered_events()
+		await process_frame
 		await process_frame
 
 func _run() -> void:
@@ -58,6 +60,9 @@ func _run() -> void:
 				await _tap(p)
 				ok(s.chosen == id and got == "", "%s: tap on the %s of %s chose %s" % [shape, where, id, s.chosen])
 				await _tap(p)
+				ok(got == "", "%s: double tap on the %s of %s only chooses" % [shape, where, id])
+				s._since -= 1000
+				await _tap(p)
 				ok(got == id, "%s: second tap on the %s of %s starts it" % [shape, where, id])
 			var r: Rect2 = s.tags[i].get_global_rect()
 			ok(root.get_visible_rect().encloses(r), "%s: name of %s on the page" % [shape, id])
@@ -71,7 +76,7 @@ func _run() -> void:
 		s.choose("city")
 		await _tap(s._on_page(Vector2(0.02, 0.02)))
 		ok(s.chosen == "city", "%s: the sea is no world" % shape)
-		if out != "":
+		if out != "" and DisplayServer.get_name() != "headless":
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_png("%s/sel_%dx%d.png" % [out, shape.x, shape.y])
 		s.hide()
