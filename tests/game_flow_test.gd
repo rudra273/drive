@@ -815,6 +815,7 @@ func _quality_logic() -> void:
 	ok(Q.guess("Adreno (TM) 642L", 6 * gb, 8, true) == 1, "Adreno 642L, 6 GB: medium")
 	ok(Q.guess("Mali-G68 MC4", 8 * gb, 8, true) == 1, "Mali-G68: medium")
 	ok(Q.strong("Adreno (TM) 750", true) and Q.strong("Immortalis-G720 MC12", true) and not Q.strong("Adreno (TM) 810", true) and not Q.strong("Adreno (TM) 642L", true) and not Q.strong("Mali-G68 MC4", true), "Ultra only for strong chips")
+	ok(Q.offer([120.0, 80.0, 60.0]) == [30, 60, 120] and Q.offer([60.0]) == [30, 60] and Q.offer([90.0, 60.0]) == [30, 60, 90], "frame rates offered are those of the screen")
 	var q: Node = Q.new()
 	root.add_child(q)
 	st.set_value("auto_tier", 2)

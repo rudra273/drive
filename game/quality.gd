@@ -120,10 +120,20 @@ func target() -> int:
 
 ## The frame rates this screen can show.
 static func rates() -> Array[int]:
-	var hz := DisplayServer.screen_get_refresh_rate()
+	var hz: Array = [DisplayServer.screen_get_refresh_rate()]
+	if OS.has_feature("android") and Engine.has_singleton("AndroidRuntime"): # the engine is told 60 there until the game asks for more
+		var activity: Variant = Engine.get_singleton("AndroidRuntime").getActivity()
+		if activity != null:
+			var all: Variant = activity.getWindowManager().getDefaultDisplay().getSupportedRefreshRates()
+			if all is PackedFloat32Array or all is Array:
+				hz = Array(all)
+	return offer(hz)
+
+## 90 only on a screen with that mode: on one with 120 it would run unevenly.
+static func offer(hz: Array) -> Array[int]:
 	var out: Array[int] = [30, 60]
 	for r: int in [90, 120]:
-		if hz > r - 2.0:
+		if hz.any(func(x: float) -> bool: return absf(x - r) < 2.0):
 			out.append(r)
 	return out
 
@@ -208,7 +218,7 @@ func evaluate(ms: float, span: float) -> void:
 		else:
 			_bad_at_floor += span
 			if target() > 60 and _bad_at_floor > 4.0: # not to be had here: the next lower rate, held steadily
-				_limit = 90 if target() > 90 else 60
+				_limit = 90 if target() > 90 and 90 in rates() else 60
 				_bad_at_floor = 0.0
 				_cap()
 				return
