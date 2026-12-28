@@ -10,8 +10,8 @@ Checked against Google's help pages on December 26, 2026. Button names can diffe
 Version 1.0.0 (code 1) went to **Closed testing - Alpha** on December 26, with testers on email lists. 1.1.0 (code 2) is on Play too. Part A is behind you.
 
 **To send out 1.2.0 (code 3):**
-- [ ] Run `tools/release.sh` with the same upload key as before.
-- [ ] **Test and release > Testing > Closed testing > Alpha > Manage track > Create new release**. Upload `builds/drive-odyssey.aab` and paste the release notes from `LISTING.md`.
+- [ ] Run `tools/release.sh builds/drive-odyssey-1.2.0.aab` with the same upload key as before.
+- [ ] **Test and release > Testing > Closed testing > Alpha > Manage track > Create new release**. Upload `builds/drive-odyssey-1.2.0.aab` and paste the release notes from `LISTING.md`.
 - [ ] **Store listings**: replace the full description and the 8 screenshots.
 - [ ] Send both for review. Testers get 1.2.0 as an update. They must stay joined: the 14 days count how long at least 12 people have been opted in without a break, not which version they have.
 - [ ] After the 14 days: Part D, last step, then Part E.
@@ -26,13 +26,13 @@ Version 1.0.0 (code 1) went to **Closed testing - Alpha** on December 26, with t
 | Release notes | 500 max | 332 | Yes |
 | Icon | 512 x 512, 32-bit PNG | `icon_512.png` | Yes |
 | Feature graphic | 1024 x 500, no transparency | `feature_graphic_1024x500.png` | Yes |
-| Phone screenshots | 2 to 8, 16:9, up to 8 MB each | 8 new ones at 1920 x 1080, up to 3.2 MB | Yes (retaken December 27 for version 1.1.0) |
+| Phone screenshots | 2 to 8, 16:9, up to 8 MB each | 8 new ones at 1920 x 1080, up to 4 MB | Yes (retaken December 28 for version 1.2.0) |
 | Privacy policy page | Public web page | Live and opens without sign-in | Yes |
 | Privacy policy inside the game | Google asks for a link or text in the app too | Settings > Privacy, with a link to the page | Yes |
 | Android version | Must target API 36 | 36 | Yes |
 | Permissions | | Only vibration (checked in the current test APK) | Yes |
 | Download size | 500 MB max for the main part | About 190 MB per phone (from the 1.1.0 test build; check the number Play Console shows) | Yes |
-| App file (`.aab`) | Signed bundle | The one in `builds/` from December 26 is the old 1.0.0 | **Build again with `tools/release.sh`** |
+| App file (`.aab`) | Signed bundle | `builds/drive-odyssey-1.2.0.aab` | **Build again with `tools/release.sh`** |
 
 ## Part A: You can do this now
 
@@ -139,7 +139,7 @@ Go to **Grow users > Store presence > Store listings**.
 - [x] New steering wheel, pedals and speedometer finished.
 - [ ] You have played 1.2.0 and approve it.
 - [x] Privacy policy added inside the game: Settings > Privacy.
-- [x] 8 screenshots retaken for 1.1.0. Retake them if the controls change again.
+- [x] 8 screenshots retaken for 1.2.0. Retake them if the controls change again.
 
 | # | Shot | Picture description (alt text) |
 |---|---|---|
@@ -157,7 +157,7 @@ Go to **Grow users > Store presence > Store listings**.
 - [ ] In Terminal, in the game folder, run `tools/release.sh`. The first time, you choose the upload key password. Do not share it with anyone, including Claude.
 - [ ] Back up the key file `~/.android/drive-odyssey-upload.keystore` and the password outside this Mac. If you lose the key, Google can reset it, but that causes delay.
 - [ ] Go to **Test and release > Testing > Internal testing** and click **Create new release**.
-- [ ] Upload `builds/drive-odyssey.aab`. Paste the release notes from `LISTING.md`.
+- [ ] Upload `builds/drive-odyssey-1.2.0.aab`. Paste the release notes from `LISTING.md`.
 - [ ] Check that the only permission listed is vibration. If you see more, stop and ask.
 - [ ] On the **Testers** tab, add your own Google email. Open the shared link on your phone, install the game and play it.
 
