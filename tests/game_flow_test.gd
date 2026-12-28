@@ -365,7 +365,7 @@ func _garage(coast_best: float) -> void:
 		root.size = size
 		await _frames(3)
 		var view := root.get_visible_rect()
-		var boxes: Array[Control] = [g._left, g._right, g._done, g._swatches]
+		var boxes: Array[Control] = [g._rides, g._drive, g._swatches, g._facts]
 		var bad := ""
 		for i in boxes.size():
 			if not view.encloses(boxes[i].get_global_rect()):
@@ -373,7 +373,7 @@ func _garage(coast_best: float) -> void:
 			for j in i:
 				if boxes[i].get_global_rect().intersects(boxes[j].get_global_rect()):
 					bad += " %d on %d" % [i, j]
-		ok(bad.is_empty(), "%dx%d: arrows, Done and paints on screen and apart%s" % [size.x, size.y, bad])
+		ok(bad.is_empty(), "%dx%d: vehicles, Drive, paints and facts on screen and apart%s" % [size.x, size.y, bad])
 	# a finger dragged to the left brings the next one, to the right the one before, an arrow too
 	var mid: Vector2 = root.get_visible_rect().get_center() + Vector2(180, -60)
 	await _swipe(mid, Vector2(-220, 10))
@@ -382,12 +382,12 @@ func _garage(coast_best: float) -> void:
 	ok(main.vehicle.id == "car", "swipe right: " + main.vehicle.id)
 	await _swipe(mid, Vector2(20, 5))
 	ok(main.vehicle.id == "car", "a tap changes nothing")
-	var at: Vector2 = g._right.get_global_rect().get_center()
+	var at: Vector2 = g._rides.get_child(1).get_global_rect().get_center()
 	_touch(0, at, true)
 	await _frames(2)
 	_touch(0, at, false)
 	await _swapped()
-	ok(main.vehicle.id == ids[1], "right arrow by touch: " + main.vehicle.id)
+	ok(main.vehicle.id == ids[1], "its picture by touch: " + main.vehicle.id)
 	# quick presses: only the last one counts
 	g.step(1)
 	g.step(1)
@@ -569,7 +569,7 @@ func _worlds(coast_best: float) -> void:
 	main.screens._time_paint.call()
 	st.set_time_of("stub_a", 0)
 	main._set_time(0)
-	ok(main.screens._mode_btns["free"].text == "Free Roam", "menu says Free Roam")
+	ok(main.screens._mode_btns["free"].title == "Free Roam", "menu says Free Roam")
 
 	# back and forth: count what is left behind once everything has been loaded once
 	await _pick("coast")

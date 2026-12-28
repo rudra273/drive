@@ -1,49 +1,7 @@
 extends RefCounted
-## The menu's button that shows a world, and the picture of a world.
+## The picture of a world.
 
 const UI := preload("res://ui/apex_ui.gd")
-
-static func small(action: Callable) -> Button:
-	var b := _button(action)
-	b.custom_minimum_size = Vector2(440, 116)
-	var h := HBoxContainer.new()
-	h.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	h.add_theme_constant_override("separation", 18)
-	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(h)
-	var pic := Picture.new()
-	pic.name = "Picture"
-	pic.custom_minimum_size = Vector2(176, 116)
-	h.add_child(pic)
-	var t := VBoxContainer.new()
-	t.alignment = BoxContainer.ALIGNMENT_CENTER
-	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	t.add_theme_constant_override("separation", -2)
-	h.add_child(t)
-	t.add_child(UI.label("World", 22, UI.MUTED))
-	var n := UI.label("", 29, UI.TEXT, 700)
-	n.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	n.clip_text = true
-	t.add_child(n)
-	b.set_meta("name", n)
-	b.set_meta("picture", pic)
-	var arrow := UI.label("›  ", 44)
-	h.add_child(arrow)
-	return b
-
-static func fill(b: Button, w: Dictionary) -> void:
-	(b.get_meta("name") as Label).text = w.name
-	(b.get_meta("picture") as Picture).show_world(w)
-
-static func _button(action: Callable) -> Button:
-	var b := Button.new()
-	b.clip_contents = true
-	# The labels inside stay light, so pressing must not turn the card white like a plain button.
-	b.add_theme_stylebox_override("pressed", UI.box(UI.RAISED.lightened(0.16)))
-	b.add_theme_stylebox_override("hover_pressed", UI.box(UI.RAISED.lightened(0.16)))
-	b.pressed.connect(action)
-	return b
 
 ## Hue of the drawn landscape; any other world gets one from its id.
 const HUES := {"coast": 0.56, "desert": 0.05, "city": 0.70, "snow": 0.60, "island": 0.47, "country": 0.27}

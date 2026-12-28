@@ -23,7 +23,7 @@ signal welcome_done
 
 const Quality := preload("res://game/quality.gd")
 const UI := preload("res://ui/apex_ui.gd")
-const WorldCard := preload("res://ui/world_card.gd")
+const Parts := preload("res://ui/parts.gd")
 const WorldSelect := preload("res://ui/world_select.gd")
 const WorldMap := preload("res://ui/world_map.gd")
 const JourneyList := preload("res://ui/journey_list.gd")
@@ -33,7 +33,7 @@ const Worlds := preload("res://game/worlds.gd")
 const TOUCH := preload("res://ui/touch_controls.gd")
 const CREDITS := """Car model based on "Car Concept" by Eric Chadwick, (c) 2024 Darmstadt Graphics Group GmbH, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Based on a public domain (CC0) model by Unity Fan. Modified: logos removed, geometry optimised, materials replaced. Source: Khronos glTF Sample Assets.
 
-Textures, skies, rocks and plants: Poly Haven, CC0.
+Textures, skies, rocks and plants: Poly Haven, CC0. Typeface: Barlow Condensed, (c) 2017 The Barlow Project Authors, SIL Open Font License 1.1.
 
 Made with Godot Engine, MIT licence. Copyright (c) 2014-present Godot Engine contributors; (c) 2007-2014 Juan Linietsky, Ariel Manzur. Physics: Jolt Physics, MIT licence.
 
@@ -69,7 +69,8 @@ var _settings_from := "menu"
 var _results_box: VBoxContainer
 var _start: Button
 var _mode_btns := {}
-var _mode_hint: Label
+var _place: Label
+var _ride: Label
 var _levels: Control
 var _quality_row: Control
 var _worlds: Array[Dictionary] = []
@@ -95,6 +96,7 @@ var _restart_btn: Button
 var _vehicle := {}
 var _vehicle_btn: Button
 var _garage := Garage.new()
+const TALL := 196.0 ## height of the row of cards
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -127,8 +129,8 @@ func set_world(entry: Dictionary, times: PackedStringArray, is_open: bool, place
 	_time_names = times
 	_open_world = is_open
 	_time_paint.call()
-	(_mode_btns["free"] as Button).text = "Free Roam" if is_open else "Free Drive"
-	WorldCard.fill(_world_btn, entry)
+	_mode_btns["free"].title = "Free Roam" if is_open else "Free Drive"
+	_place.text = entry.name
 	_select.set_here(entry.id)
 	for c in _place_grid.get_children():
 		_place_grid.remove_child(c)
@@ -144,7 +146,6 @@ func set_world(entry: Dictionary, times: PackedStringArray, is_open: bool, place
 ## Called for every vehicle that is chosen.
 func set_vehicle(entry: Dictionary, paints: PackedStringArray, colors: Array[Color]) -> void:
 	_vehicle = entry
-	_vehicle_btn.text = str(entry.name) + "   ›"
 	_garage.set_vehicle(entry, paints, colors)
 	if page == "menu":
 		_refresh_menu()
@@ -169,7 +170,7 @@ func open(p: String) -> void:
 	match p:
 		"menu":
 			_refresh_menu()
-			_start.grab_focus.call_deferred()
+			_start.grab_focus.call_deferred(true) # for keys and gamepads; no frame until one is used
 		"garage":
 			_garage.opened()
 		"settings":
@@ -343,93 +344,102 @@ func _choice(title: String, tag: String, text: String, group: ButtonGroup, on: b
 
 # --- showroom menu ---------------------------------------------------------------------------------------
 
+func _tab(t: String) -> void:
+	click.emit()
+	open(t)
+
 func _build_menu() -> void:
 	var p := _page("menu")
-	_shade(p, Color(UI.INK, 0.93), Color(UI.INK, 0.0), true, Rect2(0, 0, 0.58, 1))
-	_shade(p, Color(UI.INK, 0.0), Color(UI.INK, 0.95), false, Rect2(0, 0.62, 1, 0.38))
+	_shade(p, Color(UI.INK, 0.86), Color(UI.INK, 0.0), false, Rect2(0, 0, 1, 0.2))
+	_shade(p, Color(UI.INK, 0.0), Color(UI.INK, 0.92), false, Rect2(0, 0.42, 1, 0.58))
 	var s := _safe(p)
 	# The open part of the picture changes the vehicle by swiping, as in the garage.
 	var stage := Control.new()
 	stage.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	stage.offset_left = 490.0
-	stage.offset_bottom = -150.0
+	stage.offset_top = 90.0
+	stage.offset_bottom = -310.0
 	stage.gui_input.connect(_garage.swipe)
 	s.add_child(stage)
-	var left := VBoxContainer.new()
-	left.set_anchors_and_offsets_preset(PRESET_LEFT_WIDE)
-	left.custom_minimum_size.x = 470
-	left.add_theme_constant_override("separation", 12)
-	left.mouse_filter = MOUSE_FILTER_IGNORE
-	s.add_child(left)
-	left.add_child(_wordmark(84))
-	_best = UI.label("", 26, UI.MUTED)
-	left.add_child(_best)
-	var gap := Control.new()
-	gap.size_flags_vertical = SIZE_EXPAND_FILL
-	gap.mouse_filter = MOUSE_FILTER_IGNORE
-	left.add_child(gap)
-	for m: Array in [["free", "Free Drive"], ["trial", "Time Trial"], ["race", "Race"]]:
-		var b := _btn(m[1], func() -> void: _pick_mode(m[0]), "", 32, Vector2(0, 78))
-		b.toggle_mode = true
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		_mode_btns[m[0]] = b
-		if m[0] != "free":
-			left.add_child(b)
-			continue
-		var pair := HBoxContainer.new()
-		pair.add_theme_constant_override("separation", 12)
-		left.add_child(pair)
-		for o: Button in [b, _btn("Journeys   ›", func() -> void: open("journeys"), "", 32, Vector2(0, 78))]:
-			o.size_flags_horizontal = SIZE_EXPAND_FILL
-			o.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			pair.add_child(o)
-	_mode_hint = UI.label("", 24, UI.MUTED)
-	_mode_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_mode_hint.custom_minimum_size.y = 72
-	left.add_child(_mode_hint)
-	# A race has its difficulty where the other modes have their line of text.
-	_levels = _segment("race_level", ["Easy", "Normal", "Hard"], [0, 1, 2], _refresh_menu)
-	for b: Button in _levels.get_children():
-		b.custom_minimum_size = Vector2(0, 72)
-		b.size_flags_horizontal = SIZE_EXPAND_FILL
-	left.add_child(_levels)
+	var tabs := Parts.top_bar(s, _wordmark(44), "menu", _tab)
+	_vehicle_btn = tabs["garage"]
+	_world_btn = tabs["worlds"]
+	# --- at the bottom: what to drive for, and Drive
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	left.add_child(row)
-	_start = _btn("Drive", func() -> void: start_requested.emit(Settings.values["mode"]), "Primary", 38, Vector2(0, 104))
-	_start.size_flags_horizontal = SIZE_EXPAND_FILL
+	row.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE)
+	row.grow_vertical = GROW_DIRECTION_BEGIN
+	row.custom_minimum_size.y = TALL
+	row.add_theme_constant_override("separation", 14)
+	row.mouse_filter = MOUSE_FILTER_IGNORE
+	s.add_child(row)
+	for m: Array in [["free", "Free Roam"], ["race", "Race"], ["trial", "Time Trial"], ["journeys", "Journeys"]]:
+		var b := Parts.Card.new("res://ui/cards/%s.jpg" % m[0], m[1], "Trips across worlds" if m[0] == "journeys" else "", TALL - 24.0, TALL)
+		b.size_flags_horizontal = SIZE_EXPAND_FILL
+		b.size_flags_stretch_ratio = 1.0
+		row.add_child(b)
+		if m[0] == "journeys":
+			b.pressed.connect(_tab.bind("journeys"))
+			continue
+		b.toggle_mode = true
+		b.pressed.connect(func() -> void:
+			click.emit()
+			_pick_mode(m[0]))
+		_mode_btns[m[0]] = b
+	_start = _btn("", func() -> void: start_requested.emit(Settings.values["mode"]), "Primary", 46, Vector2(224, TALL))
+	var face := VBoxContainer.new()
+	face.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	face.alignment = BoxContainer.ALIGNMENT_CENTER
+	face.add_theme_constant_override("separation", 4)
+	face.mouse_filter = MOUSE_FILTER_IGNORE
+	var wheel := TextureRect.new()
+	wheel.texture = Parts.icon("drive", 60)
+	wheel.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	wheel.modulate = UI.INK
+	wheel.mouse_filter = MOUSE_FILTER_IGNORE
+	face.add_child(wheel)
+	var word := UI.label("Drive", 48, UI.INK, 700)
+	word.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	face.add_child(word)
+	_start.add_child(face)
 	row.add_child(_start)
-	row.add_child(_btn("Settings", func() -> void: open("settings"), "", 28, Vector2(170, 104)))
+	# --- above it: vehicle and place on the left, choices on the right
+	var name_box := VBoxContainer.new()
+	name_box.set_anchors_and_offsets_preset(PRESET_BOTTOM_LEFT)
+	name_box.grow_vertical = GROW_DIRECTION_BEGIN
+	name_box.offset_bottom = -TALL - 16.0
+	name_box.offset_top = name_box.offset_bottom
+	name_box.add_theme_constant_override("separation", -6)
+	name_box.mouse_filter = MOUSE_FILTER_IGNORE
+	s.add_child(name_box)
+	_place = UI.label("", 28, Color("d3dadb"))
+	name_box.add_child(_place)
+	_ride = UI.label("", 62, UI.TEXT, 700)
+	name_box.add_child(_ride)
+	_best = UI.label("", 24, Color("c3cdcf"), 500)
+	name_box.add_child(_best)
 	var right := HBoxContainer.new()
 	right.set_anchors_and_offsets_preset(PRESET_BOTTOM_RIGHT)
 	right.grow_horizontal = GROW_DIRECTION_BEGIN
 	right.grow_vertical = GROW_DIRECTION_BEGIN
-	right.add_theme_constant_override("separation", 22)
+	right.offset_bottom = -TALL - 18.0
+	right.offset_top = right.offset_bottom
+	right.add_theme_constant_override("separation", 18)
 	s.add_child(right)
-	var ride := VBoxContainer.new()
-	ride.add_theme_constant_override("separation", 6)
-	ride.add_child(UI.label("Vehicle and paint, or swipe", 24))
-	_vehicle_btn = _btn("", func() -> void: open("garage"), "", 30, Vector2(348, 88))
-	ride.add_child(_vehicle_btn)
-	var time: Array = _stepper("Time of day", func() -> PackedStringArray: return _time_names, _time_now, func(i: int) -> void:
+	_levels = _segment("race_level", ["Easy", "Normal", "Hard"], [0, 1, 2], _refresh_menu)
+	for b: Button in _levels.get_children():
+		b.custom_minimum_size = Vector2(112, 76)
+	right.add_child(_levels)
+	var time: Array = _stepper(func() -> PackedStringArray: return _time_names, _time_now, func(i: int) -> void:
 		Settings.set_time_of(_world.id, i)
 		time_changed.emit(i))
 	_time_paint = time[1]
-	right.add_child(ride)
 	right.add_child(time[0])
-	_world_btn = WorldCard.small(func() -> void:
-		click.emit()
-		open("worlds"))
-	_world_btn.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT)
-	_world_btn.grow_horizontal = GROW_DIRECTION_BEGIN
-	s.add_child(_world_btn)
 	_notice = UI.label("", 26)
-	_notice.add_theme_stylebox_override("normal", UI.box(Color(UI.INK, 0.92), 4, Vector2(24, 14)))
+	_notice.add_theme_stylebox_override("normal", UI.box(Color(UI.INK, 0.92), 10, Vector2(24, 14)))
 	_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_notice.custom_minimum_size.x = 440
 	_notice.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT)
 	_notice.grow_horizontal = GROW_DIRECTION_BEGIN
-	_notice.offset_top = 132
+	_notice.offset_top = 90
 	_notice.hide()
 	s.add_child(_notice)
 
@@ -454,17 +464,23 @@ func _pick_mode(m: String) -> void:
 
 func _refresh_menu() -> void:
 	var can_race: bool = _vehicle.get("trial", true)
-	(_mode_btns["trial"] as Button).disabled = not can_race
 	var rivals: bool = _world.get("race") != null
-	(_mode_btns["race"] as Button).disabled = not rivals
+	var free: Button = _mode_btns["free"]
+	var race: Button = _mode_btns["race"]
+	var lap: Button = _mode_btns["trial"]
+	lap.disabled = not can_race
+	race.disabled = not rivals
+	free.note = "Go anywhere, no clock" if _open_world else "Learn the road, no clock"
+	race.note = "Up to five rivals" if rivals else "Not in this world"
+	lap.note = "Beat your own ghost" if can_race else "Not with this vehicle"
 	var m: String = Settings.values["mode"]
 	if (m == "trial" and not can_race) or (m == "race" and not rivals):
 		m = "free"
-	_mode_hint.visible = m != "race"
 	_levels.visible = m == "race"
 	for k: String in _mode_btns:
-		(_mode_btns[k] as Button).set_pressed_no_signal(k == m)
-	_mode_hint.text = "The %s is for driving without a clock." % _vehicle.name if not can_race else "No clock and no route. Leave the road anywhere." if m == "free" and _open_world else "No clock. Learn the road at your own pace." if m == "free" else "Rolling laps against your best and its ghost. Keep it on the road for the lap to count."
+		_mode_btns[k].mark(k == m)
+	_place.text = _world.get("name", "")
+	_ride.text = _vehicle.get("name", "")
 	if m == "race":
 		var r := Settings.race_best(_world.id, _vehicle.get("id", "car"), Settings.values["race_level"])
 		_best.text = "Best race  %s in %s" % [UI.place_text(int(r.place)), UI.lap_text(r.time)] if not r.is_empty() else "No race finished yet"
@@ -473,19 +489,17 @@ func _refresh_menu() -> void:
 	_best.text = "Best lap  " + UI.lap_text(b) if b > 0.0 else "No lap time set yet"
 
 ## [the control, a Callable that shows the current value again]. now() gives the index, pick(i) stores a new one.
-func _stepper(title: String, names: Callable, now: Callable, pick: Callable) -> Array:
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
-	v.add_child(UI.label(title, 24))
+func _stepper(names: Callable, now: Callable, pick: Callable) -> Array:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", UI.box(Color(UI.INK, 0.74), 12, Vector2(0, 0)))
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 0)
-	v.add_child(h)
+	p.add_child(h)
 	var name_l := UI.label("", 28)
-	name_l.custom_minimum_size = Vector2(196, 88)
+	name_l.custom_minimum_size = Vector2(168, 76)
 	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	name_l.clip_text = true
-	name_l.add_theme_stylebox_override("normal", UI.box(UI.RAISED, 0, Vector2(4, 4)))
 	var show := func() -> void:
 		var all: PackedStringArray = names.call()
 		var i := clampi(now.call(), 0, maxi(all.size() - 1, 0))
@@ -493,23 +507,31 @@ func _stepper(title: String, names: Callable, now: Callable, pick: Callable) -> 
 	var move := func(d: int) -> void:
 		pick.call(posmod(int(now.call()) + d, maxi((names.call() as PackedStringArray).size(), 1)))
 		show.call()
-	h.add_child(_btn("‹", func() -> void: move.call(-1), "", 44, Vector2(76, 88)))
-	h.add_child(name_l)
-	h.add_child(_btn("›", func() -> void: move.call(1), "", 44, Vector2(76, 88)))
+	for d: int in [-1, 1]:
+		var b := _btn("", func() -> void: move.call(d), "Tab", 28, Vector2(72, 76))
+		Parts.with_icon(b, "left" if d < 0 else "right", 32)
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.tooltip_text = "Earlier time of day" if d < 0 else "Later time of day"
+		h.add_child(b)
+		if d < 0:
+			h.add_child(name_l)
 	show.call()
-	return [v, show]
+	return [p, show]
 
 # --- garage ----------------------------------------------------------------------------------------------
 
 func _build_garage(vehicles: Array[Dictionary]) -> void:
 	var p := _page("garage")
 	p.add_child(_garage.veil)
-	_shade(p, Color(UI.INK, 0.93), Color(UI.INK, 0.0), true, Rect2(0, 0, 0.58, 1))
-	_shade(p, Color(UI.INK, 0.0), Color(UI.INK, 0.95), false, Rect2(0, 0.62, 1, 0.38))
+	_shade(p, Color(UI.INK, 0.86), Color(UI.INK, 0.0), false, Rect2(0, 0, 1, 0.2))
+	_shade(p, Color(UI.INK, 0.86), Color(UI.INK, 0.0), true, Rect2(0, 0, 0.46, 1))
+	_shade(p, Color(UI.INK, 0.0), Color(UI.INK, 0.92), false, Rect2(0, 0.55, 1, 0.45))
+	var s := _safe(p)
 	_garage.build(vehicles)
-	_safe(p).add_child(_garage)
+	s.add_child(_garage)
+	Parts.top_bar(s, _wordmark(44), "garage", _tab)
 	_garage.click.connect(func() -> void: click.emit())
-	_garage.done.connect(go_back)
+	_garage.drive.connect(func() -> void: start_requested.emit(Settings.values["mode"]))
 	_garage.picked.connect(func(id: String) -> void: vehicle_picked.emit(id))
 	_garage.paint_changed.connect(func(i: int) -> void:
 		Settings.set_paint_of(_vehicle.id, i)

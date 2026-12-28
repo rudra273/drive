@@ -15,28 +15,15 @@ const RIVAL := Color(0.7, 0.92, 1.0)
 ## Corner kept for the rev ring, in canvas units from the safe edge.
 const GAUGE := Vector2(274, 300)
 
-static var _fonts := {}
 static var _theme: Theme
 
-## Condensed system face; every platform falls back to its own sans.
+## Barlow Condensed on every phone. slant: the italic of the wordmark. Signs it lacks come from the system.
+const FACES := {500: preload("res://ui/fonts/BarlowCondensed-Medium.ttf"), 600: preload("res://ui/fonts/BarlowCondensed-SemiBold.ttf"),
+	700: preload("res://ui/fonts/BarlowCondensed-Bold.ttf"), 800: preload("res://ui/fonts/BarlowCondensed-ExtraBold.ttf")}
+const ITALIC := preload("res://ui/fonts/BarlowCondensed-ExtraBoldItalic.ttf")
+
 static func font(weight: int = 600, slant: float = 0.0) -> Font:
-	var key := "%d/%.2f" % [weight, slant]
-	if _fonts.has(key):
-		return _fonts[key]
-	var f := SystemFont.new()
-	f.font_names = PackedStringArray(["Roboto Condensed", "sans-serif-condensed", "Avenir Next Condensed", "Arial Narrow", "Roboto", "sans-serif"])
-	f.font_weight = weight
-	f.font_stretch = 75
-	f.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
-	f.generate_mipmaps = false
-	var out: Font = f
-	if slant != 0.0:
-		var v := FontVariation.new()
-		v.base_font = f
-		v.variation_transform = Transform2D(Vector2(1, slant), Vector2(0, 1), Vector2.ZERO)
-		out = v
-	_fonts[key] = out
-	return out
+	return ITALIC if slant != 0.0 else FACES[clampi(weight, 500, 800)]
 
 ## Canvas units per dp, clamped so controls stay reachable on odd densities.
 static func dp(tree: SceneTree) -> float:
@@ -57,7 +44,7 @@ static func safe_rect(tree: SceneTree) -> Rect2:
 			out = full.intersection(Rect2(px.position * k, px.size * k))
 	return out.grow_individual(-24, -18, -24, -18)
 
-static func box(bg: Color, radius: int = 4, pad: Vector2 = Vector2(22, 10)) -> StyleBoxFlat:
+static func box(bg: Color, radius: int = 10, pad: Vector2 = Vector2(22, 10)) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = bg
 	s.set_corner_radius_all(radius)
@@ -91,7 +78,7 @@ static func theme() -> Theme:
 	t.set_color("font_hover_pressed_color", "Button", INK)
 	t.set_type_variation("Primary", "Button")
 	for st: String in ["normal", "hover", "pressed", "hover_pressed"]:
-		t.set_stylebox(st, "Primary", box(ACCENT if st != "pressed" else ACCENT.darkened(0.2), 4, Vector2(30, 12)))
+		t.set_stylebox(st, "Primary", box(ACCENT if st != "pressed" else ACCENT.darkened(0.2), 12, Vector2(30, 12)))
 	for c: String in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
 		t.set_color(c, "Primary", INK)
 	var white_focus := focus.duplicate() as StyleBoxFlat
@@ -101,6 +88,21 @@ static func theme() -> Theme:
 	t.set_type_variation("Quiet", "Button")
 	t.set_stylebox("normal", "Quiet", box(Color(INK, 0.0)))
 	t.set_stylebox("hover", "Quiet", box(Color(1, 1, 1, 0.08)))
+	t.set_type_variation("Tab", "Button")
+	for st: String in ["normal", "hover", "pressed", "hover_pressed", "on"]:
+		var line := box(Color(1, 1, 1, 0.0), 0, Vector2(18, 10))
+		if st == "on":
+			line.border_color = ACCENT
+			line.border_width_bottom = 5
+			line.expand_margin_left = -14
+			line.expand_margin_right = -14
+		t.set_stylebox(st, "Tab", line)
+	for c: String in ["font_color", "icon_normal_color"]:
+		t.set_color(c, "Tab", Color("cdd5d6"))
+	for c: String in ["font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]:
+		t.set_color(c, "Tab", TEXT)
+	for c: String in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color", "icon_focus_color"]:
+		t.set_color(c, "Primary", INK)
 	var track := box(Color(1, 1, 1, 0.2), 3, Vector2(0, 4))
 	t.set_stylebox("slider", "HSlider", track)
 	t.set_stylebox("grabber_area", "HSlider", box(ACCENT, 3, Vector2(0, 4)))

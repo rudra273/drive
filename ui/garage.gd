@@ -1,14 +1,15 @@
 extends Control
 ## The garage page: name, facts and paint of the vehicle that stands behind it in the showroom, and the ways to the next one.
-## Swipe, arrow buttons or arrow keys. Only reports what was picked; game/main.gd brings the vehicle.
+## Tap a picture, swipe, or use the arrow keys. Only reports what was picked; game/main.gd brings the vehicle.
 
 signal picked(id: String)
 signal paint_changed(i: int)
-signal done
+signal drive
 signal click
 
 const UI := preload("res://ui/apex_ui.gd")
-const LEFT := 470.0
+const Parts := preload("res://ui/parts.gd")
+const LEFT := 380.0
 const SWIPE := 70.0
 
 ## Covers the showroom while one vehicle leaves and the next one is loaded. Lies behind the page's own texts.
@@ -21,10 +22,8 @@ var _blurb: Label
 var _facts: VBoxContainer
 var _paint: Label
 var _swatches: HBoxContainer
-var _count: Label
-var _left: Button
-var _right: Button
-var _done: Button
+var _rides: HBoxContainer
+var _drive: Button
 var _from := Vector2.INF
 var _fade: Tween
 
@@ -42,61 +41,74 @@ func build(vehicles: Array[Dictionary]) -> void:
 	var stage := Control.new()
 	stage.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	stage.offset_left = LEFT + 20.0
-	stage.offset_bottom = -150.0
+	stage.offset_top = 90.0
+	stage.offset_bottom = -270.0
 	stage.gui_input.connect(swipe)
 	add_child(stage)
-	_left = _button("‹", func() -> void: step(-1), "", 60, Vector2(92, 132))
-	_right = _button("›", func() -> void: step(1), "", 60, Vector2(92, 132))
-	_left.tooltip_text = "Previous vehicle"
-	_right.tooltip_text = "Next vehicle"
-	_left.set_anchors_and_offsets_preset(PRESET_CENTER_LEFT)
-	_right.set_anchors_and_offsets_preset(PRESET_CENTER_RIGHT)
-	stage.add_child(_left)
-	stage.add_child(_right)
 	# --- what it is
 	var col := VBoxContainer.new()
-	col.set_anchors_and_offsets_preset(PRESET_LEFT_WIDE)
+	col.set_anchors_and_offsets_preset(PRESET_TOP_LEFT)
+	col.offset_top = 88.0
 	col.custom_minimum_size.x = LEFT
-	col.add_theme_constant_override("separation", 10)
+	col.add_theme_constant_override("separation", 4)
 	col.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(col)
-	_count = UI.label("", 26, UI.MUTED)
-	col.add_child(_count)
-	_name = UI.label("", 62, UI.TEXT, 700)
+	_name = UI.label("", 64, UI.TEXT, 700)
 	col.add_child(_name)
-	_blurb = UI.label("", 26, UI.MUTED)
+	_blurb = UI.label("", 25, Color("c3cdcf"), 500)
 	_blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_blurb.custom_minimum_size.y = 72
+	_blurb.custom_minimum_size.y = 76
 	col.add_child(_blurb)
-	var gap := Control.new()
-	gap.size_flags_vertical = SIZE_EXPAND_FILL
-	gap.mouse_filter = MOUSE_FILTER_IGNORE
-	col.add_child(gap)
 	_facts = VBoxContainer.new()
-	_facts.add_theme_constant_override("separation", 12)
+	_facts.add_theme_constant_override("separation", 10)
 	_facts.mouse_filter = MOUSE_FILTER_IGNORE
 	col.add_child(_facts)
-	var low := gap.duplicate() as Control
-	col.add_child(low)
-	_done = _button("Done", func() -> void: done.emit(), "Primary", 36, Vector2(0, 104))
-	col.add_child(_done)
+	# --- every vehicle, and Drive
+	var row := HBoxContainer.new()
+	row.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE)
+	row.grow_vertical = GROW_DIRECTION_BEGIN
+	row.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(row)
+	_rides = HBoxContainer.new()
+	_rides.add_theme_constant_override("separation", 12)
+	_rides.mouse_filter = MOUSE_FILTER_IGNORE
+	row.add_child(_rides)
+	for i in vehicles.size():
+		var art := "res://ui/cards/%s.jpg" % vehicles[i].id
+		var b := Parts.Card.new(art if ResourceLoader.exists(art) else "res://ui/cards/free.jpg", vehicles[i].name, "", 112.0, 112.0, 26)
+		b.custom_minimum_size.x = 182
+		b.toggle_mode = true
+		b.pressed.connect(func() -> void:
+			click.emit()
+			step(i - _i))
+		_rides.add_child(b)
+	var gap := Control.new()
+	gap.size_flags_horizontal = SIZE_EXPAND_FILL
+	gap.mouse_filter = MOUSE_FILTER_IGNORE
+	row.add_child(gap)
+	_drive = _button("Drive", func() -> void: drive.emit(), "Primary", 42, Vector2(214, 112))
+	Parts.with_icon(_drive, "drive", 44)
+	row.add_child(_drive)
 	# --- paint
 	var paints := VBoxContainer.new()
 	paints.set_anchors_and_offsets_preset(PRESET_BOTTOM_RIGHT)
 	paints.grow_horizontal = GROW_DIRECTION_BEGIN
 	paints.grow_vertical = GROW_DIRECTION_BEGIN
-	paints.add_theme_constant_override("separation", 8)
+	paints.offset_bottom = -126.0
+	paints.offset_top = paints.offset_bottom
+	paints.add_theme_constant_override("separation", 0)
+	paints.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(paints)
-	_paint = UI.label("", 26)
+	_paint = UI.label("", 28)
 	_paint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	paints.add_child(_paint)
 	_swatches = HBoxContainer.new()
 	_swatches.alignment = BoxContainer.ALIGNMENT_END
-	_swatches.add_theme_constant_override("separation", 6)
+	_swatches.add_theme_constant_override("separation", 0)
 	paints.add_child(_swatches)
 
 func opened() -> void:
-	_done.grab_focus.call_deferred()
+	_drive.grab_focus.call_deferred(true)
 	_show()
 
 ## The vehicle that is now in the showroom.
@@ -114,7 +126,9 @@ func set_vehicle(entry: Dictionary, paints: PackedStringArray, colors: Array[Col
 		_mark(clampi(Settings.paint_of(entry.id), 0, paints.size() - 1))
 
 func step(d: int) -> void:
-	if _vehicles.size() < 2:
+	if d == 0:
+		_show() # stays marked
+	if _vehicles.size() < 2 or d == 0:
 		return
 	_i = posmod(_i + d, _vehicles.size())
 	_show()
@@ -136,11 +150,10 @@ func _button(text: String, cb: Callable, variation: String, fs: int, ms: Vector2
 
 func _show() -> void:
 	var v := _vehicles[_i]
-	_count.text = "Garage   %d of %d" % [_i + 1, _vehicles.size()]
 	_name.text = v.name
 	_blurb.text = v.blurb
-	_left.visible = _vehicles.size() > 1
-	_right.visible = _left.visible
+	for i in _rides.get_child_count():
+		_rides.get_child(i).mark(i == _i)
 	for c in _facts.get_children():
 		_facts.remove_child(c)
 		c.queue_free()
@@ -181,22 +194,19 @@ static func _amount(n: float, unit: String) -> String:
 	return t + " " + unit
 
 func _swatch(title: String, c: Color, i: int) -> Button:
-	var b := _button("", func() -> void:
+	var b := Parts.Dab.new(c)
+	b.pressed.connect(func() -> void:
+		click.emit()
 		_mark(i)
-		paint_changed.emit(i), "", 20, Vector2(72, 88))
+		paint_changed.emit(i))
 	b.tooltip_text = title
-	b.set_meta("color", c)
 	return b
 
 func _mark(now: int) -> void:
 	for i in _swatches.get_child_count():
 		var b := _swatches.get_child(i) as Button
-		var c: Color = b.get_meta("color")
-		var s := UI.box(c, 6, Vector2(4, 4))
-		s.set_border_width_all(5 if i == now else 2)
-		s.border_color = UI.ACCENT if i == now else Color(UI.TEXT, 0.28)
-		for st: String in ["normal", "hover", "pressed", "hover_pressed"]:
-			b.add_theme_stylebox_override(st, s)
+		b.set_pressed_no_signal(i == now)
+		b.queue_redraw()
 		if i == now:
 			_paint.text = b.tooltip_text
 
