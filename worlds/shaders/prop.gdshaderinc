@@ -9,7 +9,7 @@ varying vec4 v_fog;
 #endif
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; vec3 o = MODEL_MATRIX[3].xyz; v_l = textureLod(light_map, map_uv(w), 0.0);
-	v_l.x = mix(sun_of(v_l.rgb), 1.0, instanced * smoothstep(6.0, 22.0, w.y - o.y)); v_pool = lamps > 0.0 ? textureLod(pool_map, map_uv(w), 0.0).rgb * lamps * exp(-max(w.y - o.y, 0.0) * 0.16 * instanced) : vec3(0.0);
+	v_l.x = mix(sun_at(v_l.rgb, w), 1.0, instanced * smoothstep(6.0, 22.0, w.y - o.y)); v_pool = lamps > 0.0 ? textureLod(pool_map, map_uv(w), 0.0).rgb * lamps * exp(-max(w.y - o.y, 0.0) * 0.16 * instanced) : vec3(0.0);
 	if (instanced > 0.5) VERTEX *= lod_scale(o, cam_pos);
 #ifdef DUST
 	v_fog = dust_fog(w);

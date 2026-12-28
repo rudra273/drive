@@ -44,7 +44,7 @@ void fragment() {
 	}
 #endif
 	vec2 muv = map_uv(v_w); vec4 lm = texture(light_map, muv); vec3 col = texture(macro_tex, muv).rgb; vec4 ctl = texture(control_tex, muv);
-	float dist = length(v_w - cam_pos); v_sun = sun_of(lm.rgb);
+	float dist = length(v_w - cam_pos); v_sun = sun_at(lm.rgb, v_w); if (fleck.z > 0.0) v_sun = flecks(v_sun, sun_of(lm.rgb), v_w, texture(noise_tex, fleck_uv(v_w), 2.5).g);
 	vec3 nt = texture(norm_tex, muv).xyz * 2.0 - 1.0; vec3 wn = normalize(vec3(nt.x, nt.z, -nt.y));
 	vec4 big = texture(noise_tex, v_w.xz * 0.0125); vec4 mid = texture(noise_tex, v_w.xz * 0.071);
 	float n = (mid.g - 0.5) * 0.7;

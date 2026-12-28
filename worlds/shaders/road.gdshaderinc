@@ -39,7 +39,7 @@ void fragment() {
 	vec4 A = cls_a[ci]; vec4 B = cls_b[ci]; float al = abs(lat);
 	vec4 lm = texture(light_map, map_uv(v_w)); float dist = length(v_w - cam_pos);
 	float indoor = smoothstep(0.75, 0.95, COLOR.a); float dust = min(COLOR.a, 0.5) * 2.0 * (1.0 - indoor); float junc = COLOR.g;
-	v_sun = sun_of(lm.rgb) * (1.0 - indoor);
+	v_sun = sun_at(lm.rgb, v_w); if (fleck.z > 0.0) v_sun = flecks(v_sun, sun_of(lm.rgb), v_w, texture(noise_tex, fleck_uv(v_w), 2.5).g); v_sun *= 1.0 - indoor;
 	vec4 nz = texture(noise_tex, v_w.xz * 0.0091); vec4 nf = texture(noise_tex, v_w.xz * 0.095); vec4 nm = texture(noise_tex, v_w.zx * 0.031);
 	float fl = fwidth(lat) + 0.004; float fs = fwidth(s) + 0.004;
 	vec3 col; float rough; float nk = 0.0; vec3 wn = normalize(v_n); float paint = 0.0;

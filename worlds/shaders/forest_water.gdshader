@@ -11,7 +11,7 @@ void fragment() {
 	vec3 fn = normalize(cross(dFdy(v_w), dFdx(v_w))); fn *= sign(fn.y + 1e-4); float dist = length(v_w - cam_pos); float t = TIME;
 	float fall = smoothstep(0.90, 0.55, fn.y); float run = smoothstep(0.9994, 0.985, fn.y);
 	vec2 p = v_w.xz; vec2 flow = normalize(fn.xz + vec2(1e-4)) * run; vec2 n1 = texture(waves, p * 0.05 - flow * t * 0.05 + vec2(t * 0.006, t * 0.009)).xy * 2.0 - 1.0; vec2 n2 = texture(waves, p.yx * 0.013 + vec2(-t * 0.004, t * 0.003)).xy * 2.0 - 1.0;
-	vec2 n = (n1 * 0.10 / (1.0 + dist * 0.01) + n2.yx * 0.05) * (1.0 + 2.0 * run); vec2 muv = map_uv(v_w); vec4 lm = texture(light_map, muv); v_sun = sun_of(lm.rgb);
+	vec2 n = (n1 * 0.10 / (1.0 + dist * 0.01) + n2.yx * 0.05) * (1.0 + 2.0 * run); vec2 muv = map_uv(v_w); vec4 lm = texture(light_map, muv); v_sun = sun_at(lm.rgb, v_w);
 	float depth = texture(water_map, muv).r * 4.0; vec3 body = mix(deep, shallow, exp(-depth * 1.5)) * (0.85 + 0.3 * texture(noise_tex, p * 0.003).r);
 	vec2 side = vec2(-fn.z, fn.x); float across = dot(p, side / max(length(side), 0.01));
 	float strands = texture(noise_tex, vec2(across * 0.21, v_w.y * 0.017 + t * 0.35)).g * 0.6 + texture(noise_tex, vec2(across * 0.55, v_w.y * 0.05 + t * 0.62)).b * 0.5;

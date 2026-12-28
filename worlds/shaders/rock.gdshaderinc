@@ -8,7 +8,7 @@ varying float v_sun; varying float v_up; varying float v_ao; varying float v_r;
 #ifdef DUST
 varying vec4 v_fog;
 #endif
-void vertex() { vec3 o = MODEL_MATRIX[3].xyz; vec4 l = textureLod(light_map, map_uv(o), 0.0); v_sun = sun_of(l.rgb); v_ao = l.a; v_up = VERTEX.y; v_r = INSTANCE_CUSTOM.x; VERTEX *= lod_scale(o, cam_pos);
+void vertex() { vec3 o = MODEL_MATRIX[3].xyz; vec4 l = textureLod(light_map, map_uv(o), 0.0); v_sun = sun_at(l.rgb, o); v_ao = l.a; v_up = VERTEX.y; v_r = INSTANCE_CUSTOM.x; VERTEX *= lod_scale(o, cam_pos);
 #ifdef DUST
 	v_fog = dust_fog(o);
 #endif

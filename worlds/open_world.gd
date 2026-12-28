@@ -1180,7 +1180,11 @@ func _apply_shadow() -> void:
 	sun.directional_shadow_max_distance = maxf(sd, 10.0)
 	sun.directional_shadow_split_1 = 0.22
 	sun.directional_shadow_fade_start = 0.75
-	for m in _lit: m.set_shader_parameter("rt_shadow", sd)
+	var ns: Array = _d.info.get("near_sun", [0.0, 0.0, 0.0, 0.0]) if _tier == 2 and sd > 0.0 else [0.0, 0.0, 0.0, 0.0]
+	var fl: Array = _d.info.get("fleck", [1.0, 1.0, 0.0]) if not soft and int(TOD[_tod].pano) >= 0 else [1.0, 1.0, 0.0]
+	var ts := sun.global_basis.z if sun.is_inside_tree() else sun.basis.z; var flat_ := Vector2(ts.x, ts.z).normalized()
+	for m in _lit: m.set_shader_parameter("fleck", Vector4(fl[0] / maxf(ts.y, 0.25), fl[1], fl[2], 0.0)); m.set_shader_parameter("sun_flat", flat_)
+	for m in _lit: m.set_shader_parameter("rt_shadow", sd); m.set_shader_parameter("near_sun", Vector4(ns[0], ns[1], ns[2], ns[3])); m.set_shader_parameter("through", TOD[_tod].get("through", 0.5))
 
 func _apply_quality() -> void:
 	for k: String in ["terrain", "terrain_hole", "road", "cliff"]: _mats[k].shader = load(SH + _sh(k, _tier) + ".gdshader")

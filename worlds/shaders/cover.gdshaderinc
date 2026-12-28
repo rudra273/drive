@@ -18,7 +18,7 @@ void vertex() {
 	float k = step(r2, ctl.a * 1.05 - 0.05) * (1.0 - smoothstep(range * (0.5 + 0.35 * r), range * (0.68 + 0.32 * r), d)) * mix(size_.x, size_.y, r * r);
 	UV.x = fract(UV.x / ucell) * ucell + (cells.x + floor(r2 * 97.0 - floor(r2 * 97.0 / cells.y) * cells.y)) * ucell;
 	float a = r2 * 40.0; mat2 m = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))); VERTEX.xz = m * VERTEX.xz; NORMAL.xz = m * NORMAL.xz;
-	vec4 l = textureLod(light_map, muv, 0.0); v_sun = sun_of(l.rgb); vec3 g = textureLod(macro_tex, muv, 1.0).rgb; float gl = dot(g, vec3(0.3, 0.6, 0.1));
+	vec4 l = textureLod(light_map, muv, 0.0); v_sun = sun_at(l.rgb, o); vec3 g = textureLod(macro_tex, muv, 1.0).rgb; float gl = dot(g, vec3(0.3, 0.6, 0.1));
 	v_t = tint * mix(0.85, 1.12, r) * mix(mix(vec3(1.0), g / max(gl, 0.05), 0.5) * pow(max(UV2.x, 0.01), 0.6), g * mix(0.75, 1.15, r2), solid); v_ao = l.a * clamp(UV2.x, 0.3, 1.0);
 	float t = TIME * 2.2 + dot(o.xz, vec2(0.35, 0.21)); VERTEX.xz += vec2(sin(t) + 0.5 * sin(t * 2.7), cos(t * 0.9)) * 0.16 * UV2.y * wind; VERTEX *= k; VERTEX.y += (k > 0.0 ? h0 + 655.35 * hgt1(o.xz) : -500.0) - o.y; if (solid < 0.5) NORMAL = vec3(0.0, 1.0, 0.0);
 #ifdef DUST

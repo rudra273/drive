@@ -7,7 +7,8 @@ extends SceneTree
 ## Views: every places() entry from chase-camera height, then `aerial`. only= picks by index or name part. q= and time= take lists. yaw 0 = north (-Z), 90 = east.
 var a := {"id": "desert", "q": "2", "time": "", "only": "", "at": "", "out": "user://shots", "car": "1", "brk": "0", "fix": "0", "tm": "", "exit": "", "info": ""}
 ## name, x, z, heading (degrees, 0 = north, 90 = east), optional "off" = stand on the ground there, not on the road
-const FIXED := {"desert": [
+const FIXED := {"forest": [["start", -1012.0, 250.0, 1.0], ["west_bend", -986.0, -563.0, 31.0], ["north", 2.0, -975.0, 80.0], ["east", 936.0, -548.0, 136.0], ["lake_side", 933.0, 541.0, 213.0], ["south", -68.0, 922.0, 284.0]],
+	"desert": [
 	["reel", 455.0, 42.0, 72.0], ["straight_east", -150.0, 693.0, 87.0], ["straight_west", 180.0, 668.0, 267.0], ["canyon_north", 445.0, 190.0, 5.0],
 	["canyon_mid", 405.0, -60.0, 350.0], ["canyon_south", 355.0, -270.0, 160.0], ["arch", 690.0, 640.0, 95.0], ["lake", -960.0, -640.0, 75.0, "off"], ["rim_west", 60.0, -1140.0, 262.0], ["dirt", -80.0, 1090.0, 105.0]]}
 

@@ -1,7 +1,7 @@
 """Forest Trails: conifer forest with a river from a gorge to a lake, a paved loop, and gravel, dirt and mud trails with fords, jumps and an old timber bridge."""
 from ow import *
 from owshape import *
-w = World("forest", seed=23, suns=[(-.37, .559, 47.9), (.80, -.42, 19.), (-.86, -.20, 9.), (-.4, .9, 40.7), (-.37, .559, 47.9)]); T = smoothstep; RS = np.random.RandomState(41); STAGE = os.environ.get("STAGE", "")
+w = World("forest", seed=23, suns=[(-.37, .559, 47.9), (.80, -.42, 25.), (-.86, -.20, 11.), (-.4, .9, 40.7), (-.37, .559, 47.9)]); T = smoothstep; RS = np.random.RandomState(41); STAGE = os.environ.get("STAGE", "")
 # ------------------------------------------------------------------ 1. river, road graph
 w.road_class("forest", hw=3.9, walk=0., sh=1.7, r=12., rank=3, grade=.115, l=34., vd=15., bmax=.05, centre='white', edge=1, lanes=1, look=0, surface=0)
 w.road_class("gravel", hw=3.0, walk=0., sh=1.6, r=9., rank=2, grade=.12, l=28., vd=14., bmax=.06, centre='none', edge=0, lanes=1, look=1.2, surface=2)
@@ -136,10 +136,10 @@ w.color = mixin((.27, .225, .145), forest * T(.42, .62, f2) * .85 * (1 - w.rock)
 w.color = np.clip(w.color * (1 - .22 * np.clip(curv, 0, 1) + .08 * np.clip(-curv, 0, 1))[..., None], 0, 1).astype(np.float32); yard = T(1.5, 0, PADS); w.color = mixin((.15, .205, .10), forest * T(50, 170, D) * .85);      # crowns beyond the drawn trees
 w.gravel = np.maximum(w.gravel, yard * .9); w.color = mixin((.44, .39, .29), yard * .8)
 shore = np.clip(T(.02, .25, wetd) + T(hw_ + 5, hw_ + 1, sd_) * .8, 0, 1); w.gravel = np.maximum(w.gravel, shore * (1 - gorge * .7)); w.rock[:] = np.maximum(w.rock, np.maximum(T(.70, .95, sb), shore * gorge)); w.color = mixin((.33, .31, .24), shore); w.color = mixin((.24, .32, .13), T(.35, .5, f2) * gorge * T(60, 20, sd_) * .45); w.sand[:] = 0; w.surface[:] = SURF['grass']; w.surface[(PADS < 1) | (shore > .5)] = SURF['gravel']
-w.info.update(base_layers=[1, 0], layers=[2, 3, 3], strata=[[.38, .38, .33], [.35, .35, .30], [.41, .40, .35], [.36, .36, .31], [.40, .39, .33], [.42, .41, .35]], strata_h=9., verge_col=[.36, .33, .22], dirt_col=[.47, .36, .25], dust=True, dust_floor=44., shaders=dict(terrain="hills_terrain", road="forest_road", cliff="desert_cliff", backdrop="desert_backdrop"), tod={
-    "0": dict(e=.92, amb=.74, dust=[.0018, 26., .00020, 5.], dust_col=[.66, .77, .80], dust_sun=[.92, .94, .86], fog=.0002, fogc=[.66, .77, .80], fill=[.70, .82, .70, .35]),
-    "1": dict(sun=[1., .82, .54], e=1.16, gain=.78, scatter=.25, fog=.0003, fogc=[.72, .75, .68], fill=[.70, .78, .66, .60], dust=[.0050, 18., .00020, 6.], dust_col=[.70, .68, .55], dust_sun=[1., .86, .56], halo=.8, rays=.75),
-    "2": dict(sun=[1., .60, .36], e=.98, scatter=.25, fog=.0003, fogc=[.50, .49, .50], fill=[.56, .58, .58, .55], dust=[.0044, 24., .00040, 7.], dust_col=[.40, .43, .48], dust_sun=[.98, .64, .40], halo=.6, rays=.22),
+w.info.update(near_sun=[.22, .36, 32., 62.], fleck=[20., 30., .8], base_layers=[1, 0], layers=[2, 3, 3], strata=[[.38, .38, .33], [.35, .35, .30], [.41, .40, .35], [.36, .36, .31], [.40, .39, .33], [.42, .41, .35]], strata_h=9., verge_col=[.36, .33, .22], dirt_col=[.47, .36, .25], dust=True, dust_floor=44., shaders=dict(terrain="hills_terrain", road="forest_road", cliff="desert_cliff", backdrop="desert_backdrop"), tod={
+    "0": dict(sun=[1., .955, .86], e=1.45, amb=.74, dust=[.0034, 24., .00026, 5.], dust_col=[.60, .72, .79], dust_sun=[.95, .95, .86], fog=.0002, fogc=[.64, .75, .82], fill=[.64, .74, .84, .40], halo=.4, rays=.45, through=.9),
+    "1": dict(sun=[1., .87, .66], e=1.75, gain=.88, scatter=.25, fog=.0003, fogc=[.70, .76, .78], fill=[.60, .70, .82, .50], dust=[.0080, 19., .00030, 6.], dust_col=[.55, .65, .70], dust_sun=[1., .90, .70], halo=.8, rays=1.2, through=.95),
+    "2": dict(sun=[1., .60, .34], e=1.45, scatter=.25, fog=.0003, fogc=[.50, .50, .54], fill=[.50, .56, .66, .55], dust=[.0070, 22., .00040, 7.], dust_col=[.38, .43, .52], dust_sun=[1., .66, .40], halo=.7, rays=.7, through=1.),
     "3": dict(dust=[.0050, 40., .00090, 8.], dust_col=[.66, .72, .70], dust_sun=[.72, .77, .75], fog=.0008, fogc=[.66, .72, .70]),
     "4": dict(e=.36, amb=.95, dust=[.0026, 26., .00030, 6.], dust_col=[.065, .085, .11], dust_sun=[.09, .11, .14])})
 # ------------------------------------------------------------------ 6. buildings and camp things
