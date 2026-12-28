@@ -27,6 +27,8 @@ var _ceil := 1.0 ## from HEAT
 var _heat_t := 3.0
 var _power: Object ## Android PowerManager
 var _asked := 60.0
+var _warm := 0 ## looks in a row with moderate heat or more
+var _resting := false ## no more than 60 fps until the phone is cool again
 var _stuck := 0 ## looks in a row at just 60 fps although more is wanted
 var _limit := 999 ## frame rate this device turned out to manage
 
@@ -38,6 +40,13 @@ func _ready() -> void:
 		var context: Variant = Engine.get_singleton("AndroidRuntime").getApplicationContext()
 		if context != null:
 			_power = context.getSystemService("power")
+
+## Back from another app the game draws on a new surface, which knows nothing of the frame rate asked for before.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_RESUMED and _power != null and _asked > 60.0:
+		await get_tree().create_timer(1.0).timeout
+		_limit = 999
+		_cap()
 
 func start() -> void:
 	if int(Settings.values["auto_tier"]) < 0:
@@ -116,7 +125,7 @@ func _ask_screen(rate: float) -> void:
 				views.append(v.getChildAt(i))
 
 func target() -> int:
-	return mini(int(Settings.values["fps"]), _limit)
+	return mini(int(Settings.values["fps"]), mini(_limit, 60 if _resting else 999))
 
 ## The frame rates this screen can show.
 static func rates() -> Array[int]:
@@ -158,7 +167,21 @@ func _watch_heat() -> void:
 		return
 	var status: Variant = _power.getCurrentThermalStatus()
 	if status is int:
-		_ceil = HEAT[clampi(status, 0, 3)]
+		feel_heat(status)
+
+## One look at the thermal status, every 3 s. More than 60 fps is what heats a phone most: that goes first, after half a minute
+## of moderate heat or at once when it is severe, and comes back when the phone has cooled down.
+func feel_heat(status: int) -> void:
+	_ceil = HEAT[clampi(status, 0, 3)]
+	_warm = _warm + 1 if status >= 2 else 0
+	var rest := status >= 3 or _warm >= 10 or (_resting and status >= 1)
+	if rest != _resting:
+		_resting = rest
+		if int(Settings.values["fps"]) > 60:
+			_share = _ceil
+			_bad_at_floor = 0.0
+			_apply_scale()
+			_cap()
 
 func _apply_scale() -> void:
 	var lines := maxf(float(get_tree().root.size.y), 1.0)

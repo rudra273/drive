@@ -835,6 +835,20 @@ func _quality_logic() -> void:
 			flips += 1
 		last = q.share()
 	ok(flips < 24, "hysteresis: %d changes in 150 s at the edge" % flips)
+	st.set_value("fps", 120)
+	q._limit = 999
+	for i in 9:
+		q.feel_heat(2)
+	var warm: int = q.target()
+	q.feel_heat(2)
+	var rests: int = q.target()
+	q.feel_heat(1)
+	var still: int = q.target()
+	q.feel_heat(0)
+	ok(warm == 120 and rests == 60 and still == 60 and q.target() == 120, "120 fps rests at 60 while the phone is hot: %d %d %d %d" % [warm, rests, still, q.target()])
+	q.feel_heat(3)
+	ok(q.target() == 60, "and at once in severe heat")
+	st.set_value("fps", 60)
 	q.queue_free()
 	st.set_value("auto_tier", 1)
 
