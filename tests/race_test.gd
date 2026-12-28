@@ -165,7 +165,7 @@ func _again(nodes: int) -> void:
 	await _until(func() -> bool: return race.clock > 7.0, 120 * 9)
 	for how: String in ["behind", "side"]:
 		var d: RefCounted = race.rivals[2]
-		var x: Transform3D = race.line.place(d.s - (9.0 if how == "behind" else 0.0), d.lat + (0.0 if how == "behind" else 3.4 * (1.0 if d.lat < 0.0 else -1.0)))
+		var x: Transform3D = race.line.place(d.s - (9.0 if how == "behind" else 0.0), d.lat + (0.0 if how == "behind" else 2.9 * (1.0 if d.lat < 0.0 else -1.0)))
 		main._move_car(x.translated(x.basis.y * 0.05))
 		main._s = main.world.track_position(main.car.global_position).s
 		race.player_moved(main._s)
@@ -175,11 +175,13 @@ func _again(nodes: int) -> void:
 		hits.clear()
 		var up := 1.0
 		var rise := 0.0
+		var near := INF
 		for i in 240:
 			await physics_frame
 			up = minf(up, main.car.global_basis.y.y)
 			rise = maxf(rise, main.car.global_position.y - race.line.place(race.me.s, race.me.lat).origin.y)
-		ok(not hits.is_empty() and hits.max() < 7.0 and up > 0.9 and rise < 0.5, "hit from %s: %s m/s, tilt %.0f deg, %.2f m up" % [how, hits.map(func(h: float) -> float: return snappedf(h, 0.1)), rad_to_deg(acos(minf(up, 1.0))), rise])
+			near = minf(near, (d.body.global_position - main.car.global_position).slide(Vector3.UP).length())
+		ok(not hits.is_empty() and hits.max() < 7.0 and up > 0.9 and rise < 0.5, "hit from %s: %s m/s, tilt %.0f deg, %.2f m up, closest %.2f m" % [how, hits.map(func(h: float) -> float: return snappedf(h, 0.1)), rad_to_deg(acos(minf(up, 1.0))), rise, near])
 	var before: float = race.me.prog
 	main._move_car(main.world.respawn_transform(race.me.s + 400.0))
 	await _until(func() -> bool: return false, 30)

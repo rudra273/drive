@@ -23,7 +23,7 @@ Version 1.0.0 (code 1) went to **Closed testing - Alpha** on December 26, with t
 | App name | 30 characters max | 13 | Yes |
 | Short description | 80 max | 78 | Yes |
 | Full description | 4,000 max | 2,038 | Yes |
-| Release notes | 500 max | 332 | Yes |
+| Release notes | 500 max | 392 | Yes |
 | Icon | 512 x 512, 32-bit PNG | `icon_512.png` | Yes |
 | Feature graphic | 1024 x 500, no transparency | `feature_graphic_1024x500.png` | Yes |
 | Phone screenshots | 2 to 8, 16:9, up to 8 MB each | 8 new ones at 1920 x 1080, up to 4 MB | Yes (retaken December 28 for version 1.2.0) |

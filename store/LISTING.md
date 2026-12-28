@@ -50,6 +50,7 @@ CREDITS
 Car model based on "Car Concept" by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Modified for this game. Environment textures from Poly Haven (CC0). Made with Godot Engine.
 
 ## Release notes for 1.2.0 (500 max)
+New menus: picture cards, bigger text and simpler settings.
 New world map: see every place at once and tap where to start.
 Forest Trails rebuilt: new trees, worn roads, real sunlight and shadows.
 New car paint, and trees mirrored in the windows.

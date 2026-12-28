@@ -455,13 +455,14 @@ func _t_leave() -> void:
 	await _place(480.0, 14.0)
 	await _until(func() -> bool: return x.phase == 4, 40.0)
 	var n0: int = x.count
+	var before: String = main.world_id # not always w: the car drives on while it waits and may have crossed already
 	await _place(500.0, 20.0)
 	await _until(func() -> bool: return x.count > n0, 10.0)
 	into = -1.0
 	main.reset_to_road()
 	await _until(func() -> bool: return false, 0.4)
 	var there: String = main.world_id
-	ok(there != w and main.world.nearest_road(main.car.global_position).dist < 4.0 and main.car.global_basis.y.y > 0.9, "reset right after the change: on the road of " + there)
+	ok(there != before and main.world.nearest_road(main.car.global_position).dist < 4.0 and main.car.global_basis.y.y > 0.9, "reset right after the change: on the road of %s (from %s, %.1f m from the middle, upright %.2f, %.0f km/h)" % [there, before, main.world.nearest_road(main.car.global_position).dist, main.car.global_basis.y.y, main.car.linear_velocity.length() * 3.6])
 	main.pause()
 	ok(main.screens._place_grid.get_child_count() == main._places.size(), "the map lists the places of " + there)
 	main.travel(1)
