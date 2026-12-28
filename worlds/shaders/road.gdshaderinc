@@ -23,6 +23,17 @@ void vertex() {
 }
 float stripe(float d, float h, float fw) { return clamp((h - abs(d)) / fw + 0.5, 0.0, 1.0) * min(1.0, 2.0 * h / fw); }
 float band(float x, float a, float b, float fw) { return clamp((x - a) / fw + 0.5, 0.0, 1.0) * clamp((b - x) / fw + 0.5, 0.0, 1.0) * min(1.0, (b - a) / fw); }
+#ifdef FOREST
+// The forest floor exactly as hills_terrain draws it (base layers 1 and 0), so the road strip has no visible border. h: height of the detail, for the relief.
+vec3 floor_col(vec3 w, vec3 mac, float dist, float mid_g) {
+	vec4 a = texture(ground, vec3(w.xz * 0.21, 1.0)); float bg = 0.5;
+#ifndef LOW
+	vec4 big = texture(noise_tex, w.xz * 0.0125); vec4 b = texture(ground, vec3(w.zx * 0.13 + 0.37, 0.0)); bg = big.g;
+	a = mix(a, b, smoothstep(0.35, 0.65, big.b + (b.a - a.a) * 0.6));
+#endif
+	return mac * mix(a.rgb * DET, vec3(1.0), max(0.08, smoothstep(45.0, 190.0, dist))) * mix(0.83, 1.15, bg) * mix(0.90, 1.10, mid_g);
+}
+#endif
 void fragment() {
 	float lat = UV.x; float s = UV.y; float hw = UV2.x; int ci = int(floor(UV2.y + 0.01)); float fl4 = floor(fract(UV2.y + 0.01) * 4.0);
 	vec4 A = cls_a[ci]; vec4 B = cls_b[ci]; float al = abs(lat);
@@ -33,7 +44,12 @@ void fragment() {
 	float fl = fwidth(lat) + 0.004; float fs = fwidth(s) + 0.004;
 	vec3 col; float rough; float nk = 0.0; vec3 wn = normalize(v_n); float paint = 0.0;
 	vec3 mac = texture(macro_tex, map_uv(v_w)).rgb;
-	vec3 gr = texture(ground, vec3(v_w.xz * 0.37, 3.0)).rgb * DET; vec3 gfar = mix(gr, vec3(1.0), smoothstep(40.0, 150.0, dist) * 0.8);
+	vec4 gr4 = texture(ground, vec3(v_w.xz * 0.37, 3.0)); vec3 gr = gr4.rgb * DET;
+#ifdef FOREST
+	float stones = 0.0; float soft = 0.0; float slope = 0.0; // loose stones, forest floor, cross slope of the wheel tracks
+	vec3 fl_c = floor_col(v_w, mac, dist, texture(noise_tex, v_w.xz * 0.071).g);
+#endif
+	 vec3 gfar = mix(gr, vec3(1.0), smoothstep(40.0, 150.0, dist) * 0.8);
 	if (A.w > 0.5 && A.w < 1.5) { // dirt: two packed wheel tracks, loose stones between, ragged edge
 		float w = al + (nm.g - 0.5) * 1.5 + (nf.g - 0.5) * 0.7;
 		vec3 dc = dirt_col;
@@ -45,7 +61,15 @@ void fragment() {
 		float tr = exp(-pow((al - 1.15 - (nz.r - 0.5) * 0.5) / 0.55, 2.0)) * (1.0 - junc) + junc * 0.6;
 		col = mix(dc * mix(0.80, 0.98, nm.r), dc * 1.12, tr) * mix(gfar, vec3(1.0), tr * 0.55) * mix(0.92, 1.08, nf.b);
 		float out_ = max(smoothstep(hw - 1.1, hw + 0.4, w), dust);
+#ifdef FOREST
+		// packed tracks lie lower and smoother; stones collect between and beside them, moss and needles creep in from the sides
+		stones = (1.0 - 0.75 * tr) * (1.0 - 0.6 * mud); col *= mix(1.0, mix(0.70, 1.16, smoothstep(0.25, 0.75, gr4.a)), stones * (1.0 - smoothstep(25.0, 90.0, dist)));
+		float ridge = exp(-pow(al / 0.42, 2.0)) * smoothstep(0.42, 0.66, nz.g + (nf.r - 0.5) * 0.5) * (1.0 - junc) * (1.0 - mud);
+		slope = sign(lat) * (al - 1.15) / 0.55 * exp(-pow((al - 1.15) / 0.55, 2.0)) * 0.16 * (1.0 - junc);
+		out_ = clamp(smoothstep(hw - 1.2, hw + 0.3, w + (gr4.a - 0.5) * 0.7), dust, 1.0); soft = max(out_, ridge * 0.55); col = mix(col, fl_c, soft);
+#else
 		col = mix(col, mac * mix(0.92, 1.06, nf.r) * gfar, out_);
+#endif
 		rough = 1.0;
 #ifdef FOREST
 		float pud = mud * smoothstep(0.52, 0.60, nm.b * 0.55 + nf.a * 0.45 + tr * 0.10) * (1.0 - out_); col *= 1.0 - 0.34 * pud; rough = mix(rough, 0.30, pud);
@@ -62,6 +86,9 @@ void fragment() {
 		vec2 pc = vec2(floor((lat + hw) / (hw * 0.5)), floor(s / 7.0)); float ph = hash12(pc + 3.7); float pfx = fract((lat + hw) / (hw * 0.5)) * hw * 0.5; float pfy = fract(s / 7.0) * 7.0;
 		float pm = step(ph, 0.05) * step(al, hw - 0.5) * (1.0 - junc); float pe = min(min(pfx, hw * 0.5 - pfx), min(pfy, 7.0 - pfy)) - 0.18 - nf.g * 0.10; float fwp = max(fs, fl) + 0.01;
 		float inp = pm * clamp(pe / fwp + 0.5, 0.0, 1.0); tone = mix(tone, 0.80 + ph * 2.0, inp); float seal = max(pm * stripe(pe, 0.035, fwp), 0.7 * stripe(fract(s / 46.0) * 46.0 - 0.3, 0.03, fwp) * (1.0 - junc));
+#ifdef FOREST
+		tone = mix(1.0, tone, 0.35); seal = 0.0; inp = 0.0;
+#endif
 		col *= tone * mix(0.90, 1.10, nz.r) * mix(0.95, 1.05, nf.r) * (1.0 - 0.38 * seal);
 		// tyre-worn wheel paths in every lane
 		float lw = (hw - 0.45) / A.z; float lx = abs(fract((al + 1e-3) / lw) * lw - lw * 0.5); float wp = exp(-pow((lx - 0.78) / 0.34, 2.0));
@@ -82,7 +109,16 @@ void fragment() {
 		float zb = B.y * band(md, 1.6, 4.6, fs) * step(al, hw - 0.35) * clamp((0.27 - abs(fract(lat / 1.1) * 1.1 - 0.55)) / fl + 0.5, 0.0, 1.0) * (1.0 - junc);
 		col = mix(col, white_col, max(max(edge, stopl), zb) * wear * 0.92); col = mix(col, cc, cl * wear * 0.92); paint = max(max(edge, cl), max(stopl, zb)) * wear;
 		rough = mix(rough - 0.1 * inp, 0.55, paint);
+#ifdef FOREST
+		// needles and soil lie along the edge and thinly beside the wheel paths; the shoulder is forest floor, not a painted band
+		float lie = al + (nm.g - 0.5) * 1.3 + (nf.g - 0.5) * 0.6 + (gr4.a - 0.5) * 0.35; soft = smoothstep(hw - 0.55, hw + 0.35, lie) * (1.0 - junc * step(al, hw - 0.6));
+		float shade = smoothstep(0.62, 0.80, nz.b * 0.6 + nm.a * 0.4) * (1.0 - wp) * step(al, hw); // old damp tone, a few places only
+		col *= 1.0 - 0.14 * shade; rough -= 0.10 * shade;
+		vec3 grit = mix(verge_col * gr, fl_c, smoothstep(0.1, 1.1, al - hw + (nf.b - 0.5) * 0.9)); col = mix(col, grit, soft); rough = mix(rough, 1.0, soft); nk *= 1.0 - soft; stones = soft * (1.0 - smoothstep(0.3, 1.4, al - hw)); paint *= 1.0 - soft;
+#else
 		float dk = B.w * smoothstep(hw - 1.3, hw + 0.1, al + (nm.g - 0.5) * 1.4) * 0.75; col = mix(col, mac * gfar, max(dk, dust * smoothstep(0.75, 0.25, nm.g)));
+#endif
+#ifndef FOREST
 		if (al > hw) {
 			float x = al - hw;
 			if (B.x > 0.0) { // kerb stone, then paving slabs
@@ -90,8 +126,9 @@ void fragment() {
 				float kb = step(x, 0.34); col = cs.rgb * DET * mix(vec3(0.50, 0.49, 0.475) * mix(0.9, 1.08, nm.r), vec3(0.62, 0.615, 0.60), kb) * (1.0 - 0.3 * jt * (1.0 - kb)); col *= x < 0.17 ? 0.80 : 1.0; rough = 0.8; nk = 0.0;
 			} else { float t = smoothstep(0.0, 0.5, x + (nf.g - 0.5) * 0.8); if (A.w < 0.5 || A.w > 1.5) col = mix(col, verge_col * gfar * mix(0.85, 1.1, nm.r), t); col = mix(col, mac * gfar, smoothstep(0.9, 2.2, x + (nm.g - 0.5) * 1.6)); rough = mix(rough, 1.0, t); nk *= 1.0 - t; }
 		}
+#endif
 	}
-#ifdef DUST
+#if defined(DUST) && !defined(FOREST)
 #ifdef KERBED
 	if (A.w < 0.5 && B.x <= 0.0) // streets with a pavement stay clean
 #else
@@ -109,11 +146,27 @@ void fragment() {
 		 float tk = exp(-pow((al - hw - 1.15) / 0.16, 2.0)) * smoothstep(0.35, 0.6, nz.g) * step(hw, al); sd *= 1.0 - 0.20 * tk;
 		float sm = max(drift * mix(0.80, 1.0, nf.b), veil); col = mix(col, sd, sm); rough = mix(rough, 1.0, sm); nk *= 1.0 - sm;
 	}
+#endif
+#ifdef DUST
 	FOG = dust_fog(v_w);
 #endif
 	ALBEDO = col; ROUGHNESS = clamp(rough, 0.35, 1.0); SPECULAR = 0.5; METALLIC = 0.0;
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
+#if defined(FOREST) && !defined(LOW)
+	{ // relief: stones and floor from the ground layers, asphalt grain from its own map, shallow wheel ruts
+		float fade = 1.0 - smoothstep(18.0, 70.0, dist); float side = max(stones, soft); vec3 rl = vec3(0.0);
+		if (fade > 0.0) {
 #ifdef HIGH
+			if (nk > 0.02) { vec3 q = texture(asphalt_n, v_w.xz * 0.25).xyz * 2.0 - 1.0; rl += vec3(q.x, 0.0, -q.y) * nk * 1.7 * (1.0 - 0.6 * paint); }
+			if (soft > 0.02) { vec3 q = texture(ground_n, vec3(v_w.xz * 0.21, 1.0)).xyz * 2.0 - 1.0; rl += vec3(q.x, 0.0, -q.y) * 0.8 * soft; }
+#endif
+			if (side > 0.02) { vec3 q = texture(ground_n, vec3(v_w.xz * 0.37, 3.0)).xyz * 2.0 - 1.0; rl += vec3(q.x, 0.0, -q.y) * 1.25 * stones * (1.0 - soft); }
+			vec3 across = normalize(cross(dFdx(v_w) * dFdy(lat) - dFdy(v_w) * dFdx(lat), wn) + vec3(1e-6)); // level direction along which lat changes
+			across *= sign(dot(across, dFdx(v_w) * dFdx(lat) + dFdy(v_w) * dFdy(lat)) + 1e-9); rl -= across * slope;
+		}
+		NORMAL = normalize((VIEW_MATRIX * vec4(normalize(wn + rl * fade), 0.0)).xyz);
+	}
+#elif defined(HIGH)
 	if (nk > 0.0) { vec3 dn = texture(asphalt_n, v_w.xz * 0.25).xyz * 2.0 - 1.0; NORMAL = normalize((VIEW_MATRIX * vec4(normalize(wn + vec3(dn.x, 0.0, -dn.y) * nk * (1.0 - smoothstep(10.0, 45.0, dist)) * (1.0 - 0.6 * paint)), 0.0)).xyz); }
 #endif
 	EMISSION = col * vec3(1.0, 0.86, 0.62) * indoor * 0.95 * (0.55 + 0.45 * cos(s * TAU / 16.0));
