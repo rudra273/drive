@@ -1,4 +1,4 @@
-render_mode cull_disabled, specular_disabled;
+render_mode cull_disabled, specular_disabled, alpha_to_coverage;
 // Forest conifers (kit_trees): photographed branch cards. UV2.x crown shade, UV2.y wind. Bark lies at UV.x and UV.y > 0.5.
 #include "ow_common.gdshaderinc"
 #include "lod.gdshaderinc"
@@ -18,9 +18,9 @@ void vertex() {
 #endif
 }
 void fragment() {
-	// A card seen at a slant would be read from a far too small mipmap and turn into a solid leaf: read a sharper one, and go by the finer direction
-	vec4 t = texture(albedo_tex, UV, -1.0); float mip = max(log2(max(min(length(dFdx(UV)), length(dFdy(UV))), 1e-6) * 2048.0), 0.0); // before the discard
-	if (t.a * (1.0 + mip * 0.10) < 0.40) discard; // needles would vanish in the small mipmaps
+	// Soft edges through the multisampling (alpha to coverage): hard cut needles flicker while driving. A sharper mipmap (negative bias) flickers too and is slow on phones
+	vec4 t = texture(albedo_tex, UV); float mip = max(log2(max(min(length(dFdx(UV)), length(dFdy(UV))), 1e-6) * 2048.0), 0.0);
+	float al = t.a * (1.0 + mip * 0.10); ALPHA = clamp((al - 0.40) / max(fwidth(al), 0.02) + 0.5, 0.0, 1.0); ALPHA_SCISSOR_THRESHOLD = 0.06; // needles would vanish in the small mipmaps
 	ALBEDO = t.rgb * v_t; NORMAL = normalize(v_n); AO = v_ao; ROUGHNESS = 1.0;
 #ifdef DUST
 	FOG = v_fog;

@@ -62,6 +62,7 @@ var _hole_boxes: Array[Rect2] = []
 var _tubes: Array = []
 var _big: Array[Dictionary] = []
 var _layers: Array[Dictionary] = []
+var layer_budget := 800 ## microseconds per frame for refreshing scatter layers
 var _covers: Array[Dictionary] = []
 var _kcells: Array[Dictionary] = []
 var _kshapes: Array = []
@@ -1219,14 +1220,15 @@ func _process(dt: float) -> void:
 	if c.distance_squared_to(_tile_pos) > 400.0:
 		_tile_pos = c
 		_update_tiles(c)
-	# scatter layers refresh one per frame, all at once after a jump
+	# scatter layers refresh in turn for a short time per frame, all at once after a jump. One per frame was too slow for the short ranges at speed: things near the road came late or vanished
+	var t0 := Time.get_ticks_usec(); var at := Vector2(c.x, c.z)
 	for i in _layers.size():
 		_turn = (_turn + 1) % _layers.size()
 		var l := _layers[_turn]
 		var hi: float = _d.kinds[l.k].ranges[_tier][l.l]
-		if (l.at as Vector2).distance_to(Vector2(c.x, c.z)) > _slack(hi) * 0.85:
+		if (l.at as Vector2).distance_to(at) > _slack(hi) * 0.85:
 			_update_layer(l, c)
-			if not jump: break
+			if not jump and Time.get_ticks_usec() - t0 > layer_budget: break
 	for n in _ext: n.update(c, jump)
 
 func _physics_process(_dt: float) -> void:
