@@ -39,7 +39,7 @@ func build(worlds: Array[Dictionary]) -> void:
 		_tiles[w.id] = b
 		add_child(b)
 	_panel = PanelContainer.new()
-	_panel.add_theme_stylebox_override("panel", UI.box(UI.SOLID, 4, Vector2(20, 16)))
+	_panel.add_theme_stylebox_override("panel", UI.box(UI.SOLID, 14, Vector2(20, 18)))
 	add_child(_panel)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
@@ -77,6 +77,9 @@ func _tile(w: Dictionary) -> Button:
 		b.add_theme_stylebox_override(st, UI.box(UI.RAISED.lightened(0.16)))
 	var pic := WorldCard.Picture.new()
 	pic.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	pic.offset_left = 6
+	pic.offset_top = 6
+	pic.offset_right = -6
 	pic.offset_bottom = -NAME_H
 	pic.show_world(w)
 	b.add_child(pic)
@@ -93,8 +96,8 @@ func _tile(w: Dictionary) -> Button:
 	for t: Array in [["Here", "You are here", UI.ACCENT, UI.INK], ["Goal", "Next goal", UI.INK, UI.ACCENT]]:
 		var tag := UI.label(t[1], 21, t[3], 700)
 		tag.name = t[0]
-		tag.add_theme_stylebox_override("normal", UI.box(t[2], 3, Vector2(10, 2)))
-		tag.position = Vector2(8, 8)
+		tag.add_theme_stylebox_override("normal", UI.box(t[2], 7, Vector2(10, 2)))
+		tag.position = Vector2(12, 12)
 		b.add_child(tag)
 	var edge := Panel.new()
 	edge.name = "Edge"
@@ -253,7 +256,7 @@ func rects() -> Dictionary:
 
 func _draw() -> void:
 	var room := Vector2(size.x - PANEL - GAP, size.y)
-	draw_style_box(UI.box(UI.SOLID, 4), Rect2(Vector2.ZERO, room))
+	draw_style_box(UI.box(UI.SOLID, 14), Rect2(Vector2.ZERO, room))
 	var step := 90.0
 	for i in range(1, int(room.x / step) + 1):
 		draw_line(Vector2(i * step, 0), Vector2(i * step, room.y), Color(1, 1, 1, 0.04), 1.0)

@@ -4,8 +4,11 @@ extends Control
 
 signal picked(id: String)
 signal click
+signal road_map ## the map of the roads between the worlds
 
 const UI := preload("res://ui/apex_ui.gd")
+const Parts := preload("res://ui/parts.gd")
+const WorldCard := preload("res://ui/world_card.gd")
 const Atlas := preload("res://game/atlas.gd")
 const LAND := "res://ui/art/world_map.png"
 const BORDER := "res://ui/art/world_map_border.png"
@@ -34,6 +37,7 @@ var _marks := Control.new()
 var _shade := ShaderMaterial.new()
 var _border: Image
 var _panel := PanelContainer.new()
+var _pic := WorldCard.Picture.new()
 var _name: Label
 var _blurb: Label
 var _go: Button
@@ -76,24 +80,32 @@ func build(worlds: Array[Dictionary]) -> void:
 		b.focus_entered.connect(func() -> void: if _by_keys(): choose(w.id)) # with a gamepad or keys the choice follows the focus
 		tags.append(b)
 		add_child(b)
-	_panel.add_theme_stylebox_override("panel", UI.box(Color(UI.INK, 0.92), 6, Vector2(20, 10)))
-	_panel.custom_minimum_size = Vector2(690, 0)
+	_panel.add_theme_stylebox_override("panel", UI.box(Color(UI.INK, 0.92), 14, Vector2(12, 10)))
+	_panel.custom_minimum_size = Vector2(960, 0)
 	add_child(_panel)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 20)
 	_panel.add_child(h)
+	_pic.custom_minimum_size = Vector2(150, 84)
+	h.add_child(_pic)
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = SIZE_EXPAND_FILL
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", 0)
+	v.add_theme_constant_override("separation", -4)
 	h.add_child(v)
 	_name = UI.label("", 32, UI.TEXT, 700)
-	_blurb = UI.label("", 21, UI.MUTED)
+	_blurb = UI.label("", 22, Color("c3cdcf"), 500)
 	_blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_blurb.custom_minimum_size.x = 400
+	_blurb.custom_minimum_size = Vector2(340, 54)
+	_blurb.max_lines_visible = 2
+	_blurb.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_blurb.add_theme_constant_override("line_spacing", -2)
 	v.add_child(_name)
 	v.add_child(_blurb)
-	_go = UI.button("Drive here", func() -> void: _start(), "Primary", 30, Vector2(210, 80))
+	var roads := UI.button("Travel map", func() -> void: road_map.emit(), "", 28, Vector2(170, 84))
+	Parts.with_icon(roads, "route", 28)
+	h.add_child(roads)
+	_go = UI.button("Drive here", func() -> void: _start(), "Primary", 32, Vector2(196, 84))
 	h.add_child(_go)
 	resized.connect(_place)
 	visibility_changed.connect(_shown)
@@ -175,13 +187,14 @@ func choose(id: String) -> void:
 	_shade.set_shader_parameter("region", _spots[id].region)
 	for i in _worlds.size():
 		var on: bool = _worlds[i].id == id
-		var bg := UI.box(UI.ACCENT if on else Color(UI.INK, 0.80), 5, Vector2(12, 2))
+		var bg := UI.box(UI.ACCENT if on else Color(UI.INK, 0.80), 9, Vector2(14, 2))
 		for st: String in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
 			tags[i].add_theme_stylebox_override(st, bg)
 		for c: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 			tags[i].add_theme_color_override(c, UI.INK if on else UI.TEXT)
 		if on:
 			_name.text = _worlds[i].name
+			_pic.show_world(_worlds[i])
 			_blurb.text = _worlds[i].blurb
 	_go.text = "You are here" if id == _here else "Drive here"
 	_pulse = 0.0
@@ -247,5 +260,5 @@ func _draw_marks() -> void:
 	for i in REGIONS.size():
 		if REGIONS[i].id == "" and not _spots.values().any(func(s: Dictionary) -> bool: return s.region == i):
 			var p := _on_page(REGIONS[i].at)
-			_marks.draw_style_box(UI.box(Color(UI.INK, 0.45), 5), Rect2(p - Vector2(70, 17), Vector2(140, 34)))
+			_marks.draw_style_box(UI.box(Color(UI.INK, 0.45), 9), Rect2(p - Vector2(70, 17), Vector2(140, 34)))
 			_marks.draw_string(f, p + Vector2(-70, 7), "Coming later", HORIZONTAL_ALIGNMENT_CENTER, 140, 21, Color(UI.TEXT, 0.88))

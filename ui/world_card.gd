@@ -11,6 +11,7 @@ class Picture extends Control:
 	var _tex: Texture2D
 	var _seed := 0
 	var _hue := 0.0
+	var radius := 10.0
 
 	func _init() -> void:
 		mouse_filter = MOUSE_FILTER_IGNORE
@@ -23,12 +24,16 @@ class Picture extends Control:
 		_tex = load(w.preview) as Texture2D if not str(w.preview).is_empty() else null
 		queue_redraw()
 
+	func show_file(path: String) -> void:
+		_tex = load(path)
+		queue_redraw()
+
 	func _draw() -> void:
 		if _tex:
 			var t := _tex.get_size()
 			var k := maxf(size.x / t.x, size.y / t.y)
 			var part := size / k
-			draw_texture_rect_region(_tex, Rect2(Vector2.ZERO, size), Rect2((t - part) * Vector2(0.5, 0.2), part)) # keep the horizon
+			UI.rounded(self, Rect2(Vector2.ZERO, size), radius, _tex, Rect2((t - part) * Vector2(0.5, 0.2), part)) # keep the horizon
 			return
 		var sky := Color.from_hsv(_hue, 0.34, 0.52)
 		var land := Color.from_hsv(fposmod(_hue + 0.05, 1.0), 0.42, 0.16)

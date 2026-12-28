@@ -9,6 +9,14 @@ const ICONS := {
 	"world": '<path d="M9 4 3 6.5v13L9 17l6 3 6-2.5v-13L15 7 9 4zM9 4v13M15 7v13"/>',
 	"settings": '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.8"/><circle cx="8" cy="17" r="2.8"/>',
 	"left": '<path d="M15 5l-7 7 7 7"/>',
+	"wheel": '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.4"/><path d="M3.4 10.5h6.4M14.2 10.5h6.4M12 14.4V21"/>',
+	"car": '<path d="M3 16v-3.5l2-1 2.2-4.2A2 2 0 0 1 9 6.2h6a2 2 0 0 1 1.8 1.1L19 11.5l2 1V16M3 16h18M5 16v2.3M19 16v2.3M7 12.6h10"/>',
+	"display": '<rect x="3" y="4.5" width="18" height="12.5" rx="2"/><path d="M9 20.5h6"/>',
+	"sound": '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/>',
+	"info": '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.4v.2"/>',
+	"shield": '<path d="M12 3l7.5 2.8v5.4c0 4.6-3 8-7.5 9.8-4.5-1.8-7.5-5.2-7.5-9.800V5.800zM8.8 12l2.3 2.3 4.2-4.3"/>',
+	"route": '<circle cx="6" cy="18.5" r="2.5"/><circle cx="18" cy="5.5" r="2.5"/><path d="M8.5 18.500H15a3.2 3.2 0 0 0 0-6.500H9a3.2 3.2 0 0 1 0-6.500h6.5"/>',
+	"pin": '<path d="M12 21c-4.5-5-6.5-8-6.5-11a6.5 6.5 0 0 1 13 0c0 3-2 6-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
 	"right": '<path d="M9 5l7 7-7 7"/>',
 }
 static var _icons := {}
@@ -59,6 +67,59 @@ static func top_bar(parent: Control, mark: Control, now: String, go: Callable) -
 		h.add_child(b)
 		tabs[t[0]] = b
 	return tabs
+
+## Back arrow and the name of the page, top left.
+static func header(parent: Control, title: String, back: Callable) -> Button:
+	var b := UI.button(title, back, "Tab", 46, Vector2(0, 80))
+	b.add_theme_font_override("font", UI.font(700))
+	for c: String in ["font_color", "icon_normal_color"]:
+		b.add_theme_color_override(c, UI.TEXT)
+	with_icon(b, "left", 40)
+	b.tooltip_text = "Back"
+	b.position = Vector2(-18, -10)
+	parent.add_child(b)
+	return b
+
+## Small icon with a line of text.
+static func line(id: String, l: Label) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var t := TextureRect.new()
+	t.texture = icon(id, 24)
+	t.stretch_mode = TextureRect.STRETCH_KEEP
+	t.modulate = UI.MUTED
+	t.custom_minimum_size = Vector2(24, 30)
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(t)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(l)
+	return h
+
+## On or off.
+class Switch extends Button:
+	var _k := 0.0
+	func _init(on: bool) -> void:
+		toggle_mode = true
+		custom_minimum_size = Vector2(112, 76)
+		set_pressed_no_signal(on)
+		_k = 1.0 if on else 0.0
+		var none := StyleBoxEmpty.new()
+		for st: String in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+			add_theme_stylebox_override(st, none)
+		toggled.connect(func(now: bool) -> void:
+			var t := create_tween()
+			t.tween_method(func(v: float) -> void:
+				_k = v
+				queue_redraw(), _k, 1.0 if now else 0.0, 0.12))
+	func _draw() -> void:
+		var r := Rect2(size.x - 96.0, size.y * 0.5 - 25.0, 92, 50)
+		var s := UI.box(Color(1, 1, 1, 0.2).lerp(UI.ACCENT, _k), 25)
+		if has_focus(true):
+			s.set_border_width_all(3)
+			s.border_color = UI.TEXT
+		draw_style_box(s, r)
+		draw_circle(Vector2(lerpf(r.position.x + 25.0, r.end.x - 25.0, _k), size.y * 0.5), 19.0, UI.TEXT.lerp(UI.INK, _k), true, -1.0, true)
 
 ## A button that is a picture with its name on it. The pictures are dark at the bottom already.
 class Card extends Button:
@@ -117,17 +178,7 @@ class Card extends Button:
 		var k := maxf(size.x / t.x, size.y / t.y)
 		var part := size / k
 		var from := (t - part) * Vector2(0.5, 1.0)
-		var pts := PackedVector2Array()
-		var uvs := PackedVector2Array()
-		var tone := PackedColorArray()
-		for c in 4:
-			var mid := Vector2(R if c in [0, 3] else size.x - R, R if c < 2 else size.y - R)
-			for i in 7:
-				var p := mid + Vector2.from_angle(PI + PI * 0.5 * (c + i / 6.0)) * (R - 0.5)
-				pts.append(p)
-				uvs.append((from + p / k) / t)
-				tone.append(Color(0.42, 0.42, 0.42) if disabled else Color(0.8, 0.8, 0.8) if is_pressed() and not toggle_mode else Color.WHITE)
-		draw_polygon(pts, tone, uvs, _tex)
+		UI.rounded(self, r.grow(-0.5), R, _tex, Rect2(from, part), Color(0.42, 0.42, 0.42) if disabled else Color(0.8, 0.8, 0.8) if is_pressed() and not toggle_mode else Color.WHITE)
 		var on := toggle_mode and button_pressed
 		_line.set_border_width_all(4 if on or has_focus(true) else 2)
 		_line.border_color = UI.ACCENT if on else UI.TEXT if has_focus(true) else Color(1, 1, 1, 0.22)

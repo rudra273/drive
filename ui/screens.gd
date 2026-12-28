@@ -424,9 +424,7 @@ func _build_menu() -> void:
 	right.offset_top = right.offset_bottom
 	right.add_theme_constant_override("separation", 18)
 	s.add_child(right)
-	_levels = _segment("race_level", ["Easy", "Normal", "Hard"], [0, 1, 2], _refresh_menu)
-	for b: Button in _levels.get_children():
-		b.custom_minimum_size = Vector2(112, 76)
+	_levels = _segment("race_level", ["Easy", "Normal", "Hard"], [0, 1, 2], _refresh_menu, 106.0)
 	right.add_child(_levels)
 	var time: Array = _stepper(func() -> PackedStringArray: return _time_names, _time_now, func(i: int) -> void:
 		Settings.set_time_of(_world.id, i)
@@ -546,19 +544,10 @@ func _build_worlds() -> void:
 	_select.click.connect(func() -> void: click.emit())
 	_select.picked.connect(func(id: String) -> void: world_picked.emit(id))
 	p.add_child(_select)
+	_shade(p, Color(UI.INK, 0.9), Color(UI.INK, 0.0), false, Rect2(0, 0, 1, 0.2))
 	var s := _safe(p)
-	var title := UI.label("Choose a world", 44, UI.TEXT, 700)
-	title.add_theme_color_override("font_outline_color", Color(UI.INK, 0.8))
-	title.add_theme_constant_override("outline_size", 10)
-	title.mouse_filter = MOUSE_FILTER_IGNORE
-	s.add_child(title)
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 12)
-	top.add_child(_btn("Travel map", func() -> void: open("travel"), "", 26, Vector2(180, 76)))
-	top.add_child(_btn("Back", go_back, "", 26, Vector2(130, 76)))
-	top.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT)
-	top.grow_horizontal = GROW_DIRECTION_BEGIN
-	s.add_child(top)
+	Parts.top_bar(s, _wordmark(44), "worlds", _tab)
+	_select.road_map.connect(_tab.bind("travel"))
 
 # --- travel map ------------------------------------------------------------------------------------------
 
@@ -569,15 +558,10 @@ func _build_travel() -> void:
 	bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	p.add_child(bg)
 	var s := _safe(p)
-	var title := UI.label("Travel map", 48, UI.TEXT, 700)
-	s.add_child(title)
-	var back := _btn("Back", go_back, "", 28, Vector2(170, 88))
-	back.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT)
-	back.grow_horizontal = GROW_DIRECTION_BEGIN
-	s.add_child(back)
+	Parts.header(s, "Travel map", go_back)
 	_travel.build(_worlds)
 	_travel.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	_travel.offset_top = 100
+	_travel.offset_top = 88
 	_travel.click.connect(func() -> void: click.emit())
 	_travel.start_requested.connect(func(id: String) -> void: depart_requested.emit(id))
 	s.add_child(_travel)
@@ -591,13 +575,9 @@ func _build_journeys() -> void:
 	bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	p.add_child(bg)
 	var s := _safe(p)
-	s.add_child(UI.label("Journeys", 48, UI.TEXT, 700))
-	var back := _btn("Back", go_back, "", 28, Vector2(170, 88))
-	back.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT)
-	back.grow_horizontal = GROW_DIRECTION_BEGIN
-	s.add_child(back)
+	Parts.header(s, "Journeys", go_back)
 	_journeys.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	_journeys.offset_top = 100
+	_journeys.offset_top = 88
 	_journeys.click.connect(func() -> void: click.emit())
 	_journeys.picked.connect(func(id: String, afresh: bool) -> void: journey_picked.emit(id, afresh))
 	s.add_child(_journeys)
@@ -616,25 +596,24 @@ func _build_settings() -> void:
 	var s := _safe(p)
 	var side := VBoxContainer.new()
 	side.set_anchors_and_offsets_preset(PRESET_LEFT_WIDE)
-	side.custom_minimum_size.x = 260
-	side.add_theme_constant_override("separation", 8)
+	side.offset_top = 96
+	side.custom_minimum_size.x = 250
+	side.add_theme_constant_override("separation", 6)
 	s.add_child(side)
-	side.add_child(UI.label("Settings", 48, UI.TEXT, 700))
-	for t: String in ["Controls", "Driving", "Display", "Sound", "Credits", "Privacy"]:
-		var b := _btn(t, func() -> void: show_tab(t), "", 30, Vector2(0, 70))
+	Parts.header(s, "Settings", go_back)
+	for t: Array in [["Controls", "wheel"], ["Driving", "car"], ["Display", "display"], ["Sound", "sound"], ["Credits", "info"], ["Privacy", "shield"]]:
+		var b := _btn(t[0], func() -> void: show_tab(t[0]), "Side", 30, Vector2(0, 78))
+		Parts.with_icon(b, t[1], 30)
+		b.add_theme_constant_override("h_separation", 16)
 		b.toggle_mode = true
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		side.add_child(b)
-		_tab_btns[t] = b
-	var gap := Control.new()
-	gap.size_flags_vertical = SIZE_EXPAND_FILL
-	side.add_child(gap)
-	side.add_child(_btn("Done", go_back, "Primary", 30, Vector2(0, 84)))
+		_tab_btns[t[0]] = b
 	for t: String in _tab_btns:
 		var v := VBoxContainer.new()
 		v.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-		v.offset_left = 320
-		v.add_theme_constant_override("separation", 12)
+		v.offset_left = 290
+		v.add_theme_constant_override("separation", 8)
 		s.add_child(v)
 		_tabs[t] = v
 	var k: VBoxContainer = _tabs["Controls"]
@@ -650,29 +629,31 @@ func _build_settings() -> void:
 	k.add_child(turn_row)
 	tilt_only.call()
 	var d: VBoxContainer = _tabs["Driving"]
-	d.add_child(_row("Gearbox", _segment("auto_gears", ["Automatic", "Manual"], [true, false])))
-	d.add_child(_row("Anti-lock brakes", _segment("abs", ["On", "Off"], [true, false])))
-	d.add_child(_row("Traction control", _segment("tc", ["On", "Off"], [true, false])))
-	d.add_child(_row("Stability control", _segment("esc", ["On", "Off"], [true, false])))
+	d.add_child(_row("Gearbox", _segment("auto_gears", ["Automatic", "Manual"], [true, false]), "Manual gives you gear buttons"))
+	d.add_child(_row("Anti-lock brakes", _switch("abs"), "Keeps the wheels turning when you brake hard"))
+	d.add_child(_row("Traction control", _switch("tc"), "Less wheelspin when you pull away"))
+	d.add_child(_row("Stability control", _switch("esc"), "Helps to catch a slide"))
 	var g: VBoxContainer = _tabs["Display"]
-	g.add_child(_row("Graphics quality", _segment("quality", ["Auto", "Low", "Medium", "High"] + (["Ultra"] if Quality.can_ultra() else []), [-1, 0, 1, 2, 3])))
-	g.add_child(_row("Frame rate", _segment("fps", Quality.rates().map(func(r: int) -> String: return "%d fps" % r), Quality.rates())))
-	g.add_child(_row("Prepare worlds", _segment("prepare", ["At the start", "In the menu"], ["start", "menu"])))
+	g.add_child(_row("Graphics quality", _segment("quality", ["Auto", "Low", "Medium", "High"] + (["Ultra"] if Quality.can_ultra() else []), [-1, 0, 1, 2, 3]), "Auto picks the best level for your phone"))
+	g.add_child(_row("Frame rate", _segment("fps", Quality.rates().map(func(r: int) -> String: return "%d fps" % r), Quality.rates()), "Higher is smoother, but warms the phone"))
+	g.add_child(_row("Prepare worlds", _segment("prepare", ["At the start", "In the menu"], ["start", "menu"]), "When the other worlds get ready"))
 	g.add_child(_row("Speed units", _segment("units_kmh", ["km/h", "mph"], [true, false])))
-	g.add_child(_row("Frame rate counter", _segment("show_fps", ["On", "Off"], [true, false])))
-	g.add_child(_row("Camera shake", _segment("camera_shake", ["On", "Off"], [true, false])))
-	g.add_child(_row("Keep vehicle clean", _segment("keep_clean", ["On", "Off"], [true, false])))
+	g.add_child(_row("Frame rate counter", _switch("show_fps")))
+	g.add_child(_row("Camera shake", _switch("camera_shake")))
+	g.add_child(_row("Keep vehicle clean", _switch("keep_clean"), "No dust or mud on the paint"))
 	var a: VBoxContainer = _tabs["Sound"]
 	a.add_child(_row("Volume", _slider("master_vol", 0.0, 1.0)))
 	a.add_child(_row("Engine level", _slider("engine_vol", 0.0, 1.0)))
-	a.add_child(_row("Vibration", _segment("haptics", ["On", "Off"], [true, false])))
+	a.add_child(_row("Vibration", _switch("haptics"), "Bumps and kerbs you can feel"))
 	var c := UI.label(CREDITS, 26, UI.TEXT, 500)
 	c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	c.size_flags_horizontal = SIZE_EXPAND_FILL
+	c.add_theme_stylebox_override("normal", UI.box(Color(1, 1, 1, 0.055), 12, Vector2(24, 18)))
 	(_tabs["Credits"] as VBoxContainer).add_child(c)
 	var policy := UI.label(PRIVACY, 24, UI.TEXT, 500)
 	policy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	policy.size_flags_horizontal = SIZE_EXPAND_FILL
+	policy.add_theme_stylebox_override("normal", UI.box(Color(1, 1, 1, 0.055), 12, Vector2(24, 18)))
 	(_tabs["Privacy"] as VBoxContainer).add_child(policy)
 	# opens in the phone's browser; the game itself stays offline
 	var web := _btn("Read it online", func() -> void: OS.shell_open(PRIVACY_PAGE), "", 26, Vector2(300, 80))
@@ -684,31 +665,50 @@ func show_tab(t: String) -> void:
 		(_tabs[k] as Control).visible = k == t
 		(_tab_btns[k] as Button).set_pressed_no_signal(k == t)
 
-func _row(title: String, control: Control) -> Control:
+func _row(title: String, control: Control, note: String = "") -> Control:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", UI.box(Color(1, 1, 1, 0.055), 12, Vector2(22, 0)))
+	p.custom_minimum_size.y = 86
 	var h := HBoxContainer.new()
-	h.custom_minimum_size.y = 84
-	var l := UI.label(title, 28)
-	l.size_flags_horizontal = SIZE_EXPAND_FILL
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	h.add_child(l)
+	h.add_theme_constant_override("separation", 20)
+	p.add_child(h)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = SIZE_EXPAND_FILL
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", -4)
+	h.add_child(v)
+	v.add_child(UI.label(title, 30))
+	if not note.is_empty():
+		v.add_child(UI.label(note, 22, UI.MUTED, 500))
 	control.size_flags_vertical = SIZE_SHRINK_CENTER
 	h.add_child(control)
-	return h
+	return p
 
-func _segment(key: String, names: Array, vals: Array, after: Callable = Callable()) -> Control:
+func _switch(key: String) -> Control:
+	var b := Parts.Switch.new(Settings.values[key])
+	b.toggled.connect(func(on: bool) -> void:
+		click.emit()
+		Settings.set_value(key, on))
+	return b
+
+## One choice of several, side by side. wide: least width of each.
+func _segment(key: String, names: Array, vals: Array, after: Callable = Callable(), wide: float = 116.0) -> Control:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", UI.box(Color(UI.INK, 0.74), 12, Vector2(4, 4)))
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 4)
+	h.add_theme_constant_override("separation", 2)
+	p.add_child(h)
 	var group := ButtonGroup.new()
 	for i in names.size():
 		var b := _btn(names[i], func() -> void:
 			Settings.set_value(key, vals[i])
 			if after.is_valid():
-				after.call(), "", 26, Vector2(136, 80))
+				after.call(), "Seg", 27, Vector2(wide, 68))
 		b.toggle_mode = true
 		b.button_group = group
 		b.set_pressed_no_signal(Settings.values[key] == vals[i])
 		h.add_child(b)
-	return h
+	return p
 
 func _slider(key: String, lo: float, hi: float) -> Control:
 	var h := HBoxContainer.new()
@@ -717,7 +717,7 @@ func _slider(key: String, lo: float, hi: float) -> Control:
 	s.min_value = lo
 	s.max_value = hi
 	s.step = 0.05
-	s.custom_minimum_size = Vector2(440, 80)
+	s.custom_minimum_size = Vector2(440, 76)
 	s.set_value_no_signal(Settings.values[key])
 	var l := UI.label("%d%%" % roundi(s.value * 100.0), 28)
 	l.custom_minimum_size.x = 84

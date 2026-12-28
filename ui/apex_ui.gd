@@ -101,6 +101,19 @@ static func theme() -> Theme:
 		t.set_color(c, "Tab", Color("cdd5d6"))
 	for c: String in ["font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]:
 		t.set_color(c, "Tab", TEXT)
+	t.set_type_variation("Side", "Button")
+	for st: String in ["normal", "hover", "pressed", "hover_pressed"]:
+		var bar := box(Color(1, 1, 1, 0.09 if "pressed" in st else 0.0), 10, Vector2(18, 10))
+		t.set_stylebox(st, "Side", bar)
+	t.set_type_variation("Seg", "Button")
+	for st: String in ["normal", "hover", "pressed", "hover_pressed"]:
+		t.set_stylebox(st, "Seg", box(TEXT if "pressed" in st else Color(1, 1, 1, 0.0), 9, Vector2(18, 8)))
+	for v: String in ["Side", "Seg"]:
+		var lit := ACCENT if v == "Side" else INK
+		for c: String in ["font_color", "font_hover_color", "font_focus_color", "icon_normal_color", "icon_hover_color", "icon_focus_color"]:
+			t.set_color(c, v, Color("cdd5d6"))
+		for c: String in ["font_pressed_color", "font_hover_pressed_color", "icon_pressed_color", "icon_hover_pressed_color"]:
+			t.set_color(c, v, lit)
 	for c: String in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color", "icon_focus_color"]:
 		t.set_color(c, "Primary", INK)
 	var track := box(Color(1, 1, 1, 0.2), 3, Vector2(0, 4))
@@ -121,6 +134,20 @@ static func _disc(d: int, c: Color) -> ImageTexture:
 			var a := clampf(r - Vector2(x + 0.5 - r, y + 0.5 - r).length(), 0.0, 1.0)
 			img.set_pixel(x, y, Color(c, a))
 	return ImageTexture.create_from_image(img)
+
+## Part of a picture in a rectangle with round corners.
+static func rounded(on: CanvasItem, r: Rect2, radius: float, tex: Texture2D, part: Rect2, tone: Color = Color.WHITE) -> void:
+	var pts := PackedVector2Array()
+	var uvs := PackedVector2Array()
+	var lo := r.position + Vector2.ONE * radius
+	var hi := r.end - Vector2.ONE * radius
+	for c in 4:
+		var mid := Vector2(lo.x if c in [0, 3] else hi.x, lo.y if c < 2 else hi.y)
+		for i in 7:
+			var p := mid + Vector2.from_angle(PI + PI * 0.5 * (c + i / 6.0)) * radius
+			pts.append(p)
+			uvs.append((part.position + (p - r.position) / r.size * part.size) / tex.get_size())
+	on.draw_colored_polygon(pts, tone, uvs, tex)
 
 static func label(text: String, size: int = 26, color: Color = TEXT, weight: int = 600, slant: float = 0.0) -> Label:
 	var l := Label.new()
