@@ -14,8 +14,9 @@ const FILES: Array[String] = [RIVAL, "res://buggy/buggy_rival.glb", "res://buggy
 	"res://buggy/tex_body.png", "res://buggy/tex_wear.png", "res://buggy/tex_digits.png", "res://buggy/tex_contact.png", "res://audio/wav/buggy_3000_on.wav"]
 const RIVALS := [3, 4, 5] ## per graphics level
 const LEVELS: PackedStringArray = ["Easy", "Normal", "Hard"]
-const SKILL := [0.74, 0.85, 0.95] ## share of the quickest possible speed, per difficulty
-const CATCH_UP := [0.09, 0.06, 0.035]
+const SKILL := [0.58, 0.85, 0.95] ## share of the quickest possible speed, per difficulty
+const WAIT := [0.28, 0.06, 0.035] ## how much slower a rival far ahead of the player gets
+const CHASE := [0.0, 0.06, 0.035] ## how much quicker one far behind gets. On Easy whoever has been passed stays passed
 const SPREAD: Array[float] = [1.0, 0.982, 0.965, 0.945, 0.925]
 const NAMES: PackedStringArray = ["Rook", "Sol", "Harper", "Vega", "Nomad"]
 const AIM := 230.0 ## s a race should last
@@ -52,7 +53,8 @@ var _turn := 0
 var _soft := 0.0 ## s without contact: just put back on the road, or wedged in
 var _wedged := 0.0
 var _cool := 0.0
-var _catch := 0.06
+var _wait := 0.06
+var _chase := 0.06
 var _ray := RayCast3D.new()
 var _dust := Dust.new()
 var _owed := PackedFloat32Array()
@@ -78,7 +80,8 @@ func setup(world: Node3D, route: Line, car: RigidBody3D, visual: Node3D, camera:
 	goal = laps * line.length
 	var spawn: float = world.track_position(world.spawn_transform().origin).s
 	start_s = float(cfg.line) if cfg.has("line") else line.start_near(spawn, 240.0, 60.0, 110.0)
-	_catch = CATCH_UP[level]
+	_wait = WAIT[level]
+	_chase = CHASE[level]
 	_two_wheels = car.has_signal("fell")
 	_full = Vector2(float(visual.dims.get("length", 4.5)), float(visual.dims.get("width", 1.9))) * 0.5
 	_iy = maxf(car.inertia.y, 300.0)
@@ -187,7 +190,7 @@ func step(dt: float, at: Dictionary) -> void:
 	_turn = (_turn + 1) % (n + 1)
 	if _turn < n:
 		var d := rivals[_turn]
-		d.think(everyone, dt * (n + 1), d.prog - me.prog, _catch if clock > 8.0 and not me.finished else 0.0)
+		d.think(everyone, dt * (n + 1), d.prog - me.prog, (_wait if d.prog > me.prog else _chase) if clock > 8.0 and not me.finished else 0.0)
 		if d.stuck > 3.5 and not d.finished:
 			_recover(d)
 	else:
