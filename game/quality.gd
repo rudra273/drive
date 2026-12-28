@@ -8,7 +8,7 @@ const BASE_SCALE := [0.6, 0.8, 1.0]
 ## Panels beyond this many lines gain nothing at arm's length and cost a lot.
 const MAX_LINES := [560.0, 864.0, 1080.0]
 const ULTRA_LINES := 1440.0 ## on a 1080 line screen the picture is drawn larger and scaled down
-const ULTRA_SCALE := 1.34
+const ULTRA_SCALE := 1.16
 ## A warm phone slows its graphics chip down by itself, all at once. Easing off when it reports the first heat keeps the frame rate steady.
 const HEAT := [1.0, 0.84, 0.76, 0.68] ## most of the scale to use, by thermal status: none, light, moderate, severe and worse
 const MIN_SHARE := 0.62
@@ -26,6 +26,8 @@ var _before := 0.0
 var _ceil := 1.0 ## from HEAT
 var _heat_t := 3.0
 var _power: Object ## Android PowerManager
+var _asked := 60.0
+var _stuck := 0 ## looks in a row at just 60 fps although more is wanted
 var _limit := 999 ## frame rate this device turned out to manage
 
 func _ready() -> void:
@@ -64,7 +66,7 @@ func set_tier(t: int) -> void:
 	_bad_at_floor = 0.0
 	var vp := get_viewport()
 	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][Settings.tier]
-	RenderingServer.directional_shadow_atlas_set_size(4096 if Settings.ultra else [1024, 2048, 2048][Settings.tier], true)
+	RenderingServer.directional_shadow_atlas_set_size(3072 if Settings.ultra else [1024, 2048, 2048][Settings.tier], true)
 	_cap()
 	_apply_scale()
 	tier_changed.emit(Settings.tier)
@@ -91,6 +93,27 @@ func hold(seconds: float) -> void:
 
 func _cap() -> void:
 	Engine.max_fps = target()
+	_ask_screen(float(target()))
+	_stuck = 0
+
+## Android shows games at 60 pictures a second unless their surface asks for more.
+func _ask_screen(rate: float) -> void:
+	if _power == null or (rate <= 60.0 and _asked <= 60.0): # as it is anyway
+		return
+	_asked = rate
+	var activity: Variant = Engine.get_singleton("AndroidRuntime").getActivity()
+	if activity == null:
+		return
+	var views: Array = [activity.getWindow().getDecorView()]
+	while not views.is_empty():
+		var v: Object = views.pop_back()
+		if v == null:
+			continue
+		if v.has_java_method("getHolder"):
+			v.getHolder().getSurface().setFrameRate(rate, 0)
+		elif v.has_java_method("getChildAt"):
+			for i in int(v.getChildCount()):
+				views.append(v.getChildAt(i))
 
 func target() -> int:
 	return mini(int(Settings.values["fps"]), _limit)
@@ -162,6 +185,15 @@ func _process(dt: float) -> void:
 ## One decision from a mean frame time. Separate from _process so it can be tested with made-up numbers.
 func evaluate(ms: float, span: float) -> void:
 	var want := 1000.0 / target()
+	if target() > 60:
+		_stuck = _stuck + 1 if absf(ms - 16.67) < 0.35 else 0
+		if _stuck >= 4: # the screen gives no more: a smaller picture would not help
+			_limit = 60
+			_share = _ceil
+			_bad_at_floor = 0.0
+			_apply_scale()
+			_cap()
+			return
 	if ms > want * 1.12:
 		_good = 0.0
 		if _share > MIN_SHARE + 0.001:

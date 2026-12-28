@@ -220,6 +220,10 @@ func _tour(dt: float) -> void:
 			car.call("reset_to", _m.world.respawn_transform(s))
 			_m._s = s
 
+func _heat() -> String:
+	var p: Object = _m.quality._power if _m and _m.quality else null
+	return "%s/%.2f" % [p.getCurrentThermalStatus(), p.getThermalHeadroom(5)] if p else "-"
+
 func _physics_process(_dt: float) -> void:
 	if car == null or _auto.is_empty() or _auto.has("steps") or _m.state != 3:
 		return
@@ -274,8 +278,8 @@ func _process(dt: float) -> void:
 		_slow += 1
 	if _sum < 2.0:
 		return
-	print("STATS fps %.1f worst %.1f ms slow %d tier %d scale %.2f draws %d tris %d cpu %.1f phys %.2f v %.0f gear %d pos %s" % [
-		_n / _sum, _worst * 1000.0, _slow, Settings.tier, get_viewport().scaling_3d_scale,
+	print("STATS fps %.1f worst %.1f ms slow %d tier %d scale %.2f heat %s draws %d tris %d cpu %.1f phys %.2f v %.0f gear %d pos %s" % [
+		_n / _sum, _worst * 1000.0, _slow, Settings.tier, get_viewport().scaling_3d_scale, _heat(),
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)), int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
 		Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
 		car.linear_velocity.length() * 3.6, int(car.get("gear")), car.global_position.snapped(Vector3.ONE)])
