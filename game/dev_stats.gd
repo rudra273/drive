@@ -9,7 +9,7 @@ var _n := 0
 var _worst := 0.0
 var _slow := 0
 
-## Set by tools/phone_test.sh through user://autopilot.json: {"quality":0-2,"time":0-3,"camera":0-3,"world":id,"spots":n,"hold":seconds,
+## Set by tools/phone_test.sh through user://autopilot.json: {"quality":0-2,"time":0-3,"camera":0-3,"world":id,"spots":n,"hold":seconds,"from":first spot,
 ## "race":true to race for "hold" seconds, "at":name of a place to drive straight ahead from it for "hold" seconds,
 ## "prepare":"start" or "menu","vehicle":id,"nitro":true to hold it whenever there is some,
 ## "cross":exit id ("" = the first open one),"kmh":n,"times":n to drive through that exit and back instead of the tour}
@@ -32,6 +32,7 @@ func _ready() -> void:
 		if j is Dictionary:
 			_auto = j
 			Settings.use_profile("auto")
+			Settings.set_value("fps", int(_auto.get("fps", 60)))
 			for k: String in ["quality", "time", "camera", "paint"]:
 				Settings.set_value(k, int(_auto.get(k, 0)))
 			Settings.set_value("show_fps", true)
@@ -213,9 +214,9 @@ func _tour(dt: float) -> void:
 			print("TOUR DONE")
 			_auto = {}
 			return
-		var s: float = _m.world.track_length * _spot / spots
+		var s: float = _m.world.track_length * ((_spot + int(_auto.get("from", 0))) % spots) / spots
 		print("SPOT %d s=%.0f" % [_spot, s])
-		if _spot > 0:
+		if _spot > 0 or _auto.has("from"):
 			car.call("reset_to", _m.world.respawn_transform(s))
 			_m._s = s
 

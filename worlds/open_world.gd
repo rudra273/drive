@@ -49,6 +49,16 @@ var _bank: PackedFloat32Array
 var _ds := 2.0
 var _n := 0
 var _tier := 1
+var _ultra := false ## High with detailed trees, ground plants and real shadows further out
+const ULTRA := 1.35
+
+## How far each level of a kind is drawn. Ultra moves the changes between them out; what ends at the horizon stays.
+func _ranges(k: Dictionary) -> Array:
+	var r: Array = k.ranges[_tier]
+	if not _ultra: return r
+	var out := []
+	for i in r.size(): out.append(float(r[i]) * ULTRA if i < r.size() - 1 or float(r[i]) < 150.0 else r[i])
+	return out
 var _tod := 0
 var _height: PackedFloat32Array ## 0..1, metres = h0 + 655.35 * v
 var _h0 := 0.0
@@ -323,6 +333,8 @@ func set_time_of_day(i: int) -> void:
 	if is_built: _apply_tod()
 
 func set_quality(tier: int) -> void:
+	var st := get_tree().root.get_node_or_null("Settings") if is_inside_tree() else null
+	_ultra = tier > 2 or (tier == 2 and st != null and st.ultra)
 	_tier = clampi(tier, 0, 2)
 	if is_built: _apply_quality()
 
@@ -879,11 +891,12 @@ func _kx(ki: int, i: int) -> Transform3D:
 func _update_layer(l: Dictionary, c: Vector3) -> void:
 	l.at = Vector2(c.x, c.z)
 	var k: Dictionary = _d.kinds[l.k]
-	var rg: Array = k.ranges[_tier]
+	var rg: Array = _ranges(k)
 	var hi: float = rg[l.l]
 	var lo: float = rg[l.l - 1] if l.l > 0 else 0.0
 	var parts: Array[PackedFloat32Array] = [PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array()]
 	var cells: Dictionary = _kcells[l.k]
+	var pick_all: bool = l.fine and hi <= 90.0
 	if hi > lo:
 		var slack := _slack(hi)
 		var i0 := maxi(int((c.x - hi - slack + HALF) / KC), 0); var i1 := mini(int((c.x + hi + slack + HALF) / KC), 47)
@@ -916,10 +929,22 @@ func _update_layer(l: Dictionary, c: Vector3) -> void:
 		var m: int = parts[q].size() / l.stride
 		n.visible = m > 0
 		if m > 0:
+			if pick_all and m > 1 and m < 400: parts[q] = _near_first(parts[q], l.stride, c)
 			if n.multimesh.instance_count != m: n.multimesh.instance_count = m
 			n.multimesh.buffer = parts[q]
 	if l.m != null:
 		l.m.set_shader_parameter("lod_lo", lo); l.m.set_shader_parameter("lod_hi", hi); l.m.set_shader_parameter("lod_last", 1.0 if l.l == k.lods.size() - 1 or rg[l.l + 1] <= hi else 0.0)
+
+## Closest first, so that what stands behind near branches is hidden before it costs anything. Within one draw the order is the buffer's.
+func _near_first(b: PackedFloat32Array, st: int, c: Vector3) -> PackedFloat32Array:
+	var o := PackedInt64Array()
+	for i in range(0, b.size(), st):
+		var x := b[i + 3] - c.x; var z := b[i + 11] - c.z
+		o.append(int((x * x + z * z) * 16.0) << 20 | i)
+	o.sort()
+	var out := PackedFloat32Array()
+	for v in o: out.append_array(b.slice(v & 0xFFFFF, (v & 0xFFFFF) + st))
+	return out
 
 ## Appends the instances whose squared distance to c lies between k0 and k1, in runs.
 func _append_near(out: PackedFloat32Array, b: PackedFloat32Array, st: int, c: Vector3, k0: float, k1: float) -> void:
@@ -970,7 +995,7 @@ func _build_covers() -> void:
 func _setup_cover(c: Dictionary) -> void:
 	for n: Node in c.nodes: n.queue_free()
 	c.nodes.clear()
-	var r: float = c.d.range[_tier]
+	var r: float = c.d.range[_tier] * (ULTRA if _ultra else 1.0)
 	c.m.set_shader_parameter("range", r); c.m.set_shader_parameter("wind", c.d.wind * TIER[_tier].wind)
 	if r <= 0.0: return
 	var b := ceilf(r / 2.0); c.b = b; c.at = Vector2i(9999, 0)
@@ -991,7 +1016,7 @@ func _update_covers(p: Vector3) -> void:
 		if c.nodes.is_empty(): continue
 		var b: float = c.b
 		var at := Vector2i(int(floorf(p.x / b)), int(floorf(p.z / b)))
-		var r: float = c.d.range[_tier]
+		var r: float = c.d.range[_tier] * (ULTRA if _ultra else 1.0)
 		for i in 25:
 			var x := (at.x + i % 5 - 2) * b; var z := (at.y + i / 5 - 2) * b
 			var n: MultiMeshInstance3D = c.nodes[i]
@@ -1182,7 +1207,7 @@ func _move_dust(c: Vector3, dt: float, jump: bool) -> void:
 	for m in _lit: m.set_shader_parameter("dust_layer", _dust)
 
 func _apply_shadow() -> void:
-	var sd: float = TIER[_tier].shadow
+	var sd: float = TIER[_tier].shadow * (1.3 if _ultra else 1.0)
 	var soft := int(TOD[_tod].pano) == 3
 	if soft: sd = 0.0
 	sun.shadow_enabled = sd > 0.0
@@ -1197,7 +1222,7 @@ func _apply_shadow() -> void:
 	var fl: Array = _d.info.get("fleck", [1.0, 1.0, 0.0]) if _tier < 2 and not soft and int(TOD[_tod].pano) >= 0 else [1.0, 1.0, 0.0] # High has real tree shadows
 	var ts := sun.global_basis.z if sun.is_inside_tree() else sun.basis.z; var flat_ := Vector2(ts.x, ts.z).normalized()
 	for m in _lit: m.set_shader_parameter("fleck", Vector4(fl[0] / maxf(ts.y, 0.25), fl[1], fl[2], 0.0)); m.set_shader_parameter("sun_flat", flat_)
-	for m in _lit: m.set_shader_parameter("rt_shadow", sd); m.set_shader_parameter("near_sun", Vector4(ns[0], ns[1], ns[2], ns[3])); m.set_shader_parameter("through", TOD[_tod].get("through", 0.5))
+	for m in _lit: m.set_shader_parameter("rt_shadow", sd); m.set_shader_parameter("near_sun", Vector4(ns[0], ns[1], ns[2] * (1.3 if _ultra else 1.0), ns[3] * (1.3 if _ultra else 1.0))); m.set_shader_parameter("through", TOD[_tod].get("through", 0.5))
 
 func _apply_quality() -> void:
 	for k: String in ["terrain", "terrain_hole", "road", "cliff"]: _mats[k].shader = load(SH + _sh(k, _tier) + ".gdshader")
@@ -1245,7 +1270,7 @@ func _process(dt: float) -> void:
 	for i in _layers.size():
 		_turn = (_turn + 1) % _layers.size()
 		var l := _layers[_turn]
-		var hi: float = _d.kinds[l.k].ranges[_tier][l.l]
+		var hi: float = _ranges(_d.kinds[l.k])[l.l]
 		if (l.at as Vector2).distance_to(at) > _slack(hi) * 0.85:
 			_update_layer(l, c)
 			if not jump and Time.get_ticks_usec() - t0 > layer_budget: break

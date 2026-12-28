@@ -21,6 +21,7 @@ signal click
 ## First start: the choices are made and stored.
 signal welcome_done
 
+const Quality := preload("res://game/quality.gd")
 const UI := preload("res://ui/apex_ui.gd")
 const WorldCard := preload("res://ui/world_card.gd")
 const WorldSelect := preload("res://ui/world_select.gd")
@@ -632,8 +633,8 @@ func _build_settings() -> void:
 	d.add_child(_row("Traction control", _segment("tc", ["On", "Off"], [true, false])))
 	d.add_child(_row("Stability control", _segment("esc", ["On", "Off"], [true, false])))
 	var g: VBoxContainer = _tabs["Display"]
-	g.add_child(_row("Graphics quality", _segment("quality", ["Auto", "Low", "Medium", "High"], [-1, 0, 1, 2])))
-	g.add_child(_row("Frame rate", _segment("fps30", ["60 fps", "30 fps, saves battery"], [false, true])))
+	g.add_child(_row("Graphics quality", _segment("quality", ["Auto", "Low", "Medium", "High"] + (["Ultra"] if Quality.can_ultra() else []), [-1, 0, 1, 2, 3])))
+	g.add_child(_row("Frame rate", _segment("fps", Quality.rates().map(func(r: int) -> String: return "%d fps" % r), Quality.rates())))
 	g.add_child(_row("Prepare worlds", _segment("prepare", ["At the start", "In the menu"], ["start", "menu"])))
 	g.add_child(_row("Speed units", _segment("units_kmh", ["km/h", "mph"], [true, false])))
 	g.add_child(_row("Frame rate counter", _segment("show_fps", ["On", "Off"], [true, false])))

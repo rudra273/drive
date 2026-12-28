@@ -2,12 +2,12 @@ extends Node
 ## Autoload "Settings": persisted user options. Emits `changed` after any set_value().
 signal changed(key: String)
 const PATH := "user://settings.cfg"
-## quality: -1 auto, 0 low, 1 medium, 2 high
+## quality: -1 auto, 0 low, 1 medium, 2 high, 3 ultra (strong devices only). fps: 30, 60, 90 or 120, as far as the screen goes
 var values := {
 	"quality": -1, "control": "wheel", "steer_side": "right", "steer_sens": 1.0, "auto_gears": true,
 	"abs": true, "tc": true, "esc": true, "camera": 0, "paint": 0, "time": 0,
 	"master_vol": 0.9, "haptics": true, "units_kmh": true, "show_fps": false, "best_lap": 0.0,
-	"mode": "free", "fps30": false, "engine_vol": 1.0, "tilt_zero": 0.0, "tilt_invert": false,
+	"mode": "free", "fps": 60, "engine_vol": 1.0, "tilt_zero": 0.0, "tilt_invert": false,
 	"auto_tier": -1, "seen_help": false, "camera_shake": true, "keep_clean": false,
 	"vehicle": "car", "vehicle_paint": {},
 	"world": "coast", "world_time": {}, "world_best": {}, "world_loading": "",
@@ -22,6 +22,8 @@ var _path := PATH
 var profile := ""
 ## Tier actually in use (0..2); game/quality.gd resolves "auto" to it.
 var tier := 1
+## On top of tier 2: a sharper picture, detailed trees and shadows further out.
+var ultra := false
 
 func _enter_tree() -> void:
 	_read()
@@ -121,6 +123,8 @@ func _read() -> void:
 			var v: Variant = c.get_value("s", k, values[k])
 			if typeof(v) == typeof(values[k]):
 				values[k] = v
+		if c.get_value("s", "fps30", false) and not c.has_section_key("s", "fps"): # saves from before 1.1
+			values.fps = 30
 
 func get_value(k: String) -> Variant:
 	return values[k]

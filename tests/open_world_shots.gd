@@ -5,7 +5,7 @@ extends SceneTree
 ## exit=-60,-15,40,250,530,40r: on the drive out of the first exit, metres from the tunnel mouth, r = coming back in.
 ## info=/file.json: try other values of the world's info (tod, dust, shaders ...), kinds or covers without baking.
 ## Views: every places() entry from chase-camera height, then `aerial`. only= picks by index or name part. q= and time= take lists. yaw 0 = north (-Z), 90 = east.
-var a := {"id": "desert", "q": "2", "time": "", "only": "", "at": "", "out": "user://shots", "car": "1", "brk": "0", "fix": "0", "tm": "", "exit": "", "info": "", "look": "chase"} ## look=front,side,near: the car itself, with fix=1
+var a := {"id": "desert", "q": "2", "time": "", "only": "", "at": "", "out": "user://shots", "car": "1", "brk": "0", "fix": "0", "tm": "", "exit": "", "info": "", "look": "chase", "bench": "0"} ## look=front,side,near: the car itself, with fix=1
 ## name, x, z, heading (degrees, 0 = north, 90 = east), optional "off" = stand on the ground there, not on the road
 const FIXED := {"forest": [["start", -1012.0, 250.0, 1.0], ["west_bend", -986.0, -563.0, 31.0], ["north", 2.0, -975.0, 80.0], ["east", 936.0, -548.0, 136.0], ["lake_side", 933.0, 541.0, 213.0], ["south", -68.0, 922.0, 284.0]],
 	"desert": [
@@ -90,8 +90,8 @@ func _run() -> void:
 	for i in 4: await _frame()
 	for q: int in tiers:
 		w.set_quality(q)
-		if car: car.set_quality(q)
-		root.scaling_3d_scale = [0.6, 0.8, 1.0][q]
+		if car: car.set_quality(mini(q, 2))
+		root.scaling_3d_scale = [0.6, 0.8, 1.0, 1.34][q]
 		for t: int in times:
 			w.set_time_of_day(t)
 			if car: car.set_headlights(w.is_dark())
@@ -104,6 +104,16 @@ func _run() -> void:
 				var gpu := 0.0
 				for i in 30: await _frame(); gpu += RenderingServer.viewport_get_measured_render_time_gpu(root.get_viewport_rid()) / 30.0
 				print("q%d t%d %-28s gpu %5.2f ms  draws %3d  tris %4dk" % [q, t, v[0], gpu, rs.get_rendering_info(rs.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), rs.get_rendering_info(rs.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000])
+				if a.bench == "1": # frame time with the graphics chip as the limit: bigger picture, 4x multisampling. Middle of 5 rounds
+					root.msaa_3d = Viewport.MSAA_4X; root.scaling_3d_scale = 2.0
+					for i in 20: await _frame()
+					var ms: Array[float] = []
+					for r in 5:
+						var b0 := Time.get_ticks_usec()
+						for i in 20: RenderingServer.force_draw(true)
+						ms.append((Time.get_ticks_usec() - b0) / 20000.0)
+					ms.sort(); print("BENCH %-28s %5.2f ms  (%.2f to %.2f)" % [v[0], ms[2], ms[0], ms[4]])
+					continue
 				if a.brk == "1": await _breakdown(w)
 				root.get_texture().get_image().save_png("%s/%s_q%d_t%d_%s.png" % [a.out, a.id, q, t, v[0]])
 	print("VRAM tex MB ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) / 1e6, " buf MB ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_BUFFER_MEM_USED) / 1e6)

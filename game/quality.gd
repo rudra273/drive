@@ -7,6 +7,10 @@ signal tier_changed(tier: int)
 const BASE_SCALE := [0.6, 0.8, 1.0]
 ## Panels beyond this many lines gain nothing at arm's length and cost a lot.
 const MAX_LINES := [560.0, 864.0, 1080.0]
+const ULTRA_LINES := 1440.0 ## on a 1080 line screen the picture is drawn larger and scaled down
+const ULTRA_SCALE := 1.34
+## A warm phone slows its graphics chip down by itself, all at once. Easing off when it reports the first heat keeps the frame rate steady.
+const HEAT := [1.0, 0.84, 0.76, 0.68] ## most of the scale to use, by thermal status: none, light, moderate, severe and worse
 const MIN_SHARE := 0.62
 const STEP := 0.08
 
@@ -19,11 +23,19 @@ var _bad_at_floor := 0.0
 var _wait := 4.0
 var _hold := 0.0
 var _before := 0.0
+var _ceil := 1.0 ## from HEAT
+var _heat_t := 3.0
+var _power: Object ## Android PowerManager
+var _limit := 999 ## frame rate this device turned out to manage
 
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
 	Settings.changed.connect(_on_setting)
 	get_tree().root.size_changed.connect(_apply_scale)
+	if OS.has_feature("android") and Engine.has_singleton("AndroidRuntime"):
+		var context: Variant = Engine.get_singleton("AndroidRuntime").getApplicationContext()
+		if context != null:
+			_power = context.getSystemService("power")
 
 func start() -> void:
 	if int(Settings.values["auto_tier"]) < 0:
@@ -33,22 +45,26 @@ func start() -> void:
 func _on_setting(k: String) -> void:
 	if k == "quality":
 		_resolve()
-	elif k == "fps30":
+	elif k == "fps":
+		_limit = 999
+		_share = _ceil
+		_apply_scale()
 		_cap()
 
 func _resolve() -> void:
 	var q: int = Settings.values["quality"]
+	Settings.ultra = q > 2 and can_ultra()
 	set_tier(q if q >= 0 else int(Settings.values["auto_tier"]))
 
 func set_tier(t: int) -> void:
 	Settings.tier = clampi(t, 0, 2)
-	_share = 1.0
+	_share = _ceil
 	_hold = 2.0
 	_good = 0.0
 	_bad_at_floor = 0.0
 	var vp := get_viewport()
 	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][Settings.tier]
-	RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 2048][Settings.tier], true)
+	RenderingServer.directional_shadow_atlas_set_size(4096 if Settings.ultra else [1024, 2048, 2048][Settings.tier], true)
 	_cap()
 	_apply_scale()
 	tier_changed.emit(Settings.tier)
@@ -77,13 +93,45 @@ func _cap() -> void:
 	Engine.max_fps = target()
 
 func target() -> int:
-	return 30 if Settings.values["fps30"] else 60
+	return mini(int(Settings.values["fps"]), _limit)
+
+## The frame rates this screen can show.
+static func rates() -> Array[int]:
+	var hz := DisplayServer.screen_get_refresh_rate()
+	var out: Array[int] = [30, 60]
+	for r: int in [90, 120]:
+		if hz > r - 2.0:
+			out.append(r)
+	return out
+
+static func can_ultra() -> bool:
+	return strong(RenderingServer.get_video_adapter_name(), OS.has_feature("mobile"))
+
+## Chips well above what High needs.
+static func strong(gpu: String, mobile: bool) -> bool:
+	if not mobile:
+		return true
+	var g := gpu.to_lower()
+	var m := RegEx.create_from_string("(\\d{3,4})").search(g)
+	var num := int(m.get_string(1)) if m else 0
+	if "adreno" in g:
+		return (num >= 740 and num < 800) or (num >= 830 and num < 1000)
+	if "immortalis" in g:
+		return num >= 720
+	return "xclipse" in g and num >= 940
+
+func _watch_heat() -> void:
+	if _power == null:
+		return
+	var status: Variant = _power.getCurrentThermalStatus()
+	if status is int:
+		_ceil = HEAT[clampi(status, 0, 3)]
 
 func _apply_scale() -> void:
 	var lines := maxf(float(get_tree().root.size.y), 1.0)
-	var s: float = minf(BASE_SCALE[Settings.tier], MAX_LINES[Settings.tier] / lines) * _share
+	var s: float = (minf(ULTRA_SCALE, ULTRA_LINES / lines) if Settings.ultra else minf(BASE_SCALE[Settings.tier], MAX_LINES[Settings.tier] / lines)) * _share
 	# Fewer distinct sizes: each change reallocates the 3D buffers.
-	get_viewport().scaling_3d_scale = clampf(snappedf(s, 0.02), 0.25, 1.0)
+	get_viewport().scaling_3d_scale = clampf(snappedf(s, 0.02), 0.25, ULTRA_SCALE)
 
 func _process(dt: float) -> void:
 	if not active or get_tree().paused or dt > 0.5:
@@ -91,14 +139,25 @@ func _process(dt: float) -> void:
 	_hold -= dt
 	if _hold > 0.0:
 		return
+	_heat_t -= dt
+	if _heat_t <= 0.0:
+		_heat_t = 3.0
+		_watch_heat()
+	if _share > _ceil + 0.001:
+		_share = maxf(_ceil, _share - STEP * 0.5)
+		_hold = 0.4
+		_before = 0.0
+		_apply_scale()
+		return
 	_sum += dt
 	_n += 1
-	if _sum < 0.75:
-		return
 	var ms := _sum / _n * 1000.0
+	if _sum < 0.75 and not (_sum > 0.3 and ms * target() > 1300.0): # far too slow: do not wait for the full look
+		return
+	var span := _sum
 	_sum = 0.0
 	_n = 0
-	evaluate(ms, 0.75)
+	evaluate(ms, span)
 
 ## One decision from a mean frame time. Separate from _process so it can be tested with made-up numbers.
 func evaluate(ms: float, span: float) -> void:
@@ -110,21 +169,27 @@ func evaluate(ms: float, span: float) -> void:
 			if _before > 0.0 and _share > _before:
 				_wait = minf(_wait * 2.0, 60.0)
 			_before = 0.0
-			_share = maxf(MIN_SHARE, _share - STEP * (2.0 if ms > want * 1.5 else 1.0))
+			# The time goes with the number of pixels: straight to where it should fit, not there in small steps.
+			_share = maxf(MIN_SHARE, minf(_share - STEP, _share * sqrt(want / ms)))
 			_hold = 0.5
 			_apply_scale()
 		else:
 			_bad_at_floor += span
+			if target() > 60 and _bad_at_floor > 4.0: # not to be had here: the next lower rate, held steadily
+				_limit = 90 if target() > 90 else 60
+				_bad_at_floor = 0.0
+				_cap()
+				return
 			if _bad_at_floor > 5.0 and ms > want * 1.2 and Settings.tier > 0 and int(Settings.values["quality"]) < 0:
 				Settings.set_value("auto_tier", Settings.tier - 1)
 				set_tier(Settings.tier - 1)
 	elif ms < want * 1.05:
 		_bad_at_floor = 0.0
 		_good += span
-		if _good > _wait and _share < 1.0:
+		if _good > _wait and _share < _ceil:
 			_good = 0.0
 			_before = _share
-			_share = minf(1.0, _share + STEP * 0.5)
+			_share = minf(_ceil, _share + STEP * 0.5)
 			_apply_scale()
 
 func share() -> float:
