@@ -183,16 +183,28 @@ if STAGE == "map": w.color[wet] = (.16, .28, .30); w.preview(os.path.join(sys.ar
 clr = np.ones((N, N), np.float32)
 for x, z, rr in BOX: clr = np.minimum(clr, T(rr + .5, rr + 5, np.hypot(X - x, Z - z))) if rr > 0 else clr
 V = "res://world/gen/veg.res:"; KT = "res://worlds/kit_trees/"; LF = dict(mat="conifer", tex=KT + "tex/trees.png"); near = T(80, 45, D); dens = .30 + .70 * T(80, 36, D); fp = dens * forest * clr * T(1505, 1440, np.maximum(np.abs(X), np.abs(Z))); mix_ = T(.44, .60, fbm(X / 150, Z / 150, 3, 77) * .5 + .5 + .22 * valley); pin_ = T(.50, .62, fbm(X / 180, Z / 180, 3, 78) * .5 + .5) * (1 - mix_)
-TREES = []; IT = dict(imp_rows=2, imp_tex=KT + "tex/imp.png", imp_tex_n=KT + "tex/imp_n.png", bark=[1., .96, .9]); IMP = dict(spruce=dict(imp_row=0, imp_size=[9.6, 19.2], tint=[.92, 1., .88], **IT), pine=dict(imp_row=1, imp_size=[9.6, 14.], tint=[.88, 1., .84], **IT))
+TREES = []; IT = dict(imp_rows=4, imp_tex=KT + "tex/imp.png", imp_tex_n=KT + "tex/imp_n.png", bark=[1., .96, .9]); IMP = dict(pine=dict(imp_row=3, imp_size=[9.6, 14.], tint=[.88, 1., .84], **IT))
 # the engine draws whole 64 m cells of a level, so only the first row beside a road has the full tree. Behind it: the light mesh for a short way, then pictures
-FARR = (420, 600, 820); w.kind("spruce_row", [KT + "mesh/fir_0.res", KT + "mesh/fir_1.res", "impostor"], ranges=((0, 20, FARR[0]), (9, 34, FARR[1]), (15, 46, FARR[2])), collider=[("cyl", (0, 1.6, 0), .28, 3.6)], params=IMP["spruce"], **LF)
-w.kind("spruce", [KT + "mesh/fir_1.res", "impostor"], ranges=((16, FARR[0]), (22, FARR[1]), (28, FARR[2])), collider=[("cyl", (0, 1.6, 0), .28, 3.6)], density=(.72, .85, 1.), shadow=False, params=IMP["spruce"], **LF); w.kind("pine", [KT + "mesh/pine_1.res", "impostor"], ranges=((18, FARR[0]), (30, FARR[1]), (44, FARR[2])), collider=[("cyl", (0, 1.6, 0), .28, 3.6)], density=(.72, .85, 1.), shadow=False, params=IMP["pine"], **LF)
+FARR = (420, 600, 820); FIRS = (("a", "", [.92, 1., .88]), ("b", "_b", [.83, .96, .93]), ("c", "_c", [1.02, 1.02, .80]))      # three scanned firs, each with its own green
+for i_, (m_, n_, t_) in enumerate(FIRS):
+    p_ = dict(imp_row=i_, imp_size=[9.6, 19.2], tint=t_, **IT); c_ = [("cyl", (0, 1.6, 0), .28, 3.6)]
+    w.kind("spruce_row" + n_, [KT + "mesh/fir_%s_0.res" % m_, KT + "mesh/fir_%s_1.res" % m_, "impostor"], ranges=((0, 20, FARR[0]), (9, 34, FARR[1]), (15, 46, FARR[2])), collider=c_, params=p_, **LF); w.kind("spruce" + n_, [KT + "mesh/fir_%s_1.res" % m_, "impostor"], ranges=((16, FARR[0]), (22, FARR[1]), (28, FARR[2])), collider=c_, density=(.72, .85, 1.), shadow=False, params=p_, **LF)
+w.kind("pine", [KT + "mesh/pine_1.res", "impostor"], ranges=((18, FARR[0]), (30, FARR[1]), (44, FARR[2])), collider=[("cyl", (0, 1.6, 0), .28, 3.6)], density=(.72, .85, 1.), shadow=False, params=IMP["pine"], **LF)
 kit("poplar", ((18, FARR[0]), (28, FARR[1]), (40, FARR[2])), first=1, density=(.75, .85, 1.), colors=True, shadow=False)      # slim, birch-like
 def trees(n, p, step, road, h, **k): TREES.append((w.scatter(n, p, step=step, road=road, tilt=0., sink=.25, **k), h, n))
 row1 = T(7.2, 5.8, E); rest = 1 - row1; rows_ = T(26, 12, E); sp = 1 - .45 * mix_ - .55 * pin_      # the first rows stand close, so a road is a corridor of trunks
 trees("spruce_row", np.clip(fp * row1 * .95, 0, 1), 5.6, 2.4, 18.8, slope_max=1.3, sizes=(.62, 1.3)); trees("spruce", np.clip(fp * rest * sp * (.70 + .5 * rows_), 0, .97), 6.4, 5., 18.8, slope_max=1.3, sizes=(.62, 1.38)); trees("pine", fp * rest * np.maximum(pin_, .12) * .78, 7.4, 5., 12.6, slope_max=1.2, sizes=(.95, 1.7)); trees("poplar", fp * (rest + .35 * row1) * np.maximum(mix_, .05) * .55, 7.4, 2.8, 17., slope_max=1.0, sizes=(.55, 1.0))
 for i_, (q_, h_, n_) in enumerate(TREES):      # open shore from the Lake Jetty stop to the jetty; taken out afterwards, so every other tree stays where it was
     ab = JETY[0] - (-242., 838.); u_ = np.clip(((q_[:, 0] + 242) * ab[0] + (q_[:, 1] - 838) * ab[1]) / (ab @ ab), 0, 1); o_ = np.hypot(q_[:, 0] + 242 - ab[0] * u_, q_[:, 1] - 838 - ab[1] * u_) > 26; k_ = [q for q in w.kinds if q['name'] == n_][0]['rows']; assert len(k_[-1]) == len(q_); k_[-1] = k_[-1][o_]; TREES[i_] = (q_[o_], h_, n_); print("jetty view:", n_, int((~o_).sum()), "out")
+# no two trees alike: stands of young and of old trees, a slight lean, and the three firs mixed, one of them leading in each part of the forest. Own random numbers, so nothing else moves
+r_ = np.random.RandomState(64); KN = {q['name']: q for q in w.kinds}; age_ = lambda x, z: fbm(x / 46, z / 46, 3, 91)
+for i_, (q_, h_, n_) in enumerate(TREES):
+    if n_ == "poplar": continue
+    a_ = KN[n_]['rows'][-1]; m_ = len(a_); f_ = np.clip(1 + .75 * age_(a_[:, 0], a_[:, 2]) + r_.normal(0, .13, m_), .55, 1.3); s_ = np.clip(a_[:, 4] * f_, .42, 1.42 if n_ != "pine" else 1.75); a_[:, 1] += .25 * (a_[:, 4] - s_); a_[:, 4] = s_; q_[:, 2] = s_; l_ = np.radians(np.abs(r_.normal(0, 2.0, m_)).clip(0, 5.5)); g_ = r_.rand(m_) * 2 * np.pi; a_[:, 5] = np.sin(l_) * np.cos(g_); a_[:, 6] = np.sin(l_) * np.sin(g_)
+    if n_ == "pine": continue
+    v_ = np.stack([fbm(a_[:, 0] / 90, a_[:, 2] / 90, 2, 95 + j) * 1.1 + r_.rand(m_) for j in range(3)]).argmax(0)
+    for j, (_, x_, _) in enumerate(FIRS[1:], 1): KN[n_ + x_]['rows'].append(a_[v_ == j])
+    KN[n_]['rows'][-1] = a_[v_ == 0]; print(n_, "a b c:", np.bincount(v_, minlength=3), "sizes %.2f %.2f %.2f" % tuple(np.percentile(s_, (5, 50, 95))))
 c_ = [q for q in w.kinds if q['name'] == "poplar"][0]['rows'][-1]; c_[:, 8:11] *= np.array([.92, 1.0, .74])
 for i in range(3):      # soft tree shadows in the baked light, on every quality level
     sh = np.zeros((N, N), np.float32); L_ = w.sun(i); L_ = L_ / L_[1]

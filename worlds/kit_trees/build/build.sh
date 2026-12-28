@@ -1,5 +1,5 @@
 #!/bin/bash
-# Rebuilds the forest conifers. Needs the scans fir_sapling_medium and pine_tree_01 (Poly Haven, CC0) in $TREE_SRC, by default ../drive_cinematic/models/ph.
+# Rebuilds the forest conifers. Needs the scans fir_sapling_medium, fir_tree_01 and pine_tree_01 (Poly Haven, CC0) in $TREE_SRC, by default ../drive_cinematic/models/ph.
 set -e
 cd "$(dirname "$0")/../../.."; mkdir -p worlds/kit_trees/build/raw worlds/kit_trees/tex
 HEAVY_MAX=170 tools/heavy.sh blender -P worlds/kit_trees/build/trees.py 2>&1 | grep -vE "Saved:|Deprec|use_nodes|^$"

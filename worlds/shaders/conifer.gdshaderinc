@@ -10,7 +10,7 @@ varying vec4 v_fog;
 void vertex() {
 	vec3 o = MODEL_MATRIX[3].xyz; float r = hash12(o.xz); v_leaf = UV.x > 0.505 && UV.y > 0.505 ? 0.0 : 1.0;
 	vec4 l = textureLod(light_map, map_uv(o), 0.0); v_sun = sun_of(l.rgb); v_ao = l.a * clamp(UV2.x + 0.15, 0.4, 1.0);
-	v_t = mix(bark, tint * mix(vec3(0.86, 0.93, 0.92), vec3(1.16, 1.07, 0.92), r), v_leaf) * UV2.x * 1.12;
+	v_t = mix(bark, tint * mix(vec3(0.86, 0.93, 0.92), vec3(1.16, 1.07, 0.92), r), v_leaf) * UV2.x * 1.22;
 	float t = TIME * 1.3 + r * 30.0; VERTEX.xz += (vec2(sin(t), cos(t * 0.8)) * 0.05 + vec2(sin(t * 3.1 + VERTEX.y), cos(t * 2.7 + VERTEX.x)) * 0.03) * UV2.y * wind;
 	VERTEX *= lod_scale(o, cam_pos); v_n = normalize(MODELVIEW_NORMAL_MATRIX * NORMAL);
 #ifdef DUST
@@ -18,8 +18,9 @@ void vertex() {
 #endif
 }
 void fragment() {
-	vec4 t = texture(albedo_tex, UV); float mip = max(log2(max(length(dFdx(UV)), length(dFdy(UV))) * 2048.0), 0.0); // before the discard
-	if (t.a * (1.0 + mip * 0.15) < 0.42) discard; // needles would vanish in the small mipmaps
+	// A card seen at a slant would be read from a far too small mipmap and turn into a solid leaf: read a sharper one, and go by the finer direction
+	vec4 t = texture(albedo_tex, UV, -1.0); float mip = max(log2(max(min(length(dFdx(UV)), length(dFdy(UV))), 1e-6) * 2048.0), 0.0); // before the discard
+	if (t.a * (1.0 + mip * 0.10) < 0.40) discard; // needles would vanish in the small mipmaps
 	ALBEDO = t.rgb * v_t; NORMAL = normalize(v_n); AO = v_ao; ROUGHNESS = 1.0;
 #ifdef DUST
 	FOG = v_fog;

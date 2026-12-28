@@ -37,18 +37,30 @@ fix = lambda a: a / max(a.mean(), 1e-6)
 def snap(v, i, uv, cc, tex, w, h, cx, cy, px, py):
     obj(v, i, uv, cc).data.materials.append(mat('tex', tex)); a = shoot((cx, cy, 0), w, h, px, py); clear(); return a
 def sub(q, tri): u, inv = np.unique(q['i'][tri], return_inverse=True); return u, inv.reshape(-1, 3)
-def bough_card(t, js, tone, w=512, h=1024):
-    """boughs js, laid over each other at the length of the first, seen from above their own plane, base at the bottom edge"""
-    q = t.T[t.tw]; L0 = 0; wood = None
-    for n_, j in enumerate(js):
-        a, m, e = t.B[j]; d = nrm(e - a); s_ = nrm(np.cross(d, [0, 1, 0])); up = np.cross(s_, d); u, i = sub(q, t.own == j); p = q['v'][u] - a; X = p @ s_; Y = p @ d; Z = p @ up; L = np.percentile(Y, 99); L0 = L0 or L; k = L0 / L * (1, .93, .84)[n_]; ce = X[i[:, 0]], Y[i[:, 0]]; i = i[(np.abs(ce[0]) < .30 * L) & (ce[1] > .04 * L)]      # strays belong to a neighbour
-        nn = np.abs(q['n'][u] @ up); lit = (.62 + .30 * nn + .22 * np.clip(Z / max(np.ptp(Z), .01) + .3, 0, 1)) * (.80 + .28 * Y / L) * (1, .86, .74)[n_]; V = np.c_[X * k * (-1 if n_ == 1 else 1), Y * k, Z * k - .12 * n_]
-        obj(V, i, q['uv'][u], np.clip(lit, .2, 1.3)[:, None] * tone).data.materials.append(mat('tex', t.texture(t.tw)))
-        if n_ == 0: wood = np.array([[0, 0], [(m - a) @ s_, (m - a) @ d], [(e - a) @ s_, (e - a) @ d]])
-    wv = []; wi = []
+def boughs(t):
+    """base, middle, tip of every piece of wood of a big scan, longest first"""
+    q = t.T[t.wood]; l = scan.parts(q['i'], len(q['v'])); u, inv = np.unique(l, return_inverse=True); o = np.argsort(inv, kind='stable'); B = []
+    for k in np.split(o, np.cumsum(np.bincount(inv))[:-1]):
+        p = q['v'][k]; r = np.hypot(p[:, 0], p[:, 2]); s_ = np.argsort(r); a, m, e = p[s_[:5]].mean(0), p[s_[len(s_) // 2 - 3:len(s_) // 2 + 3]].mean(0), p[s_[-5:]].mean(0)
+        if r.min() < .45 and np.linalg.norm(e - a) > .8: B.append((a, m, e))
+    B = np.array(B); return B[np.argsort(-np.linalg.norm(B[:, 2] - B[:, 0], axis=1))]
+def fullest(t, B, n):
+    """the boughs that carry most needles for their size, of n different lengths, longest first"""
+    q = t.T[t.tw]; c = q['v'][q['i'][::9, 0]]; S_ = []
+    for a, m, e in B:
+        d = nrm(e - a); L = np.linalg.norm(e - a) * 1.1; s_ = nrm(np.cross(d, [0, 1, 0])); v = c - a; y = v @ d; x = v @ s_; k = (y > 0) & (y < L) & (np.abs(x) < .24 * L) & (np.abs(v @ np.cross(s_, d)) < .17 * L); h = np.histogram2d(y[k] / L, x[k] / L, bins=(12, 6), range=((0, 1), (-.24, .24)))[0]; S_.append((h > 12).mean())
+    S_ = np.array(S_); o = []
+    for g in np.array_split(np.arange(len(B)), n): o.append(g[np.argmax(S_[g])])
+    print("boughs taken", o, S_[o].round(2)); return o
+def bough_card(t, bough, tone, w=512, h=1024):
+    """all needles round one bough of the big scan, seen from above its own plane, base at the bottom edge"""
+    a, m, e = bough; d = nrm(e - a); s_ = nrm(np.cross(d, [0, 1, 0])); up = np.cross(s_, d); q = t.T[t.tw]; L = np.linalg.norm(e - a) * 1.10; c = q['v'][q['i'][:, 0]] - a; x, y, z = c @ s_, c @ d, c @ up; an = np.sin(y / L * 34 + bough[0, 1] * 7)
+    half = L * (.235 + .035 * an) * np.sqrt(np.clip(np.minimum(y / L * 5., (1.04 - y / L) * 2.3), 0, 1)); keep = (y > .02 * L) & (y < 1.03 * L) & (np.abs(x) < half) & (np.abs(z) < .17 * L); u, i = sub(q, keep); p = q['v'][u] - a; X = p @ s_; Y = p @ d; Z = p @ up
+    nn = np.abs(q['n'][u] @ up); dep = np.clip(Z / (.30 * L) + .5, 0, 1); lit = (.30 + .62 * dep + .26 * nn) * (.84 + .24 * Y / L); obj(np.c_[X, Y, Z], i, q['uv'][u], np.clip(lit, .15, 1.35)[:, None] * tone).data.materials.append(mat('tex', t.texture(t.tw)))
+    wood = np.array([[0, 0], [(m - a) @ s_, (m - a) @ d], [(e - a) @ s_, (e - a) @ d]]); wv = []; wi = []
     for k, r in ((0, .024), (1, .014)):
-        n_ = len(wv); g = nrm(wood[k + 1] - wood[k]) * r * L0 / 3; o = np.array([-g[1], g[0]]); wv += [[*(wood[k] - o), -.05], [*(wood[k] + o), -.05], [*(wood[k + 1] + o * .6), -.05], [*(wood[k + 1] - o * .6), -.05]]; wi += [[n_, n_ + 1, n_ + 2], [n_, n_ + 2, n_ + 3]]
-    obj(wv, wi, None, np.tile([.22, .16, .11], (len(wv), 1))).data.materials.append(mat('col')); full = L0 * 1.06; A = shoot((0, full / 2 - .02 * L0, 0), full / 2, full, w, h); clear(); print("  bough", js, "length %.2f, filled %.2f" % (L0, (A[..., 3] > .4).mean())); return A, L0
+        n_ = len(wv); g = nrm(wood[k + 1] - wood[k]) * r * L / 3; o = np.array([-g[1], g[0]]); wv += [[*(wood[k] - o), -.05], [*(wood[k] + o), -.05], [*(wood[k + 1] + o * .6), -.05], [*(wood[k + 1] - o * .6), -.05]]; wi += [[n_, n_ + 1, n_ + 2], [n_, n_ + 2, n_ + 3]]
+    obj(wv, wi, None, np.tile([.20, .15, .10], (len(wv), 1))).data.materials.append(mat('col')); full = L * 1.06; A = shoot((0, full / 2 - .02 * L, 0), full / 2, full, w, h); clear(); print("  bough length %.2f, needles %dk, filled %.2f" % (L, len(i) // 1000, (A[..., 3] > .4).mean())); return A, L
 def mip_fill(a): return dilate(a, 24)
 def far(t, size, tone, wood_tone, cell=(256, 512)):
     """eight views of the whole scan: colour with crown shade, and normals (x right, y up, z to the camera)"""
@@ -89,7 +101,7 @@ def fir(t, cards, lod, rs):
     for j in J:
         a, m, e = BB[j]; k = min(range(len(cards)), key=lambda q: abs(np.log(cards[q][1] / (ln[j] * 1.12))) + rs.rand() * .5); L = ln[j] * 1.13 * (1.04 if lod else 1.); e = a + nrm(e - a) * L; m = a + (e - a) * .5 + (m - (a + (BB[j][2] - a) * .5)) * .9; s_ = nrm(np.cross(e - a, [0, 1, 0])); hw = L * .255 * 1.02 * wide * rs.uniform(.92, 1.12); an = np.radians(rs.uniform(24, 46) if a[1] > 6 else rs.uniform(10, 26)); roll = np.radians(rs.uniform(-14, 14)); u0 = k * .25
         for sd in (-1, 1):
-            o = s_ * sd * np.cos(an) * hw + np.array([0, -np.sin(an) + sd * np.sin(roll) * .5, 0]) * hw; ux = lambda f, z: (u0 + .125 + sd * z * .1235, .4995 - (.01 + f * .98) * .499)
+            o = s_ * sd * np.cos(an) * hw + np.array([0, -np.sin(an) + sd * np.sin(roll) * .5, 0]) * hw; ux = lambda f, z: (u0 + .125 + sd * z * .1225, .4995 - (.01 + f * .98) * .499)
             for p0, p1, f0, f1 in (((a, m, 0, .5), (m, e, .5, 1)) if lod == 0 and ln[j] > 1.7 else ((a, e, 0, 1),)):
                 P = np.array([p0, p1, p1 + o, p0 + o]); up = np.array([0, .55, 0]); N_ = nrm(t.crown_n(P) + up * .5 + nrm(np.cross(e - a, o) * sd) * .28); sh = t.shade(P) / .86; sh = sh * np.array([1, 1, .93, .93]) * rs.uniform(.90, 1.10); quad(mb, P, N_, [ux(f0, 0), ux(f1, 0), ux(f1, 1), ux(f0, 1)], np.c_[sh, .28 * L * np.array([f0, f1, f1, f0]) + np.array([0, 0, .1, .1])])
     for a_ in (0, np.pi / 2):    # leader: upright boughs make the pointed top
@@ -119,17 +131,19 @@ def main():
         for k, a in zip("vnuwci", mb.out()):
             a = np.ascontiguousarray(a, np.int32 if k == "i" else np.float32); e[k] = [f.tell(), a.nbytes]; f.write(a.tobytes())
         man.append(e); print(name, "triangles", e["i"][1] // 12)
-    F = Tree("fir_sapling_medium", "a_LOD0", 18.5, .74, "branches").branches(); G = np.array([.98, 1.06, .82]); ln = np.linalg.norm(F.B[:, 2] - F.B[:, 0], axis=1); n = np.bincount(F.own, minlength=len(ln)); print("fir boughs", len(ln), "lengths", np.percentile(ln, [0, 25, 50, 75, 100]).round(2), "crown radius", F.R.round(1)[::4])
-    o = np.argsort(ln); cards = []
-    for k, f_ in enumerate((.95, .75, .52, .25)): c = o[int(len(o) * f_) - 3:int(len(o) * f_) + 3]; c = c[np.argsort(-n[c])][:3]; a, L = bough_card(F, c, G); A[:1024, k * 512:k * 512 + 512] = mip_fill(a); cards.append((c[0], L))
+    G = np.array([.98, 1.06, .82]); big = Tree("fir_tree_01", "a_LOD0", 18.9, 1., "bark"); BB = boughs(big); ln = np.linalg.norm(BB[:, 2] - BB[:, 0], axis=1); print("big scan boughs", len(BB), ln[[0, len(ln) // 2, -1]].round(2)); cards = []
+    for k, j in enumerate(fullest(big, BB, 4)): a, L = bough_card(big, BB[j], G); A[:1024, k * 512:k * 512 + 512] = mip_fill(a); cards.append((k, L))
+    del big; firs = [Tree("fir_sapling_medium", n + "_LOD0", 18.5, w, "branches").branches() for n, w in (("a", .74), ("b", .78), ("c", .66))]
     P = Tree("pine_tree_01", "b_LOD0", 12.6, 1.18, "bark"); C_, R_ = clumps(P, 24, rs); GP = np.array([.98, 1.06, .80])
     for k, j in enumerate(np.argsort(-R_)[[2, 6, 10, 14]]): A[1024 + (k // 2) * 512:1536 + (k // 2) * 512, (k % 2) * 512:(k % 2) * 512 + 512] = mip_fill(clump_card(P, C_[j], R_[j], GP, back=C_[(j + 7) % 24]))
-    b = resize(img_np(F.texture("branches")), 1024, 1024)[..., :3]; b = b * .75 + b.mean(-1, keepdims=True) * .25; A[1024:, 1024:, :3] = np.clip(b * (.27 / b.mean()), 0, 1); A[1024:, 1024:, 3] = 1
-    m = A[:1024][A[:1024, :, 3] > .5][:, :3].mean(0); mp = A[1024:, :1024][A[1024:, :1024, 3] > .5][:, :3].mean(0); print("mean colour fir", m.round(3), "pine", mp.round(3)); gf = .30 / m[1]; gp = .33 / mp[1]; A[:1024, :, :3] *= gf; A[1024:, :1024, :3] *= gp; write_png(os.path.join(OUT, "trees.png"), np.clip(A, 0, 1))
-    save("fir_0", fir(F, cards, 0, np.random.RandomState(3))); save("fir_1", fir(F, cards, 1, np.random.RandomState(4))); save("pine_1", pine(P, C_, R_, 2, 3, np.random.RandomState(5))); f.close(); json.dump(man, open(os.path.join(RAWD, "trees.json"), "w"))
+    b = resize(img_np(firs[0].texture("branches")), 1024, 1024)[..., :3]; b = b * .75 + b.mean(-1, keepdims=True) * .25; A[1024:, 1024:, :3] = np.clip(b * (.27 / b.mean()), 0, 1); A[1024:, 1024:, 3] = 1
+    m = A[:1024][A[:1024, :, 3] > .5][:, :3].mean(0); mp = A[1024:, :1024][A[1024:, :1024, 3] > .5][:, :3].mean(0); print("mean colour fir", m.round(3), "pine", mp.round(3)); gf = .30 / m[1]; gp = .33 / mp[1]; A[:1024, :, :3] *= gf; A[1024:, :1024, :3] *= gp; gap = 1 - .62 * (1 - smooth(.15, .75, A[..., 3:])); A[..., :3] *= gap      # dark between the needles, so the small mipmaps keep depth
+    write_png(os.path.join(OUT, "trees.png"), np.clip(A, 0, 1))
+    for n, F in zip("abc", firs): s_ = ord(n) * 7; save("fir_%s_0" % n, fir(F, cards, 0, np.random.RandomState(s_))); save("fir_%s_1" % n, fir(F, cards, 1, np.random.RandomState(s_ + 1)))
+    save("pine_1", pine(P, C_, R_, 2, 3, np.random.RandomState(5))); f.close(); json.dump(man, open(os.path.join(RAWD, "trees.json"), "w"))
     if os.environ.get('MESH_ONLY'): return
-    I = np.zeros((1024, 2048, 4), np.float32); J = np.zeros((1024, 2048, 3), np.float32); I[:512], J[:512] = far(F, (9.6, 19.2), G * gf, np.array([.8, .75, .7])); I[512:], J[512:] = far(P, (9.6, 14.), GP * gp, np.array([.8, .75, .7])); 
-    for a in (0, 512): f_ = (.232, .245)[a // 512] / I[a:a + 512][I[a:a + 512, :, 3] > .5][:, 1].mean(); I[a:a + 512, :, :3] *= f_      # the same brightness as the near mesh: card colour x mean crown shade
-    print("far mean", [I[a:a + 512][I[a:a + 512, :, 3] > .5][:, :3].mean(0).round(3) for a in (0, 512)])
+    I = np.zeros((2048, 2048, 4), np.float32); J = np.zeros((2048, 2048, 3), np.float32); wood = np.array([.8, .75, .7])
+    for k, F in enumerate(firs + [P]):
+        a = k * 512; I[a:a + 512], J[a:a + 512] = far(F, (9.6, 14.) if F is P else (9.6, 19.2), GP * gp if F is P else G * gf, wood); f_ = (.245 if F is P else .232) / I[a:a + 512][I[a:a + 512, :, 3] > .5][:, 1].mean(); I[a:a + 512, :, :3] *= f_      # the same brightness as the near mesh: card colour x mean crown shade
     write_png(os.path.join(OUT, "imp.png"), np.clip(I, 0, 1)); write_png(os.path.join(OUT, "imp_n.png"), np.clip(J, 0, 1)); print("done")
 main()
