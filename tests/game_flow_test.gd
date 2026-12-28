@@ -554,7 +554,7 @@ func _worlds(coast_best: float) -> void:
 	ok(Worlds.find("coast").id == "coast", "the coast is always there")
 	main.to_menu()
 	main.screens._world_btn.pressed.emit()
-	ok(main.screens.page == "worlds" and main.screens._cards.size() == Worlds.list().size(), "picker opens with %d worlds" % main.screens._cards.size())
+	ok(main.screens.page == "worlds" and main.screens._select.tags.size() == Worlds.list().size(), "picker opens with %d worlds" % main.screens._select.tags.size())
 	main.go_back()
 	ok(main.screens.page == "menu" and main.state == 1, "back closes the picker")
 	var car: Node = main.car

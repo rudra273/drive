@@ -1,60 +1,7 @@
 extends RefCounted
-## Buttons that show a world: a big one with its picture for the picker and a small one for the menu.
+## The menu's button that shows a world, and the picture of a world.
 
 const UI := preload("res://ui/apex_ui.gd")
-
-static func big(w: Dictionary, action: Callable) -> Button:
-	var b := _button(action)
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	b.custom_minimum_size = Vector2(240, 200)
-	var v := VBoxContainer.new()
-	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	v.add_theme_constant_override("separation", 0)
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(v)
-	var pic := Picture.new()
-	pic.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	pic.show_world(w)
-	v.add_child(pic)
-	var m := MarginContainer.new()
-	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for side: String in ["left", "right"]:
-		m.add_theme_constant_override("margin_" + side, 18)
-	m.add_theme_constant_override("margin_top", 6)
-	m.add_theme_constant_override("margin_bottom", 12)
-	v.add_child(m)
-	var t := VBoxContainer.new()
-	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	t.add_theme_constant_override("separation", -2)
-	m.add_child(t)
-	t.add_child(UI.label(w.name, 32, UI.TEXT, 700))
-	var blurb := UI.label(w.blurb, 23, UI.MUTED)
-	blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	blurb.max_lines_visible = 2
-	blurb.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	blurb.custom_minimum_size.y = 72
-	t.add_child(blurb)
-	var tag := UI.label("Here now", 22, UI.INK, 700)
-	tag.name = "Tag"
-	tag.add_theme_stylebox_override("normal", UI.box(UI.ACCENT, 3, Vector2(12, 3)))
-	tag.position = Vector2(14, 14)
-	b.add_child(tag)
-	var edge := Panel.new()
-	edge.name = "Edge"
-	edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	edge.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var s := UI.box(Color.TRANSPARENT)
-	s.draw_center = false
-	s.set_border_width_all(4)
-	s.border_color = UI.ACCENT
-	edge.add_theme_stylebox_override("panel", s)
-	b.add_child(edge)
-	return b
-
-static func mark(b: Button, current: bool) -> void:
-	(b.get_node("Tag") as Control).visible = current
-	(b.get_node("Edge") as Control).visible = current
 
 static func small(action: Callable) -> Button:
 	var b := _button(action)

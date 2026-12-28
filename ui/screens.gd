@@ -23,6 +23,7 @@ signal welcome_done
 
 const UI := preload("res://ui/apex_ui.gd")
 const WorldCard := preload("res://ui/world_card.gd")
+const WorldSelect := preload("res://ui/world_select.gd")
 const WorldMap := preload("res://ui/world_map.gd")
 const JourneyList := preload("res://ui/journey_list.gd")
 const TravelMap := preload("res://ui/travel_map.gd")
@@ -74,7 +75,7 @@ var _worlds: Array[Dictionary] = []
 var _world := {}
 var _open_world := false
 var _trial := false
-var _cards: Array[Button] = []
+var _select := WorldSelect.new()
 var _world_btn: Button
 var _notice: Label
 var _notice_t := 0.0
@@ -127,8 +128,7 @@ func set_world(entry: Dictionary, times: PackedStringArray, is_open: bool, place
 	_time_paint.call()
 	(_mode_btns["free"] as Button).text = "Free Roam" if is_open else "Free Drive"
 	WorldCard.fill(_world_btn, entry)
-	for i in _cards.size():
-		WorldCard.mark(_cards[i], _worlds[i].id == entry.id)
+	_select.set_here(entry.id)
 	for c in _place_grid.get_children():
 		_place_grid.remove_child(c)
 		c.queue_free()
@@ -181,9 +181,7 @@ func open(p: String) -> void:
 		"journeys":
 			_journeys.refresh(_worlds, _vehicles)
 		"worlds":
-			for i in _cards.size():
-				if _worlds[i].id == _world.id:
-					_cards[i].grab_focus.call_deferred()
+			_select.focus_choice.call_deferred()
 
 ## Back button or Esc. True when a page used it.
 func go_back() -> bool:
@@ -225,6 +223,7 @@ func _fit() -> void:
 		if s:
 			s.position = r.position
 			s.size = r.size
+	_select.fit(r)
 
 func _btn(text: String, cb: Callable, variation: String = "", fs: int = 28, ms: Vector2 = Vector2(0, 88)) -> Button:
 	return UI.button(text, func() -> void:
@@ -519,36 +518,24 @@ func _build_garage(vehicles: Array[Dictionary]) -> void:
 
 func _build_worlds() -> void:
 	var p := _page("worlds")
-	var bg := ColorRect.new()
-	bg.color = Color(UI.INK, 0.95)
-	bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	p.add_child(bg)
+	_select.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_select.build(_worlds)
+	_select.click.connect(func() -> void: click.emit())
+	_select.picked.connect(func(id: String) -> void: world_picked.emit(id))
+	p.add_child(_select)
 	var s := _safe(p)
-	var v := VBoxContainer.new()
-	v.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	v.add_theme_constant_override("separation", 14)
-	s.add_child(v)
+	var title := UI.label("Choose a world", 44, UI.TEXT, 700)
+	title.add_theme_color_override("font_outline_color", Color(UI.INK, 0.8))
+	title.add_theme_constant_override("outline_size", 10)
+	title.mouse_filter = MOUSE_FILTER_IGNORE
+	s.add_child(title)
 	var top := HBoxContainer.new()
-	v.add_child(top)
-	var title := UI.label("Choose a world", 48, UI.TEXT, 700)
-	title.size_flags_horizontal = SIZE_EXPAND_FILL
-	top.add_child(title)
 	top.add_theme_constant_override("separation", 12)
-	top.add_child(_btn("Travel map", func() -> void: open("travel"), "", 28, Vector2(230, 88)))
-	top.add_child(_btn("Back", go_back, "", 28, Vector2(170, 88)))
-	var grid := GridContainer.new()
-	# Never more than two rows: a third would run off the bottom of a phone.
-	grid.columns = maxi(mini(_worlds.size(), 3), ceili(_worlds.size() / 2.0))
-	grid.size_flags_vertical = SIZE_EXPAND_FILL
-	grid.add_theme_constant_override("h_separation", 16)
-	grid.add_theme_constant_override("v_separation", 16)
-	v.add_child(grid)
-	for w in _worlds:
-		var c := WorldCard.big(w, func() -> void:
-			click.emit()
-			world_picked.emit(w.id))
-		_cards.append(c)
-		grid.add_child(c)
+	top.add_child(_btn("Travel map", func() -> void: open("travel"), "", 26, Vector2(180, 76)))
+	top.add_child(_btn("Back", go_back, "", 26, Vector2(130, 76)))
+	top.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT)
+	top.grow_horizontal = GROW_DIRECTION_BEGIN
+	s.add_child(top)
 
 # --- travel map ------------------------------------------------------------------------------------------
 
