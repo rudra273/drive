@@ -135,6 +135,43 @@ w.cliffs(stacks, 18.0 + 8.0 * noise(X / 55., Z / 55., 26), lean=4., rows=8, col=
 
 w.carve(flat=7.5)
 
+# ------------------------------------------------------------------ 3b. where the stands are, and the run-off round the lap
+RED, BLUE, GOLD, TEAL, WHITE, DARK, STEEL_ = (.70, .10, .09, 1.), (.10, .27, .62, 1.), (.86, .55, .09, 1.), (.07, .42, .36, 1.), (.84, .84, .82, 1.), (.09, .10, .12, 1.), (.30, .32, .35, 1.)
+STANDS = []      # x, z, half length, half depth, yaw, colour, rows of seats. The front (-R) faces the track
+def stand_at(a, b, frac, side, hx, col, rows=10, off=17., hz=8.5):
+    """a stand beside the road a-b. side: 1 right, -1 left, seen from a to b"""
+    e = w.edge(a, b); f = frac if e.a == a else 1 - frac; P, t, _ = w.net.at(e, np.array([f * e.L])); r = rgt(t[0]) * side * (1 if e.a == a else -1); q = P[0, [0, 2]] + r * (e.c['hw'] + off + hz)
+    STANDS.append((q[0], q[1], hx, hz, np.arctan2(-r[0], r[1]), col, rows)); c, n = np.array([r[1], -r[0]]), r
+    clear = min(float(samp(w.Dall.astype(np.float32), *(q + c * u * hx + n * v * hz)[:, None])[0]) for u in (-1, -.5, 0, .5, 1) for v in (-1, 0, 1)); print("stand %s-%s at %.0f %.0f, clear %.0f m" % (a, b, q[0], q[1], clear)); assert clear > 15, "a stand on a road"
+for x_, hx_, c_ in ((-155., 72., RED), (0., 74., WHITE), (155., 72., BLUE)): STANDS.append((x_, -201., hx_, 11., np.pi, c_, 13))      # start and finish straight
+stand_at("P1", "T2", .47, -1, 46., GOLD); stand_at("T8", "P0", .42, 1, 44., TEAL)
+stand_at("T2", "T3", .52, -1, 34., RED); stand_at("T3", "T4", .52, -1, 48., BLUE); stand_at("T7", "T8", .50, -1, 44., GOLD)
+
+LOOP = ["P0", "P1", "T2", "T3", "T4", "T5", "T6", "N0", "T7", "T8"]
+def lap_table(step=4.):
+    """the lap in driving direction, one row every ~4 m: place, direction, bend (+ = to the right), half width, open ground"""
+    rows = []
+    for i, a in enumerate(LOOP):
+        e = w.edge(a, LOOP[(i + 1) % len(LOOP)]); sg = 1. if e.a == a else -1.; n = int(round(e.L / step)); s_ = np.arange(n) * e.L / n; s_ = s_ if sg > 0 else e.L - s_; P, t, _ = w.net.at(e, s_)
+        rows.append(np.c_[P, t * sg, np.interp(s_, e.s, e.k) * sg, np.full(n, e.c['hw']), np.interp(s_, e.s, (e.br | e.tu).astype(float)) < .05, np.full(n, i == 0)])
+    return np.vstack(rows)
+LAP = lap_table(); LN = len(LAP); LXZ = LAP[:, [0, 2]]; LT = LAP[:, 3:5]; LR = np.stack([-LT[:, 1], LT[:, 0]], -1); LHW = LAP[:, 6]
+assert np.allclose(LR[0], rgt(LT[0]))
+LK = gauss_closed(LAP[:, 5], 3.); near_ = lambda v, a, b, f: f(np.stack([np.roll(v, k) for k in range(a, b + 1)]), 0)      # over the metres 4a..4b behind
+def in_stand(q, grow):
+    o = np.zeros(len(q), bool)
+    for sx, sz, hx, hz, yaw, _, _ in STANDS: c, n = np.cos(yaw), np.sin(yaw); d = q - (sx, sz); o |= (np.abs(d[:, 0] * c + d[:, 1] * n) < hx + grow) & (np.abs(-d[:, 0] * n + d[:, 1] * c) < hz + grow)
+    return o
+RUN, OFF, FREE = {}, {}, {}      # per side (+1 right): gravel 0..1, metres from the road edge to the barrier, whether there is room for one
+for sd in (1, -1):
+    bend = smoothstep(.0050, .0085, -LK * sd); g = gauss_closed(near_(bend, -4, 11, np.max), 3.)      # from a little before the bend to where a car that slides out of it ends
+    room = np.full(LN, 27.)
+    for o in np.arange(27., 8., -1.): room[in_stand(LXZ + LR * sd * (LHW + o)[:, None], 1.2)] = o - 1.
+    room = gauss_closed(near_(room, -5, 5, np.min), 2.); off = np.minimum(10.5 + 15.5 * g, room); q = LXZ + LR * sd * (LHW + off)[:, None]
+    x_ = LAP[:, 0]; start = (LAP[:, 8] > .5) & ((np.abs(x_) < 246.) if sd < 0 else ((x_ > -190.) & (x_ < 200.)))      # walls of its own
+    RUN[sd], OFF[sd] = g, off; FREE[sd] = (samp(w.Dall.astype(np.float32), q[:, 0], q[:, 1]) > LHW + off - 1.6) & (LAP[:, 7] > .5) & (np.abs(w.ground(q[:, 0], q[:, 1]) - LAP[:, 1]) < 3.2) & ~start
+print("lap %d m, gravel %d m, barriers %d m" % (LN * 4, sum((RUN[k] > .5).sum() for k in RUN) * 4, sum(FREE[k].sum() for k in FREE) * 4))
+
 # ------------------------------------------------------------------ 4. colours, FIA gravel traps, paddock apron & sea
 H = w.H
 mix = lambda a, b, t: np.asarray(a, np.float32) * (1 - t[..., None]) + np.asarray(b, np.float32) * t[..., None]
@@ -156,20 +193,19 @@ apron = smoothstep(250., 230., np.abs(X - 5.)) * smoothstep(-158., -144., Z) * s
 paddock_col = mix((.27, .275, .285), (.31, .315, .325), smoothstep(.35, .65, f2))
 w.color[:] = mix(w.color, paddock_col, apron)
 
-# FIA Gravel Traps outside heavy braking zones
-TRAP_CENTRES = [
-    (715, -65, 62),    # Turn 1 Hairpin outer runoff
-    (725, 325, 52),    # High-Speed Esses outer runoff
-    (595, 575, 54),    # Ocean Straight entry runoff
-    (-700, 560, 58),   # Cliffside Curve braking runoff
-    (-625, -615, 54),  # North-West Ridge runoff
-    (555, -515, 54),   # Post-Viaduct braking runoff
-    (-600, -275, 56),  # Final Hairpin outer runoff
-]
-traps = np.zeros((N, N), np.float32)
-for tx, tz, tr in TRAP_CENTRES:
-    traps = np.maximum(traps, smoothstep(tr, tr - 16., np.hypot(X - tx, Z - tz)))
-traps *= smoothstep(1.5, 3.2, E) * smoothstep(44., 30., E) * (1.0 - w.rock)
+# Gravel on the outside of every real bend, from the verge to the barrier
+traps = np.zeros((N, N), np.float32); inside = np.zeros((N, N), np.float32)      # inside: no trees, from the road to behind the barrier, and farther in where one looks across a bend
+for sd in (1, -1):
+    for k in range(4):      # one row a metre
+        j = (np.arange(LN) + 1) % LN; u = k / 4.; mid = lambda v: v * (1 - u) + v[j] * u if v.ndim == 1 else v * (1 - u) + v[j] * u
+        A_ = mid(RUN[sd]) * mid(FREE[sd].astype(float)); q0, r0, o1 = mid(LXZ), mid(LR), mid(OFF[sd]) + mid(LHW) - 1.0
+        for o in np.arange(10.4, 34., .7):
+            on = (o < o1) & (A_ > .3); ix = np.round((q0[on] + r0[on] * sd * o - ORG) / CELL).astype(int); traps[ix[:, 1], ix[:, 0]] = 1.
+    keep = LHW + OFF[sd] + 6.5 + 22. * near_(smoothstep(.0030, .0070, LK * sd), -8, 8, np.max)
+    for o in np.arange(6., 60., 1.5): on = o < keep; ix = np.round((LXZ[on] + LR[on] * sd * o - ORG) / CELL).astype(int); inside[ix[:, 1], ix[:, 0]] = 1.
+inside = np.minimum(blur2(inside, .8) * 2., 1.)
+traps = smoothstep(.25, .70, blur2(traps, 1.))
+traps *= smoothstep(1.5, 3.2, E) * (1.0 - w.rock)
 trap_col = mix((.72, .66, .54), (.65, .59, .48), 0.5 + 0.5 * np.sin((X * 0.6 - Z * 0.8) * 1.4))
 w.color[:] = mix(w.color, trap_col, traps)
 w.gravel[:] = np.clip(np.maximum(np.maximum(w.gravel * 0.35, traps * 0.95), apron), 0, 1)      # the paddock is dark hard ground, no grass
@@ -189,16 +225,6 @@ w.surface[(E < 3.5) & (apron <= .5)] = SURF['gravel']
 w.sea(0., deep=(.014, .15, .28), shallow=(.03, .40, .44), shader="island_water")
 
 # ------------------------------------------------------------------ 5. Grandstands, Pit Complex & Occluders
-RED, BLUE, GOLD, TEAL, WHITE, DARK, STEEL_ = (.70, .10, .09, 1.), (.10, .27, .62, 1.), (.86, .55, .09, 1.), (.07, .42, .36, 1.), (.84, .84, .82, 1.), (.09, .10, .12, 1.), (.30, .32, .35, 1.)
-STANDS = []      # x, z, half length, half depth, yaw, colour, rows of seats. The front (-R) faces the track
-def stand_at(a, b, frac, side, hx, col, rows=10, off=17., hz=8.5):
-    """a stand beside the road a-b. side: 1 right, -1 left, seen from a to b"""
-    e = w.edge(a, b); f = frac if e.a == a else 1 - frac; P, t, _ = w.net.at(e, np.array([f * e.L])); r = rgt(t[0]) * side * (1 if e.a == a else -1); q = P[0, [0, 2]] + r * (e.c['hw'] + off + hz)
-    STANDS.append((q[0], q[1], hx, hz, np.arctan2(-r[0], r[1]), col, rows)); c, n = np.array([r[1], -r[0]]), r
-    clear = min(float(samp(w.Dall.astype(np.float32), *(q + c * u * hx + n * v * hz)[:, None])[0]) for u in (-1, -.5, 0, .5, 1) for v in (-1, 0, 1)); print("stand %s-%s at %.0f %.0f, clear %.0f m" % (a, b, q[0], q[1], clear)); assert clear > 15, "a stand on a road"
-for x_, hx_, c_ in ((-155., 72., RED), (0., 74., WHITE), (155., 72., BLUE)): STANDS.append((x_, -201., hx_, 11., np.pi, c_, 13))      # start and finish straight
-stand_at("P1", "T2", .47, -1, 46., GOLD); stand_at("T8", "P0", .42, 1, 44., TEAL)
-stand_at("T2", "T3", .52, -1, 34., RED); stand_at("T3", "T4", .52, -1, 48., BLUE); stand_at("T7", "T8", .50, -1, 44., GOLD)
 stand_mask = np.zeros((N, N), np.float32)
 for sx, sz, hx, hz, syaw, _, rows in STANDS:
     w.occluder(sx, sz, hx, hz, syaw, rows * .75 + 4.5)
@@ -368,23 +394,32 @@ def build_pit_complex():
     w.static('struct', m, (5., -46.), m); w.solid(sol)
 build_pit_complex()
 
-def side_boards():
-    """runs of lettered boards beside the track, wherever there is room"""
-    n_run = 0; tri = 0
-    for a, b in (("P1", "T2"), ("T2", "T3"), ("T3", "T4"), ("T4", "T5"), ("T5", "T6"), ("T6", "N0"), ("N0", "T7"), ("T7", "T8"), ("T8", "P0")):
-        e = w.edge(a, b); at = np.arange(e.cut0 + 70., e.L - e.cut1 - 60., 95.)
-        for j, s0 in enumerate(at):
-            sd = 1 if j % 3 == 1 else -1; m, sol = MB(), MB(); word = (j + n_run) % 7; tone = [RED, (.93, .93, .91), BLUE, GOLD, (.93, .93, .91), TEAL][(j + n_run) % 6]
-            P, t, _ = w.net.at(e, s0 + np.arange(5) * 6.1); r = rgt(t) * sd; q = P[:, [0, 2]] + r * (e.c['hw'] + 9.6); y = w.ground(q[:, 0], q[:, 1])
-            if np.abs(y - P[:, 1]).max() > 2.2 or samp(w.Dall.astype(np.float32), q[:, 0], q[:, 1]).min() < e.c['hw'] + 8.6 or samp(stand_mask, q[:, 0], q[:, 1]).max() > .5: continue
-            for i in range(5):
-                T = v3(t[i]); R = v3(r[i]); c = v3(q[i], y[i] + .72)      # seen from the track: the viewer looks along R
-                for d in (-1, 1): rr = np.cross(UP, R * d); board(m, c + R * d * .05, rr * 3.02, UP * .52, word, tone) if d < 0 else face(m, c + R * .05, rr * 3.02, UP * .52, (.35, .36, .38))
-                for u in (-2., 2.): block((m,), c + T * u + R * .12 - UP * .45, T * .05, UP * .62, R * .05, STEEL_)
-                sol.box(c - UP * .3, T * 3.02, UP * .85, R * .10, WHITE)
-            w.static('struct', m, q[2], m); w.solid(sol); n_run += 1; tri += m.k // 2
-    print("side boards: %d runs, %d triangles" % (n_run, tri))
-side_boards()
+def barriers():
+    """steel rail round the lap, lettered boards on it, a wire fence above it where cars can come flying"""
+    tri = 0; runs = 0; STEP = 2; CH = 10; grey = (.62, .64, .67, 1.); back = (.36, .38, .41, 1.)
+    for sd in (1, -1):
+        Q = LXZ + LR * sd * (LHW + OFF[sd])[:, None]; Y = w.ground(Q[:, 0], Q[:, 1]); fence = near_((RUN[sd] > .35).astype(float), -6, 6, np.max) > .5
+        for c0 in range(0, LN - CH + 1, CH):
+            m, far, fe, sol = MB(), MB(), MB(), MB(); at = Q[(c0 + CH // 2) % LN]; idx = [(c0 + i) % LN for i in range(0, CH + 1, STEP)]; wire = 0
+            sel = (c0 // CH + (3 if sd > 0 else 0)) % 6; lettered = sel in (0, 1, 3); word = (c0 // CH // 6 + (sd > 0) * 3) % 7; tone = [RED, (.93, .93, .91), BLUE, GOLD, (.93, .93, .91), TEAL][(c0 // CH // 6 + (sd > 0) * 2) % 6]
+            for a, b in zip(idx[:-1], idx[1:]):
+                if not (FREE[sd][a] and FREE[sd][b]) or np.linalg.norm(Q[a] - Q[b]) < 1.: continue
+                A, B = v3(Q[a], Y[a]), v3(Q[b], Y[b]); n = v3(-(LR[a] + LR[b]) / 2 * sd); L, R_ = (A, B) if np.cross(UP, n) @ (B - A) > 0 else (B, A)      # left and right as seen from the track
+                def band(ms, y0, y1, col, d=0., flip=False):
+                    l, r_ = (R_, L) if flip else (L, R_)
+                    for q in ms: q.quad(l + UP * y1 + n * d, r_ + UP * y1 + n * d, r_ + UP * y0 + n * d, l + UP * y0 + n * d, ((0, 0), (8, 0), (8, y1 - y0), (0, y1 - y0)), col, (PANEL, 0))
+                if lettered:
+                    for q in (m, far): board(q, (L + R_) / 2 + UP * .74 + n * .10, (R_ - L) / 2 * .995, UP * .56, word, tone)
+                    runs += 1
+                else: band((m,), .28, .58, grey); band((m,), .72, 1.04, grey); band((far,), .28, 1.04, grey)
+                band((m, far), .20, 1.06, back, -.04, True); t_ = (B - A) / np.linalg.norm(B - A)
+                block((m,), A - n * .10 + UP * (1.6 if fence[a] else .25), t_ * .05, UP * (2.2 if fence[a] else .85), n * .05, STEEL_)
+                if fence[a] and fence[b]: fe.quad(L + UP * 3.7, R_ + UP * 3.7, R_ + UP * 1.05, L + UP * 1.05, ((0, 2.65), (8, 2.65), (8, 0), (0, 0)), (.50, .52, .55, 1.)); wire += 1
+                sol.quad(L + UP * (3.7 if fence[a] else 1.25), R_ + UP * (3.7 if fence[a] else 1.25), R_ - UP * .5, L - UP * .5, ((0, 0),) * 4, WHITE, (0, 0))
+            if m.k: w.static('struct', m, at, far); w.solid(sol); tri += m.k // 2
+            if wire: w.static('fence', fe, at, fe)
+    print("barriers: %d vertices/2, %d boards" % (tri, runs))
+barriers()
 
 # ------------------------------------------------------------------ 7. Instanced Trackside Props, Floodlights, Trees & Cover
 def floodlight_mast():
@@ -399,34 +434,55 @@ def floodlight_mast():
     f.box((0, 13.75, 1.7), (.95, 0, 0), (0, .22, 0), (0, 0, .45), lamp_c)
     return [m, f]
 
-def brake_board(col_bg, stripe_n):
-    m = MB()
-    for sx in (-.42, .42):
-        m.box((sx, .55, 0), (.03, 0, 0), (0, .65, 0), (0, 0, .03), (.55, .56, .58, 1.))
-    m.box((0, 1.05, 0), (.62, 0, 0), (0, .36, 0), (0, 0, .035), col_bg)
-    for k in range(stripe_n):
-        ox = (k - (stripe_n - 1) * 0.5) * 0.32
-        m.box((ox, 1.05, .04), (.08, 0, 0), (0, .24, 0), (0, 0, .008), (.94, .94, .92, .65))
-        m.box((ox, 1.05, -.04), (.08, 0, 0), (0, .24, 0), (0, 0, .008), (.94, .94, .92, .65))
+def brake_board(number):
+    """metres to the bend in white on black, facing +Z"""
+    m = MB(); wht = (.94, .94, .92, .65); SEG = dict(a=(0, 1, 1, 0), g=(0, 0, 1, 0), d=(0, -1, 1, 0), f=(-1, .5, 0, 1), b=(1, .5, 0, 1), e=(-1, -.5, 0, 1), c=(1, -.5, 0, 1)); DIG = {"0": "abcdef", "1": "bc", "5": "afgcd"}
+    for sx in (-.62, .62): m.box((sx, .5, -.05), (.04, 0, 0), (0, .7, 0), (0, 0, .03), (.55, .56, .58, 1.))
+    m.box((0, 1.55, 0), (.98, 0, 0), (0, .52, 0), (0, 0, .035), (.07, .08, .10, 1.))
+    for i, ch in enumerate(number):
+        x0 = (i - (len(number) - 1) / 2) * .56
+        for g in DIG[ch]: x, y, h, v = SEG[g]; x = 0 if ch == "1" else x; m.box((x0 + x * .16, 1.55 + y * .33, .045), ((.21 if h else .055), 0, 0), (0, (.21 if v else .055), 0), (0, 0, .008), wht)
     return [m]
 
 def tire_stack():
-    m, f = MB(), MB()
-    red = (.78, .11, .09, 1.)
-    wht = (.90, .89, .86, 1.)
-    blk = (.12, .12, .13, 1.)
-    for k, ox in enumerate((-1.05, -.35, .35, 1.05)):
-        c = red if k % 2 == 0 else wht
-        m.tube([(ox, -.15, 0), (ox, .92, 0)], [.34, .34], 8, c)
-        m.box((ox, .94, 0), (.28, 0, 0), (0, .04, 0), (0, 0, .28), blk)
-    f.box((0, .45, 0), (1.40, 0, 0), (0, .50, 0), (0, 0, .32), red)
+    """three piles of tyres behind a painted belt that faces +Z"""
+    m, f = MB(), MB(); blk = (.055, .055, .06, 1.); red, wht = (.72, .08, .07, 1.), (.88, .87, .84, 1.)
+    for ox in (-.95, 0., .95):
+        for y in (.0, .36, .72): m.tube([(ox, y + .02, 0), (ox, y + .33, 0)], [.46, .46], 8, blk)
+        m.box((ox, 1.05, 0), (.40, 0, 0), (0, .01, 0), (0, 0, .40), (.10, .10, .11, 1.))
+    for k, c in ((-1, red), (1, wht)):
+        for q in (m, f): q.box((k * .715, .60, .49), (.715, 0, 0), (0, .36, 0), (0, 0, .02), c)
+    f.box((0, .52, 0), (1.42, 0, 0), (0, .54, 0), (0, 0, .46), blk)
+    return [m, f]
+
+def marshal_post():
+    """a cabin on legs with a window towards the track (+Z), orange, with a flag"""
+    m, f = MB(), MB(); org, wht, drk = (.85, .28, .04, 1.), (.86, .86, .84, 1.), (.10, .12, .15, 1.)
+    for x in (-1.1, 1.1):
+        for z in (-.8, .8): m.box((x, .6, z), (.06, 0, 0), (0, 1.0, 0), (0, 0, .06), (.35, .37, .40, 1.))
+    for q in (m, f): q.box((0, 2.0, 0), (1.3, 0, 0), (0, .5, 0), (0, 0, 1.0), org); q.box((0, 3.0, -.1), (1.2, 0, 0), (0, .5, 0), (0, 0, .85), drk); q.box((0, 3.58, .1), (1.5, 0, 0), (0, .08, 0), (0, 0, 1.3), wht)
+    for x in (-1.22, 1.22): m.box((x, 3.0, .85), (.06, 0, 0), (0, .5, 0), (0, 0, .06), wht)
+    m.box((1.55, 3.6, .9), (.03, 0, 0), (0, 1.3, 0), (0, 0, .03), wht); m.box((2.05, 4.55, .9), (.48, 0, 0), (0, .30, 0), (0, 0, .012), (.92, .72, .05, 1.))
+    return [m, f]
+
+def marquee():
+    """white tent with a pointed roof, 6 m wide"""
+    m, f = MB(), MB(); wht, sh = (.90, .90, .88, 1.), (.74, .76, .78, 1.); top = np.array([0, 5.0, 0.])
+    for q in (m, f):
+        for k in range(4):
+            a = np.pi / 2 * k; e = lambda x, z, y: np.array([x * np.cos(a) - z * np.sin(a), y, x * np.sin(a) + z * np.cos(a)]); L, R_ = e(-3.2, 3.2, 2.7), e(3.2, 3.2, 2.7); n = np.cross(R_ - L, top - L); P = [L, R_, top]; n = n / np.linalg.norm(n); P, n = (P, n) if n[1] > 0 else (P[::-1], -n)
+            tri_ = [0, 1, 2] if np.cross(P[1] - P[0], P[2] - P[0]) @ n < 0 else [0, 2, 1]; q.add(P, n, (0, 0), tri_, wht)
+    for x in (-3., 3.):
+        for z in (-3., 3.): m.box((x, 1.3, z), (.05, 0, 0), (0, 1.45, 0), (0, 0, .05), (.55, .56, .58, 1.))
+    for q in (m, f): q.box((0, 1.3, -3.), (3., 0, 0), (0, 1.4, 0), (0, 0, .03), sh); q.box((0, .5, .6), (2.0, 0, 0), (0, .5, 0), (0, 0, .4), (.12, .30, .62, 1.)); q.box((0, 2.58, 3.2), (3.2, 0, 0), (0, .16, 0), (0, 0, .02), (.72, .08, .07, 1.))
     return [m, f]
 
 w.kind("flood", floodlight_mast(), ranges=((110, 320), (170, 480), (240, 680)), collider=[("cyl", (0, 3.0, 0), .22, 6.0)], params=dict(gloss=.25))
-w.kind("tires", tire_stack(), ranges=((95, 220), (150, 340), (220, 480)), collider=[("box", (0, .5, 0), (1.4, .5, .35))], params=dict(gloss=.2, rough=.75))
+w.kind("tires", tire_stack(), ranges=((28, 240), (55, 360), (90, 500)), collider=[("box", (0, .5, 0), (1.4, .55, .48))], params=dict(gloss=.2, rough=.75))
+w.kind("marshal", marshal_post(), ranges=((90, 260), (140, 380), (200, 520)), collider=[("box", (0, 1.8, 0), (1.3, 1.8, 1.))])
+w.kind("marquee", marquee(), ranges=((110, 320), (170, 460), (240, 620)), collider=[("box", (0, 1.4, -1.2), (3., 1.4, 1.9))], params=dict(rough=.8))
 w.kind("chevron", chevron(), ranges=((110,), (180,), (260,)), collider=[("cyl", (0, .9, 0), .06, 1.8)])
-for nb in (1, 2, 3):
-    w.kind("brake%d" % nb, brake_board((.10, .12, .15, 1.), nb), ranges=((110,), (180,), (260,)), shadow=False)
+for nb in (50, 100, 150): w.kind("brake%d" % nb, brake_board(str(nb)), ranges=((120,), (190,), (270,)), shadow=False)
 
 KN = "res://worlds/kit_nature/mesh/"
 for nm, rg in (("oak", ((0, 36, 700), (22, 66, 1100), (34, 86, 1500))), ("tree_broad", ((0, 36, 700), (22, 64, 1100), (32, 84, 1500)))):
@@ -438,28 +494,40 @@ for i, (hx, hy, hz) in ((0, (1.1, .40, .52)), (1, (1.12, .92, 1.1))):
     w.kind("boulder%d" % i, [V + "rock%d_0" % i, V + "rock%d_1" % i], mat="rock", ranges=((0, 75), (45, 180), (70, 300)), collider=[("box", (0, hy * .8, 0), (hx * .8, hy * .8, hz * .8))], **RK)
 w.kind("shrub", [V + "shrub_0"], mat="leaf", ranges=((65,), (120,), (180,)), tex="ground_veg", params=dict(tint=[.95, 1.05, .82], sat=.4, cols=[0, 1, 3, 1], ucell=.25, cut=.4), shadow=False, density=(.45, .85, 1.))
 
-# Outer floodlights (-1 = left/outer side of clockwise GP circuit, set well back behind FIA run-off!)
-w.along("flood", classes=("gp_main", "gp"), step=54., off=11.5, side=-1, yaw=-np.pi * 0.5, clear=28.)
+# Behind and in front of the barrier. Rows of LAP; yaw turns the +Z of a prop to the track.
+def by_track(name, i, sd, off, **k): q = LXZ[i] + LR[i] * sd * (LHW[i] + off)[:, None]; f = -LR[i] * sd; w.put(name, q[:, 0], q[:, 1], np.arctan2(f[:, 0], f[:, 1]), **k); return q
+clear_of = lambda i, sd, off: samp(w.Dall.astype(np.float32), *(LXZ[i] + LR[i] * sd * (LHW[i] + off)[:, None]).T) > LHW[i] + off - 1.6
+i_ = np.arange(6, LN, 13); i_ = i_[clear_of(i_, -1, OFF[-1][i_] + 1.7) & (LAP[i_, 7] > .5) & ~in_stand(LXZ[i_] - LR[i_] * (LHW[i_] + OFF[-1][i_] + 1.7)[:, None], .8)]; by_track("flood", i_, -1, OFF[-1][i_] + 1.7, sink=.1)
 w.along("flood", classes=("club",), step=68., off=5.2, side=1, yaw=np.pi * 0.5, clear=24.)
-w.along("chevron", classes=("gp",), step=26., off=5.8, bend=125., clear=32.)
-w.along("tires", classes=("gp",), step=2.85, off=7.8, bend=105., clear=36.)
+n_t = 0
+for sd in (1, -1):      # tyres in front of the rail, one 2.86 m piece after the other
+    q = LXZ + LR * sd * (LHW + OFF[sd] - .75)[:, None]; d = np.r_[0., np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))]; g = np.arange(0., d[-1], 2.87); at = np.interp(g, d, np.arange(LN)); j = np.minimum(at.astype(int), LN - 2); u = (at - j)[:, None]
+    k = (np.minimum(RUN[sd][j], RUN[sd][j + 1]) > .62) & FREE[sd][j] & FREE[sd][j + 1]; j, u = j[k], u[k]; p_ = q[j] * (1 - u) + q[j + 1] * u; t_ = q[j + 1] - q[j]; f = np.stack([t_[:, 1], -t_[:, 0]], -1) * sd; w.put("tires", p_[:, 0], p_[:, 1], np.arctan2(f[:, 0], f[:, 1]), sink=.05); n_t += len(j)
+# bends: numbered boards before them, a marshal post at their start, arrows in the tightest
+hard = np.abs(LK) > .0052; first = [i for i in range(LN) if hard[i] and not hard[np.arange(i - 28, i) % LN].any()]; n_b = 0
+for i in first:
+    sd = -1 if LK[(i + 3) % LN] > 0 else 1
+    for nb in (50, 100, 150):
+        j = np.array([(i - nb // 4) % LN])
+        if clear_of(j, sd, np.array([3.4]))[0] and LAP[j[0], 7] > .5: q = LXZ[j[0]] + LR[j[0]] * sd * (LHW[j[0]] + 3.4); f = -LT[j[0]]; w.put("brake%d" % nb, q[0], q[1], np.arctan2(f[0], f[1]), sink=.04); n_b += 1
+posts = sorted(set([(i + 4) % LN for i in first] + list(range(40, LN, 85)))); n_m = 0
+for n_, i in enumerate(posts):
+    for sd in ((-1, 1) if n_ % 2 else (1, -1)):
+        j = np.array([i]); o = OFF[sd][j] + 2.6
+        if FREE[sd][i] and clear_of(j, sd, o)[0] and not in_stand(LXZ[j] + LR[j] * sd * (LHW[j] + o)[:, None], 3.)[0]: by_track("marshal", j, sd, o, sink=.1); n_m += 1; break
+n_q = 0
+for i in range(25, LN, 110):      # guests: a few tents in a row, well behind the barrier
+    sd = -1 if (i // 110) % 3 else 1
+    for u in (0, 2, 4, 6):
+        j = np.array([(i + u) % LN]); o = np.maximum(OFF[sd][j], 14.) + 9.; q = LXZ[j] + LR[j] * sd * (LHW[j] + o)[:, None]
+        if FREE[sd][j[0]] and clear_of(j, sd, o)[0] and not in_stand(q, 5.)[0] and abs(w.ground(q[0, 0], q[0, 1]) - LAP[j[0], 1]) < 3.: by_track("marquee", j, sd, o, sink=.05); n_q += 1
+        c_ = (X - q[0, 0]) ** 2 + (Z - q[0, 1]) ** 2 < 64.; stand_mask[c_] = 1.
+print("%d tyre walls, %d bends with %d boards, %d marshal posts, %d tents" % (n_t, len(first), n_b, n_m, n_q))
 
-# 150 / 100 / 50 m brake marker boards on the outer (-1 = left for clockwise right-handers, +1 = right for left-handers)
-for a_nd, b_nd, sd in (("P0", "P1", -1), ("T3", "T4", -1), ("N0", "T7", -1), ("T7", "T8", 1)):
-    ed = w.edge(a_nd, b_nd)
-    fw = ed.a == a_nd
-    for nb, dist_m in ((1, 50.), (2, 100.), (3, 150.)):
-        s_at = (ed.L - ed.cut1 - dist_m) if fw else (ed.cut0 + dist_m)
-        if ed.cut0 + 20. < s_at < ed.L - ed.cut1 - 20.:
-            P_b, t_b, _ = w.net.at(ed, np.array([s_at]))
-            d_f = t_b[0] * (1. if fw else -1.)
-            q_b = P_b[0, [0, 2]] + rgt(d_f) * sd * (ed.c['hw'] + 2.6)
-            w.put("brake%d" % nb, q_b[0], q_b[1], np.arctan2(-d_f[0], -d_f[1]), sink=.04)
-
-free = (1.0 - apron) * (1.0 - traps) * (1.0 - sandy) * (1.0 - w.rock) * (1.0 - w.cliff_zone) * (S_land > 35.) * (1.0 - stand_mask)
-groves = smoothstep(.38, .66, f1) * smoothstep(38., 72., D)
-w.scatter("oak", free * (.10 + .34 * groves), step=14., road=32., slope_max=.8, sizes=(.75, 1.25), tilt=.1, sink=.12)
-w.scatter("tree_broad", free * (.06 + .24 * groves), step=16., road=34., slope_max=.8, sizes=(.8, 1.45), tilt=.1, sink=.12)
+free = (1.0 - inside) * (1.0 - apron) * (1.0 - traps) * (1.0 - sandy) * (1.0 - w.rock) * (1.0 - w.cliff_zone) * (S_land > 35.) * (1.0 - stand_mask)
+groves = np.maximum(smoothstep(.38, .66, f1) * smoothstep(38., 72., D), 1.5 * smoothstep(.36, .52, f2) * smoothstep(24., 28., D) * smoothstep(78., 58., D))      # woods, and a broken belt of trees behind the barriers
+w.scatter("oak", free * (.10 + .34 * groves), step=14., road=17., slope_max=.8, sizes=(.75, 1.25), tilt=.1, sink=.12)
+w.scatter("tree_broad", free * (.06 + .24 * groves), step=16., road=17., slope_max=.8, sizes=(.8, 1.45), tilt=.1, sink=.12)
 w.scatter("shrub", free * (.12 + .35 * smoothstep(.45, .75, f2)) * smoothstep(22., 48., D), step=9., road=20., slope_max=.7, sizes=(.45, 1.0), sink=.05)
 near_cliff = np.clip(blur2(w.cliff_zone.astype(np.float32), 5.) * 2.5, 0, 1) * (1.0 - w.cliff_zone) + (S_land > -4) * (S_land < 18) * .35
 w.scatter("boulder1", .18 * near_cliff, step=11., road=18., slope_max=1.2, sizes=(.5, 2.6), power=2.0, sink=.22)
