@@ -284,7 +284,11 @@ func _wordmark(size_px: int) -> Control:
 
 # --- loading ---------------------------------------------------------------------------------------------
 
-const PHOTO := "res://ui/cards/road.jpg"
+const PHOTO := "res://ui/loading/1.jpg"
+const PHOTOS := "res://ui/loading/%d.jpg" ## taken by tests/hero_shots.gd
+const PHOTO_COUNT := 8
+const PHOTO_TIME := 2000 ## ms by the clock: game time runs slower while loading blocks frames
+var _photo_i := 0 ## the next one; goes on where the last loading stopped
 
 ## A picture over the whole page, in memory only while the page is open.
 func _photo(p: Control, dark: float) -> void:
@@ -301,10 +305,58 @@ func _photo(p: Control, dark: float) -> void:
 	p.add_child(t)
 	p.visibility_changed.connect(func() -> void: t.texture = load(PHOTO) if p.visible else null)
 
+## Pictures over the whole page that change every two seconds. Only two at a time are in memory, none while the page is closed.
+func _slides(p: Control) -> void:
+	var bg := ColorRect.new()
+	bg.color = UI.INK
+	bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	p.add_child(bg)
+	var two: Array[TextureRect] = []
+	for i in 2:
+		var t := TextureRect.new()
+		t.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		t.mouse_filter = MOUSE_FILTER_IGNORE
+		p.add_child(t)
+		two.append(t)
+	var clock := Timer.new()
+	clock.wait_time = 0.05
+	var since := [0]
+	clock.process_mode = PROCESS_MODE_ALWAYS
+	p.add_child(clock)
+	var after := func() -> String: return PHOTOS % (_photo_i % PHOTO_COUNT + 1)
+	clock.timeout.connect(func() -> void:
+		var path: String = after.call()
+		if Time.get_ticks_msec() - int(since[0]) < PHOTO_TIME or ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_LOADED:
+			return # still busy: the picture stays a little longer
+		since[0] = Time.get_ticks_msec()
+		two[0].texture = two[1].texture
+		two[1].texture = ResourceLoader.load_threaded_get(path)
+		two[1].modulate.a = 0.0
+		var w := clock.create_tween()
+		w.tween_property(two[1], "modulate:a", 1.0, 0.45)
+		_photo_i += 1
+		ResourceLoader.load_threaded_request(after.call()))
+	p.visibility_changed.connect(func() -> void:
+		if p.visible == not clock.is_stopped():
+			return
+		if p.visible:
+			two[1].texture = load(after.call())
+			two[1].modulate.a = 1.0
+			_photo_i += 1
+			ResourceLoader.load_threaded_request(after.call())
+			since[0] = Time.get_ticks_msec()
+			clock.start()
+		else:
+			clock.stop()
+			two[0].texture = null
+			two[1].texture = null)
+
 func _build_loading() -> void:
 	var p := _page("loading")
-	_photo(p, 0.12)
-	_shade(p, Color(UI.INK, 0.0), Color(UI.INK, 0.96), false, Rect2(0, 0.4, 1, 0.6))
+	_slides(p)
+	_shade(p, Color(UI.INK, 0.0), Color(UI.INK, 0.92), false, Rect2(0, 0.5, 1, 0.5))
 	var low := VBoxContainer.new()
 	low.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE)
 	low.grow_vertical = GROW_DIRECTION_BEGIN

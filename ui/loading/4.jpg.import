@@ -2,23 +2,23 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bwfvguaagyidd"
-path="res://.godot/imported/road.jpg-6b00a36157deda15fba701d52c0894e0.ctex"
+uid="uid://bj5iev7r3gn4m"
+path="res://.godot/imported/4.jpg-56d6824d75ffa9657e022a24ddf15183.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://ui/cards/road.jpg"
-dest_files=["res://.godot/imported/road.jpg-6b00a36157deda15fba701d52c0894e0.ctex"]
+source_file="res://ui/loading/4.jpg"
+dest_files=["res://.godot/imported/4.jpg-56d6824d75ffa9657e022a24ddf15183.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.7
+compress/lossy_quality=0.88
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
