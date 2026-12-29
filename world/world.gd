@@ -13,8 +13,6 @@ const TIMES: PackedStringArray = ["Clear Day", "Golden Hour", "Dusk", "Overcast"
 const CAMERA_FAR := 12000.0
 ## Sun gain when real-time shadows are off (Low), matched against the other tiers.
 const NO_SHADOW_SUN := 1.9
-## Below this height nothing is drivable: treat as fallen out of the world.
-const KILL_HEIGHT := -6.0
 
 ## Metres covered by the sharp first shadow range on High: the car and its shadow as seen by the chase camera.
 const SHADOW_NEAR := 14.5

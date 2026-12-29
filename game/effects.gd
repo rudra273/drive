@@ -95,7 +95,6 @@ var _drift := SandDrift.new()
 var water: Water
 var _splash := WaterFx.new()
 var _plunges := 0
-var _sandy := false
 var _glow := 0.0
 var _puff_mat := ShaderMaterial.new()
 

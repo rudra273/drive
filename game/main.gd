@@ -95,7 +95,6 @@ var _lights := -1
 var _built := false
 var _stuck := 0.0
 var _go_t := 0.0
-var _surface_off := false
 var _open := 1.0
 var _is_open := false
 var _places: Array[Dictionary] = []

@@ -152,9 +152,6 @@ func pick(id: String) -> void:
 		(b.get_node("Edge") as Panel).add_theme_stylebox_override("panel", s)
 	queue_redraw()
 
-func focus_start() -> void:
-	_start.grab_focus.call_deferred()
-
 func _name_of(id: String) -> String:
 	for w in _worlds:
 		if w.id == id:

@@ -305,12 +305,6 @@ func set_wheel_blur(b: float) -> void:
 		m.set_shader_parameter(&"blur", b)
 
 
-## Turn signals, for menus or later use: -1 left, 1 right, 0 off.
-func set_indicator(side: int) -> void:
-	_m_body.set_shader_parameter(&"turn_l", 1.0 if side < 0 else 0.0)
-	_m_body.set_shader_parameter(&"turn_r", 1.0 if side > 0 else 0.0)
-
-
 ## Call after switching time of day to skip the half-second poll.
 func refresh_ground_light() -> void:
 	_light_timer = 0.0

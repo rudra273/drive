@@ -72,7 +72,6 @@ var _mode_btns := {}
 var _place: Label
 var _ride: Label
 var _levels: Control
-var _quality_row: Control
 var _worlds: Array[Dictionary] = []
 var _world := {}
 var _open_world := false

@@ -13,7 +13,6 @@ const RIVAL := "res://buggy/buggy_rival.tscn"
 const FILES: Array[String] = [RIVAL, "res://buggy/buggy_rival.glb", "res://buggy/buggy_shadow.glb", "res://buggy/shaders/rival.gdshader",
 	"res://buggy/tex_body.png", "res://buggy/tex_wear.png", "res://buggy/tex_digits.png", "res://buggy/tex_contact.png", "res://audio/wav/buggy_3000_on.wav"]
 const RIVALS := [3, 4, 5] ## per graphics level
-const LEVELS: PackedStringArray = ["Easy", "Normal", "Hard"]
 const SKILL := [0.58, 0.85, 0.95] ## share of the quickest possible speed, per difficulty
 const WAIT := [0.28, 0.06, 0.035] ## how much slower a rival far ahead of the player gets
 const CHASE := [0.0, 0.06, 0.035] ## how much quicker one far behind gets. On Easy whoever has been passed stays passed
