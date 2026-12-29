@@ -141,6 +141,7 @@ func _ready() -> void:
 	hud.visible = false
 	touch.visible = false
 	hud.process_mode = PROCESS_MODE_PAUSABLE
+	screens.loading_for(str(Settings.values["world"]))
 	screens.open("loading")
 	if OS.has_feature("mobile"):
 		DisplayServer.screen_set_keep_on(true)
@@ -405,6 +406,7 @@ func switch_world(id: String) -> void:
 		return
 	_set_state(State.LOADING)
 	screens.set_progress(0.0, "Loading")
+	screens.loading_for(id)
 	screens.open("loading")
 	# Let the loading screen appear before the work starts.
 	await get_tree().process_frame
@@ -820,6 +822,7 @@ func _finish_shaders(what: ShaderPrep.Rush, text: String) -> void:
 		return
 	_set_state(State.LOADING)
 	screens.set_progress(0.0, text)
+	screens.loading_for(world_id)
 	screens.open("loading")
 	prep.rush = what
 	while prep.left(what) > 0:
@@ -834,6 +837,7 @@ func _ready_to_race() -> bool:
 		return true
 	_set_state(State.LOADING)
 	screens.set_progress(0.0, "Calling the rivals")
+	screens.loading_for(world_id)
 	screens.open("loading")
 	await get_tree().process_frame
 	await get_tree().process_frame

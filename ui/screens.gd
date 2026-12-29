@@ -286,9 +286,24 @@ func _wordmark(size_px: int) -> Control:
 
 const PHOTO := "res://ui/loading/1.jpg"
 const PHOTOS := "res://ui/loading/%d.jpg" ## taken by tests/hero_shots.gd
-const PHOTO_COUNT := 8
+const PHOTO_WORLDS: Array[String] = ["city", "city", "desert", "desert", "circuit", "forest", "hills", "snow", "country"] ## where each was taken
 const PHOTO_TIME := 2000 ## ms by the clock: game time runs slower while loading blocks frames
-var _photo_i := 0 ## the next one; goes on where the last loading stopped
+var _photo_order: Array[int] = [0]
+var _photo_i := 0 ## the next one in that order
+var _photo_from := 0
+
+## Before the loading page opens: the pictures of the world that gets ready come first, then the others.
+func loading_for(world: String) -> void:
+	if (_pages["loading"] as Control).visible:
+		return
+	var own: Array[int] = []
+	var rest: Array[int] = []
+	for k in PHOTO_WORLDS.size():
+		var i := (_photo_from + k) % PHOTO_WORLDS.size()
+		(own if PHOTO_WORLDS[i] == world else rest).append(i)
+	_photo_order = own + rest
+	_photo_from = _photo_order[0] + 1 # another one next time
+	_photo_i = 0
 
 ## A picture over the whole page, in memory only while the page is open.
 func _photo(p: Control, dark: float) -> void:
@@ -325,7 +340,7 @@ func _slides(p: Control) -> void:
 	var since := [0]
 	clock.process_mode = PROCESS_MODE_ALWAYS
 	p.add_child(clock)
-	var after := func() -> String: return PHOTOS % (_photo_i % PHOTO_COUNT + 1)
+	var after := func() -> String: return PHOTOS % (_photo_order[_photo_i % _photo_order.size()] + 1)
 	clock.timeout.connect(func() -> void:
 		var path: String = after.call()
 		if Time.get_ticks_msec() - int(since[0]) < PHOTO_TIME or ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_LOADED:
@@ -350,6 +365,8 @@ func _slides(p: Control) -> void:
 			clock.start()
 		else:
 			clock.stop()
+			if ResourceLoader.load_threaded_get_status(after.call()) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+				ResourceLoader.load_threaded_get(after.call()) # asked for but not shown: let go of it
 			two[0].texture = null
 			two[1].texture = null)
 
