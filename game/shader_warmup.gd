@@ -5,6 +5,8 @@ extends Node3D
 
 const LIST := "res://game/shader_list.json"
 const PER_FRAME := 3
+## Traffic and people, which are in no world but may turn up in any.
+const ALWAYS: PackedStringArray = ["res://game/traffic/traffic.gdshader|m", "res://game/traffic/person.gdshader|m", "res://car/shaders/contact.gdshader|mn"]
 
 ## The engine forgets a compiled shader together with the last material that uses it, so they are held here. Freed worlds need no
 ## compiling again either.
@@ -71,7 +73,7 @@ func run(world: Node3D, camera: Camera3D, tier: int) -> void:
 		queue_free()
 		return
 	var todo := {}
-	for k in shaders_of(world):
+	for k in shaders_of(world) + ALWAYS:
 		if not is_done(tier, k):
 			todo[k] = true
 	running += 1

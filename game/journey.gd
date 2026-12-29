@@ -10,7 +10,7 @@ const UI := preload("res://ui/apex_ui.gd")
 
 ## How close counts as there, and how long to stand, per kind.
 const REACH := {"bus": 17.0, "view": 20.0, "pass": 26.0}
-const STAY := {"bus": 4.5, "view": 2.5, "pass": 0.0}
+const STAY := {"bus": 6.5, "view": 2.5, "pass": 0.0}
 const STANDING := 0.7
 ## Off the way by this much for this long while on another road: look for a new one.
 const ASTRAY := 45.0
@@ -271,16 +271,36 @@ func _shut() -> void:
 		_open = false
 		doors.emit(false)
 
+## How many get off and on at the present goal, the same whenever it is asked.
+func exchange() -> Vector2i:
+	if def.kind != "bus":
+		return Vector2i.ZERO
+	if at >= goals().size() - 1:
+		return Vector2i(aboard, 0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(def.id + goal().key)
+	var off := int(aboard * rng.randf_range(0.15, 0.5))
+	return Vector2i(off, mini(rng.randi_range(6, 15), SEATS - aboard + off))
+
+## Which way the car will be going when it gets to the goal.
+func arrival() -> Vector3:
+	if _route and _route.points.size() > 1:
+		var end := _route.points[_route.points.size() - 1]
+		for k in range(_route.points.size() - 2, -1, -1):
+			if end.distance_to(_route.points[k]) > 4.0:
+				var d := (end - _route.points[k]).normalized()
+				return Vector3(d.x, 0, d.y)
+	return Vector3.FORWARD
+
 func _done() -> void:
 	_shut()
 	var g := goal()
 	var last := at == goals().size() - 1
 	var text := "%s reached" % g.place
 	if def.kind == "bus":
-		var rng := RandomNumberGenerator.new()
-		rng.seed = hash(def.id + g.key)
-		var off := aboard if last else int(aboard * rng.randf_range(0.15, 0.5))
-		var on := 0 if last else mini(rng.randi_range(6, 15), SEATS - aboard + off)
+		var n := exchange()
+		var off := n.x
+		var on := n.y
 		var won := int(roundf(comfort * aboard * 0.1))
 		points += won
 		aboard += on - off

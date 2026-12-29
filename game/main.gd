@@ -29,6 +29,7 @@ const Journeys := preload("res://game/journeys.gd")
 const Journey := preload("res://game/journey.gd")
 const Trip := preload("res://game/trip.gd")
 const RoadMap := preload("res://ui/road_map.gd")
+const Passengers := preload("res://game/traffic/passengers.gd")
 const GoalMarker := preload("res://game/goal_marker.gd")
 const Atlas := preload("res://game/atlas.gd")
 const Water := preload("res://game/water.gd")
@@ -119,6 +120,7 @@ var _over_t := 0.0
 ## The way to a point set on the map, in any mode, or null.
 var trip: Trip
 var _marker := GoalMarker.new()
+var _riders := Passengers.new()
 var _marker_seen := -1
 var _setting_off := false
 ## Time Trial in an open world: last distance at which the car was on the route.
@@ -237,6 +239,7 @@ func _make_rest() -> void:
 	_sim.add_child(effects)
 	_sim.add_child(ghost)
 	_sim.add_child(_marker)
+	_sim.add_child(_riders)
 	_sim.add_child(input)
 	_sim.add_child(camera)
 	camera.make_current()
@@ -595,6 +598,7 @@ func cross(room: Stage, w: Node3D, entry: Dictionary, map: Dictionary, time: int
 		func() -> void: Atlas.learn(world_id, world)]
 	if journey:
 		_chores.insert(1, func() -> void: journey.enter(world, world_id, _map))
+		_chores.insert(2, func() -> void: _riders.enter(world))
 		_chores.append(_save_journey)
 
 func _flush_chores() -> void:
@@ -651,6 +655,7 @@ func _on_tier(t: int) -> void:
 		world.set_quality(t)
 	visual.set_quality(t)
 	effects.set_tier(t)
+	_riders.set_quality(t)
 	if race:
 		race.set_tier(t)
 	if not _kept.is_empty(): # not while the first world still loads
@@ -674,6 +679,7 @@ func _prepare_shaders() -> void:
 func _set_time(i: int) -> void:
 	_time_i = i
 	world.set_time_of_day(i)
+	_riders.suit()
 	_suit_world()
 	_light_effects()
 
@@ -765,6 +771,7 @@ func start_drive(mode: String) -> void:
 		_make_race()
 	if touring:
 		journey.enter(world, world_id, _map)
+		_riders.enter(world)
 	_move_car(race.grid_transform() if race else _journey_start() if touring else world.spawn_transform())
 	_s = world.track_position(car.global_position).s
 	_route_s = _s
@@ -1021,6 +1028,8 @@ func start_journey(id: String, afresh: bool = false) -> void:
 			visual.set_indicators(1 if open else 0))
 	journey.finished.connect(func() -> void:
 		_over_t = ROLL_OUT)
+	if journey.def.kind == "bus":
+		_riders.begin(journey, car)
 	await start_drive("journey")
 
 func _journey_start() -> Transform3D:
@@ -1039,6 +1048,7 @@ func _end_journey() -> void:
 		return
 	_save_journey()
 	journey = null
+	_riders.end()
 	_marker.hide()
 	hud.set_journey(null)
 	screens.world_map().show_goal(null, Vector2.INF)
