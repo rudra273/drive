@@ -670,6 +670,7 @@ func _build_settings() -> void:
 	d.add_child(_row("Anti-lock brakes", _switch("abs"), "Keeps the wheels turning when you brake hard"))
 	d.add_child(_row("Traction control", _switch("tc"), "Less wheelspin when you pull away"))
 	d.add_child(_row("Stability control", _switch("esc"), "Helps to catch a slide"))
+	d.add_child(_row("Traffic", _switch("traffic"), "Other cars and bikes in Free Roam and journeys"))
 	var g: VBoxContainer = _tabs["Display"]
 	g.add_child(_row("Graphics quality", _segment("quality", ["Auto", "Low", "Medium", "High"] + (["Ultra"] if Quality.can_ultra() else []), [-1, 0, 1, 2, 3]), "Auto picks the best level for your phone"))
 	g.add_child(_row("Frame rate", _segment("fps", Quality.rates().map(func(r: int) -> String: return "%d fps" % r), Quality.rates()), "Higher is smoother, but warms the phone"))

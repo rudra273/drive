@@ -122,6 +122,9 @@ func _looped(n: String) -> AudioStreamWAV:
 	return s
 
 ## One steady engine loop for the rivals of a race, authored at 3000 rpm (or 8000 rpm for Formula GP).
+func loop(n: String) -> AudioStream:
+	return _looped(n)
+
 func rival_loop(formula: bool = false) -> AudioStream:
 	return _looped("formula_8000_on" if formula else "buggy_3000_on")
 

@@ -8,7 +8,7 @@ var values := {
 	"abs": true, "tc": true, "esc": true, "camera": 0, "paint": 0, "time": 0,
 	"master_vol": 0.9, "haptics": true, "units_kmh": true, "show_fps": false, "best_lap": 0.0,
 	"mode": "free", "fps": 60, "engine_vol": 1.0, "tilt_zero": 0.0, "tilt_invert": false,
-	"auto_tier": -1, "seen_help": false, "camera_shake": true, "keep_clean": false,
+	"auto_tier": -1, "seen_help": false, "camera_shake": true, "keep_clean": false, "traffic": true,
 	"vehicle": "car", "vehicle_paint": {},
 	"world": "coast", "world_time": {}, "world_best": {}, "world_loading": "",
 	"prepare": "start", ## the other worlds' shaders: "start" behind the first loading screen, "menu" quietly in the menu (game/shader_prep.gd)

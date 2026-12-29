@@ -29,6 +29,7 @@ const Journeys := preload("res://game/journeys.gd")
 const Journey := preload("res://game/journey.gd")
 const Trip := preload("res://game/trip.gd")
 const RoadMap := preload("res://ui/road_map.gd")
+const Traffic := preload("res://game/traffic/traffic.gd")
 const Passengers := preload("res://game/traffic/passengers.gd")
 const GoalMarker := preload("res://game/goal_marker.gd")
 const Atlas := preload("res://game/atlas.gd")
@@ -121,6 +122,7 @@ var _over_t := 0.0
 var trip: Trip
 var _marker := GoalMarker.new()
 var _riders := Passengers.new()
+var traffic := Traffic.new()
 var _marker_seen := -1
 var _setting_off := false
 ## Time Trial in an open world: last distance at which the car was on the route.
@@ -240,6 +242,9 @@ func _make_rest() -> void:
 	_sim.add_child(ghost)
 	_sim.add_child(_marker)
 	_sim.add_child(_riders)
+	_sim.add_child(traffic)
+	traffic.set_tier(Settings.tier)
+	_riders.set_quality(Settings.tier)
 	_sim.add_child(input)
 	_sim.add_child(camera)
 	camera.make_current()
@@ -584,6 +589,7 @@ func cross(room: Stage, w: Node3D, entry: Dictionary, map: Dictionary, time: int
 	_facing = change.basis * _facing
 	_road = {}
 	_road_tick = 0
+	traffic.leave()
 	_chores = [
 		func() -> void:
 			_show_hud_map()
@@ -596,6 +602,7 @@ func cross(room: Stage, w: Node3D, entry: Dictionary, map: Dictionary, time: int
 			Settings.set_time_of(world_id, _time_i)
 			Settings.set_value("world", world_id),
 		func() -> void: Atlas.learn(world_id, world)]
+	_chores.append(func() -> void: _set_traffic(roam))
 	if journey:
 		_chores.insert(1, func() -> void: journey.enter(world, world_id, _map))
 		_chores.insert(2, func() -> void: _riders.enter(world))
@@ -648,7 +655,11 @@ func _wire() -> void:
 		if trial:
 			audio.ui("ui_ok"))
 	quality.tier_changed.connect(_on_tier)
-	Settings.changed.connect(func(_k: String) -> void: _apply_options())
+	Settings.changed.connect(func(k: String) -> void:
+		_apply_options()
+		if k == "traffic" and state == State.PAUSED:
+			_set_traffic(roam))
+	traffic.set_sounds(audio.loop("eng_1000_on"), audio.loop("bus_1000_on"))
 
 func _on_tier(t: int) -> void:
 	if world:
@@ -656,6 +667,7 @@ func _on_tier(t: int) -> void:
 	visual.set_quality(t)
 	effects.set_tier(t)
 	_riders.set_quality(t)
+	traffic.set_tier(t)
 	if race:
 		race.set_tier(t)
 	if not _kept.is_empty(): # not while the first world still loads
@@ -680,6 +692,7 @@ func _set_time(i: int) -> void:
 	_time_i = i
 	world.set_time_of_day(i)
 	_riders.suit()
+	traffic.suit()
 	_suit_world()
 	_light_effects()
 
@@ -722,6 +735,7 @@ func _set_state(s: State) -> void:
 func to_menu() -> void:
 	crossing.cancel()
 	_end_journey()
+	_set_traffic(false)
 	_end_race()
 	audio.stop_engine()
 	car.controls_locked = true
@@ -776,6 +790,7 @@ func start_drive(mode: String) -> void:
 	_s = world.track_position(car.global_position).s
 	_route_s = _s
 	_forget_held()
+	_set_traffic(roam)
 	hud.set_timing(trial)
 	hud.set_race(race)
 	if touring:
@@ -1271,6 +1286,12 @@ func _get_up(dt: float) -> bool:
 		return false
 	reset_to_road()
 	return true
+
+func _set_traffic(on: bool) -> void:
+	if on and Settings.values["traffic"]:
+		traffic.enter(world, world_id, car, visual, camera)
+	else:
+		traffic.leave()
 
 ## Free Roam. Being off the road is normal here: only a car that really cannot go on is put back.
 func _roam_step(dt: float) -> void:
