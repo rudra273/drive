@@ -93,10 +93,10 @@ void fragment() {
 		EMISSION += col * texture(pool_map, map_uv(v_w)).rgb * lamps * (1.0 - indoor);
 #ifndef LOW
 		if (wet > 0.0) { // one read of the pool map where the mirrored ray reaches lamp height
-			vec3 vd = normalize(v_w - cam_pos); vec3 rn = normalize(vec3((nf.r - 0.5) * 0.016, 1.0, (nf.b - 0.5) * 0.016)); vec3 rd = reflect(vd, rn);
+			vec3 vd = normalize(v_w - cam_pos); vec3 rn = normalize(vec3((nz.r - 0.5) * 0.003, 1.0, (nz.b - 0.5) * 0.003)); vec3 rd = reflect(vd, rn);
 			vec3 pl = max(textureLod(pool_map, map_uv(v_w + rd * (9.0 / max(rd.y, 0.035))), 0.0).rgb - 0.34, 0.0); float fr = 0.05 + 0.95 * pow(1.0 - clamp(-dot(vd, rn), 0.0, 1.0), 4.0);
 			EMISSION += dust_col * fr * wet * 0.45 * lamps * (1.0 - indoor); // damp asphalt mirrors the glow over the street
-			EMISSION += pl * 1.25 * fr * wet * lamps * mix(0.55, 1.0, nz.g) * mix(1.0, 0.35, step(hw, al)) * (1.0 - indoor);
+			EMISSION += pl * 0.40 * fr * wet * lamps * mix(0.75, 1.0, nz.g) * mix(1.0, 0.35, step(hw, al)) * (1.0 - indoor);
 		}
 #endif
 	}

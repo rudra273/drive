@@ -708,7 +708,7 @@ func _apply_options() -> void:
 	car.tc_on = Settings.values["tc"]
 	car.esc_on = Settings.values["esc"]
 	camera.shake_on = Settings.values["camera_shake"]
-	camera.view = clampi(Settings.values["camera"], 0, 3)
+	camera.view = clampi(Settings.values["camera"], 0, 5)
 	if touch.mode != Settings.values["control"] or touch.manual == Settings.values["auto_gears"]:
 		touch.layout()
 
@@ -1105,7 +1105,7 @@ func _again() -> void:
 
 func _next_camera() -> void:
 	if state == State.DRIVING or state == State.COUNTDOWN:
-		Settings.set_value("camera", (int(Settings.values["camera"]) + 1) % 4)
+		Settings.set_value("camera", camera.after(int(Settings.values["camera"])))
 		camera.snap()
 		hud.message(camera.names[camera.view], 1.0)
 		audio.ui("ui_tick")

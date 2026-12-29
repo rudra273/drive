@@ -416,7 +416,7 @@ func _garage(coast_best: float) -> void:
 		_key(KEY_SHIFT, false)
 		_key(KEY_W, false)
 		ok(main.audio.voices() <= 10, "at most 10 voices (%d)" % main.audio.voices())
-		for v in 4:
+		for v in 6:
 			st.set_value("camera", v)
 			await _frames(3)
 			var d: float = main.camera.global_position.distance_to(main.car.global_position)

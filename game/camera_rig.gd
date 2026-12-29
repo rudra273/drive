@@ -2,7 +2,9 @@ extends Camera3D
 ## Player and showroom cameras. Runs per rendered frame on the interpolated car transform.
 ## Distances, heights and lean come from the vehicle's "camera" entry in vehicle/registry.gd.
 
-enum View { CHASE, FAR, HOOD, COCKPIT }
+enum View { CHASE, FAR, HOOD, COCKPIT, HIGH, SIDE }
+const ORDER: Array[int] = [View.CHASE, View.FAR, View.HIGH, View.SIDE, View.HOOD, View.COCKPIT] ## of the camera button
+const SIDE_TURN := -0.55 ## rad round to the left, over the middle of the road
 ## Looking around by finger: radians per canvas unit, how long the view stays after the finger lifts, and how far it goes.
 const LOOK_RATE := 0.0062
 const LOOK_STAY := 1.6
@@ -70,7 +72,7 @@ func _ready() -> void:
 func setup(c: RigidBody3D, v: Node3D, cfg: Dictionary) -> void:
 	car = c
 	visual = v
-	names = cfg.names
+	names = cfg.names + ["From above", "From the side"]
 	_want_dist = Vector2(cfg.dist[0], cfg.dist[1])
 	_want_height = Vector2(cfg.height[0], cfg.height[1])
 	_aim = Vector2(cfg.aim[0], cfg.aim[1])
@@ -95,7 +97,7 @@ func snap() -> void:
 	if car:
 		var f := -car.global_basis.z
 		_yaw = atan2(-f.x, -f.z)
-	_dist = _want_dist.x + 0.1
+	_dist = _arm().x
 	_pull = 1.0
 	_side = 0.0
 	_look = Vector2.ZERO
@@ -108,14 +110,23 @@ func carry(change: Transform3D) -> void:
 	var f := change.basis * Vector3.FORWARD
 	_yaw = wrapf(_yaw + atan2(-f.x, -f.z), -PI, PI)
 
-func cycle() -> int:
-	view = ((view + 1) % View.size()) as View
-	snap()
-	return view
+static func after(v: int) -> int:
+	return ORDER[(ORDER.find(v) + 1) % ORDER.size()]
+
+func outside() -> bool:
+	return fallen or not (view == View.HOOD or view == View.COCKPIT)
+
+## Distance behind and height of the outside views.
+func _arm() -> Vector2:
+	match view:
+		View.FAR: return Vector2(_want_dist.y, _want_height.y)
+		View.HIGH: return Vector2(_want_dist.y * 0.95, _anchor + _want_dist.y * 0.62)
+		View.SIDE: return Vector2(_want_dist.x * 1.08, lerpf(_anchor, _want_height.x, 0.55))
+	return Vector2(_want_dist.x, _want_height.x)
 
 ## The view follows the finger: right looks right, down looks down from higher up.
 func look_by(units: Vector2) -> void:
-	var inside := not (view == View.CHASE or view == View.FAR or fallen)
+	var inside := not outside()
 	var by := units * LOOK_RATE * (0.6 if inside else 1.0)
 	_look += Vector2(-by.x, by.y)
 	if inside:
@@ -154,7 +165,7 @@ func _process(delta: float) -> void:
 	_push = lerpf(_push, 1.0 if boost and shake_on else 0.0, 1.0 - exp(-dt * (6.0 if boost else 2.5)))
 	var speed: float = absf(car.speed)
 	_settle_look(speed, dt)
-	if view == View.CHASE or view == View.FAR or fallen:
+	if outside():
 		_chase(xf, speed, dt)
 	else:
 		_onboard(xf, speed, dt)
@@ -177,10 +188,11 @@ func _chase(xf: Transform3D, speed: float, dt: float) -> void:
 		heading = _yaw
 	_yaw = lerp_angle(_yaw, heading, 1.0 - exp(-dt * lerpf(4.5, 8.5, smoothstep(0.0, 40.0, speed))))
 	var far_view := view == View.FAR
-	var want := (_want_dist.y if far_view else _want_dist.x) + speed * 0.010 + clampf(-car.accel_g.z, -1.2, 1.2) * 0.28
+	var place := _arm()
+	var want := place.x + speed * 0.010 + clampf(-car.accel_g.z, -1.2, 1.2) * 0.28
 	_dist = lerpf(_dist, want, 1.0 - exp(-dt * 4.0))
-	var height := _want_height.y if far_view else _want_height.x
-	var yaw := _yaw + _look.x + (PI if look_back else 0.0)
+	var height := place.y
+	var yaw := _yaw + _look.x + (PI if look_back else SIDE_TURN if view == View.SIDE else 0.0)
 	var back := Vector3(sin(yaw), 0.0, cos(yaw))
 	var right := Vector3(back.z, 0.0, -back.x)
 	_side = lerpf(_side, clampf(car.steer_angle * 2.2, -1.0, 1.0) * smoothstep(3.0, 20.0, speed), 1.0 - exp(-dt * 2.6))
@@ -208,8 +220,9 @@ func _chase(xf: Transform3D, speed: float, dt: float) -> void:
 	# Slow sway, like a camera car working to keep up. A few centimetres at most.
 	pos += _jitter(buzz, 22.0) + _jitter(0.045 * smoothstep(22.0, 75.0, speed), 1.3)
 	# Turned away, the vehicle itself is the subject instead of the road ahead.
-	var ahead := lerpf(3.0, 0.0, smoothstep(0.1, 0.9, _look.length())) if not look_back else 0.5
-	var aim := anchor - back * ahead + Vector3.UP * (_aim.x if not far_view else _aim.y) + right * _side * 1.5
+	var ahead := lerpf(_want_dist.y * 0.30 if view == View.HIGH else _want_dist.x * 0.22 if view == View.SIDE else 3.0, 0.0, smoothstep(0.1, 0.9, _look.length())) if not look_back else 0.5
+	var along := Vector3(sin(_yaw), 0.0, cos(_yaw)) if view == View.SIDE and not look_back else back # the road ahead stays in the picture
+	var aim := anchor - along * ahead + Vector3.UP * (_aim.x if not far_view else _aim.y) + right * _side * 1.5
 	var roll := _side * 0.018
 	if _chase_lean > 0.0 and shake_on and not fallen:
 		roll += atan2(-xf.basis.x.y, xf.basis.y.y) * _chase_lean * (-1.0 if look_back else 1.0)
