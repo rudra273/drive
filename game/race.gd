@@ -149,7 +149,8 @@ func setup(world: Node3D, route: Line, car: RigidBody3D, visual: Node3D, camera:
 		p.volume_db = -50.0
 		add_child(p)
 		_voices.append(p)
-	_build_arch()
+	if cfg.get("arch", true):
+		_build_arch()
 
 
 func set_tier(t: int) -> void:

@@ -39,6 +39,9 @@ void fragment() {
 	vec4 A = cls_a[ci]; vec4 B = cls_b[ci]; float al = abs(lat);
 	vec4 lm = texture(light_map, map_uv(v_w)); float dist = length(v_w - cam_pos);
 	float indoor = smoothstep(0.75, 0.95, COLOR.a); float dust = min(COLOR.a, 0.5) * 2.0 * (1.0 - indoor); float junc = COLOR.g;
+#ifdef CIRCUIT
+	float bend = smoothstep(0.25, 0.75, dust * (1.0 - junc)); dust = 0.0; // a race track has no dust: worlds/build/circuit.py puts the kerbs in this channel and the racing line in COLOR.b
+#endif
 	v_sun = sun_at(lm.rgb, v_w); if (fleck.z > 0.0) v_sun = flecks(v_sun, sun_of(lm.rgb), v_w, texture(noise_tex, fleck_uv(v_w), 2.5).g); v_sun *= 1.0 - indoor;
 	vec4 nz = texture(noise_tex, v_w.xz * 0.0091); vec4 nf = texture(noise_tex, v_w.xz * 0.095); vec4 nm = texture(noise_tex, v_w.zx * 0.031);
 	float fl = fwidth(lat) + 0.004; float fs = fwidth(s) + 0.004;
@@ -90,15 +93,32 @@ void fragment() {
 		tone = mix(1.0, tone, 0.35); seal = 0.0; inp = 0.0;
 #endif
 #ifdef CIRCUIT
-		col = a.rgb * vec3(0.54, 0.55, 0.575) * B.z;
-		tone = mix(1.0, tone, 0.22); seal = 0.0; inp = 0.0;
+		// fresh, even race asphalt: fine grain, no cracks, no patches
+		float grain = texture(noise_tex, mat2(vec2(0.80, 0.60), vec2(-0.60, 0.80)) * v_w.xz * 0.61).g * 0.5 + texture(noise_tex, mat2(vec2(0.45, -0.89), vec2(0.89, 0.45)) * v_w.xz * 0.37).b * 0.5;
+		col = vec3(0.232, 0.236, 0.248) * mix(0.88, 1.12, grain) * B.z; rough = 0.80; nk = 0.0;
+		tone = mix(1.0, tone, 0.12); seal = 0.0; inp = 0.0;
 #endif
 		col *= tone * mix(0.90, 1.10, nz.r) * mix(0.95, 1.05, nf.r) * (1.0 - 0.38 * seal);
 		// tyre-worn wheel paths in every lane
 		float lw = (hw - 0.45) / A.z; float lx = abs(fract((al + 1e-3) / lw) * lw - lw * 0.5); float wp = exp(-pow((lx - 0.78) / 0.34, 2.0));
 		col *= 1.0 - mix(0.13 * wp * mix(0.5, 1.0, nz.b), 0.05, junc); rough -= 0.07 * wp * (1.0 - junc);
+#ifdef CIRCUIT
+		{ // rubber laid down on the racing line: a wide dark band, two tyre tracks in it, streaks along the way
+			float md0 = (COLOR.r < 0.5 ? COLOR.r : 1.0 - COLOR.r) * 48.0; float on = (1.0 - junc) * smoothstep(0.0, 20.0, md0) * step(0.9, A.y);
+			float d = lat - (COLOR.b * 2.0 - 1.0) * hw; float str = texture(noise_tex, vec2(lat * 0.42, s * 0.0035)).g;
+			float rub = 0.24 * exp(-pow(d / 2.1, 2.0)) + (0.13 + 0.10 * bend) * exp(-pow((abs(d) - 0.80) / 0.26, 2.0)); rub *= mix(0.55, 1.35, str);
+#ifndef LOW
+			float cell2 = floor(s / 34.0); float h1 = hash12(vec2(cell2, 3.1)); float u = fract(s / 34.0); float q = d - (h1 - 0.5) * 3.0 - (u - 0.5) * (h1 - 0.5) * 1.6; // single skid marks
+			rub += step(h1, 0.45) * 0.30 * exp(-pow((abs(q) - 0.80) / 0.13, 2.0)) * smoothstep(0.05, 0.35, u) * smoothstep(0.95, 0.80, u) * mix(0.6, 1.2, str);
+#endif
+			rub = mix(0.13 * step(0.9, A.y), rub, on); col *= 1.0 - rub; rough -= 0.25 * rub;
+		}
+#endif
 		// paint
 		float wear = smoothstep(0.16, 0.40, nf.b * 0.6 + a.g * 0.55 + 0.10);
+#ifdef CIRCUIT
+		wear = mix(0.86, 1.0, nf.b);
+#endif
 		float edge = A.y * stripe(al - (hw - 0.42), 0.075, fl) * mix(1.0, step(0.5, COLOR.b), junc);
 		float md = (COLOR.r < 0.5 ? COLOR.r : 1.0 - COLOR.r) * 48.0; float solid = max(COLOR.b * (1.0 - junc), step(md, 23.5) * smoothstep(18.0, 16.0, md));
 		float dash = clamp((1.5 - abs(mod(s, 9.0) - 4.5)) / fs + 0.5, 0.0, 1.0); float zeb = B.y * step(md, 5.6);
@@ -113,6 +133,16 @@ void fragment() {
 		bool at_b = COLOR.r >= 0.5; bool has = at_b ? fl4 >= 2.0 : mod(fl4, 2.0) >= 1.0; float side = at_b ? lat : -lat; float s0 = B.y > 0.5 ? 5.6 : 0.7;
 		float stopl = has ? band(md, s0, s0 + 0.42, fs) * band(side, 0.25, hw - 0.5, fl) * (1.0 - junc) : 0.0;
 		float zb = B.y * band(md, 1.6, 4.6, fs) * step(al, hw - 0.35) * clamp((0.27 - abs(fract(lat / 1.1) * 1.1 - 0.55)) / fl + 0.5, 0.0, 1.0) * (1.0 - junc);
+#ifdef CIRCUIT
+		edge = step(0.1, A.y) * stripe(al - (hw - 0.16), 0.10, fl) * mix(1.0, step(0.5, COLOR.b), junc); stopl = 0.0;
+		if (ci == 0) { // the main straight: START_S is under the gantry (circuit.py), the boxes are where game/race.gd puts the cars
+			const float START_S = 330.0; float gd = START_S - s; float ln = band(gd, 0.0, 0.6, fs) * step(al, hw - 0.3);
+			float chk = step(0.5, fract((floor(lat / 0.6) + floor(gd / 0.3)) * 0.5)); col = mix(col, vec3(0.03), ln); edge = max(edge, ln * chk);
+			float slot = floor((gd - 1.5) / 7.0); float g1 = gd - 2.0 - slot * 7.0; float on = step(0.0, slot) * step(slot, 9.5); // 7 m between rows, left first
+			float bx = lat - (mod(slot, 2.0) < 0.5 ? -1.0 : 1.0) * hw * 0.5;
+			edge = max(edge, on * max(band(g1, 0.0, 0.16, fs) * step(abs(bx), 1.35), stripe(abs(bx) - 1.27, 0.08, fl) * band(g1, 0.0, 1.5, fs)));
+		}
+#endif
 		col = mix(col, white_col, max(max(edge, stopl), zb) * wear * 0.92); col = mix(col, cc, cl * wear * 0.92); paint = max(max(edge, cl), max(stopl, zb)) * wear;
 		rough = mix(rough - 0.1 * inp, 0.55, paint);
 #ifdef FOREST
@@ -122,7 +152,11 @@ void fragment() {
 		col *= 1.0 - 0.14 * shade; rough -= 0.10 * shade;
 		vec3 grit = mix(verge_col * gr, fl_c, smoothstep(0.1, 1.1, al - hw + (nf.b - 0.5) * 0.9)); col = mix(col, grit, soft); rough = mix(rough, 1.0, soft); nk *= 1.0 - soft; stones = soft * (1.0 - smoothstep(0.3, 1.4, al - hw)); paint *= 1.0 - soft;
 #else
-		float dk = B.w * smoothstep(hw - 1.3, hw + 0.1, al + (nm.g - 0.5) * 1.4) * 0.75; col = mix(col, mac * gfar, max(dk, dust * smoothstep(0.75, 0.25, nm.g)));
+		float dk = B.w * smoothstep(hw - 1.3, hw + 0.1, al + (nm.g - 0.5) * 1.4) * 0.75;
+#ifdef CIRCUIT
+		dk = 0.0;
+#endif
+		col = mix(col, mac * gfar, max(dk, dust * smoothstep(0.75, 0.25, nm.g)));
 #endif
 #ifndef FOREST
 		if (al > hw) {
@@ -136,7 +170,8 @@ void fragment() {
 					vec3 kc = mix(vec3(0.86, 0.85, 0.81), vec3(0.76, 0.10, 0.08), red) * mix(0.88, 1.05, nm.r);
 					kc *= mix(0.76, 1.0, grv) * mix(0.92, 1.04, sin(x / kw * 3.14159));
 					float rub = exp(-pow((x - 0.35) / 0.32, 2.0)) * smoothstep(0.35, 0.75, nz.b) * 0.26;
-					col = kc * (1.0 - rub); rough = 0.62; nk = 0.0;
+					float open = smoothstep(0.45, 0.55, max(bend, junc) + (0.5 - abs(fract(s / 2.4) - 0.5)) * 0.02); // kerbs only where the track bends, green paint on the straights
+					vec3 gp = vec3(0.11, 0.30, 0.13) * mix(0.88, 1.12, nf.g) * mix(0.90, 1.08, nm.r); col = mix(gp, kc * (1.0 - rub), open); rough = mix(0.92, 0.62, open); nk = 0.0;
 				} else if (x < tw) {
 					vec3 turf = vec3(0.11, 0.30, 0.13) * mix(0.88, 1.12, nf.g) * mix(0.90, 1.08, nm.r);
 					float bd = smoothstep(tw - 0.25, tw, x);
@@ -144,6 +179,8 @@ void fragment() {
 				} else {
 					col = mac * gfar * mix(0.92, 1.06, nm.r); rough = 1.0; nk = 0.0;
 				}
+			} else if (A.y > 0.1 && A.w < 0.5) { // pit lane: paved beside the line
+				col = mix(vec3(0.27, 0.275, 0.285) * mix(0.88, 1.10, nm.r), mac * gfar, smoothstep(0.9, 1.6, x)); rough = 0.9; nk = 0.0;
 			} else
 #endif
 			if (B.x > 0.0) { // kerb stone, then paving slabs

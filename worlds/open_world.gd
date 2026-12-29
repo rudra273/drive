@@ -606,7 +606,9 @@ func _make_materials() -> void:
 	var g := {"ground": "ground", "ground_n": "ground_n", "noise_tex": "noise"}
 	for k: String in ["terrain", "terrain_hole", "cliff"]: _mat(k, _sh(k, _tier), g)
 	_mat("road", _sh("road", _tier), {"ground": "ground", "ground_n": "ground_n", "noise_tex": "noise", "asphalt": "asphalt", "asphalt_n": "asphalt_n"})
-	_mat("struct", "struct", {"ground": "ground", "noise_tex": "noise"})
+	_mat("struct", _sh("struct", -1), {"ground": "ground", "noise_tex": "noise"})
+	if _d.info.has("boards"): _mats.struct.set_shader_parameter("board_tex", load(_d.info.boards)) # lettering of the race track's boards
+	if _d.tiles.has("fence"): _mat("fence", "fence", {})
 	var st := PackedVector3Array()
 	for i in 6: st.append(Vector3(inf.strata[i][0], inf.strata[i][1], inf.strata[i][2]) if inf.strata.size() == 6 else Vector3(0.5, 0.48, 0.45) * (0.8 + 0.08 * i))
 	var a := PackedVector4Array(); var b := PackedVector4Array()
@@ -730,7 +732,7 @@ func _build_tiles() -> void:
 			g[int(e.j) * 8 + int(e.i)] = {"mat": mat, "x": int(e.i) * TILE * 3.0 - HALF, "z": int(e.j) * TILE * 3.0 - HALF, "far": n, "near": []}
 		for e: Dictionary in t.near:
 			var k := int(e.j) / 3 * 8 + int(e.i) / 3
-			var n := _inst(e.m, m, Vector3(e.pos[0], e.pos[1], e.pos[2]), mat != "road"); n.visible = false
+			var n := _inst(e.m, m, Vector3(e.pos[0], e.pos[1], e.pos[2]), mat != "road" and mat != "fence"); n.visible = false
 			if not g.has(k): g[k] = {"mat": mat, "x": int(e.i) / 3 * TILE * 3.0 - HALF, "z": int(e.j) / 3 * TILE * 3.0 - HALF, "far": null, "near": []}
 			g[k].near.append(n)
 		if mat == "road" and _d.info.get("join_roads", false): # towns: the 9 near tiles of a far tile in 3 strips, on Low and Medium

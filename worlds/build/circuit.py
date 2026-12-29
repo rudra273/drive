@@ -12,7 +12,7 @@ rs = np.random.RandomState(19)
 w.road_class("gp_main", hw=7.6, walk=0., sh=2.2, r=16., grade=.055, l=65., vd=40., bmax=.03, surface=0, centre='none', edge=1, lanes=2, look=0, rank=5)
 w.road_class("gp", hw=6.6, walk=0., sh=2.2, r=15., grade=.085, l=55., vd=38., bmax=.065, surface=0, centre='none', edge=1, lanes=2, look=0, rank=5)
 w.road_class("club", hw=4.8, walk=0., sh=1.9, r=11., grade=.09, l=40., vd=26., bmax=.05, surface=0, centre='none', edge=1, lanes=1, look=0, rank=3)
-w.road_class("pit", hw=4.2, walk=0., sh=1.6, r=9., grade=.06, l=36., vd=16., bmax=.0, surface=0, centre='white', edge=0, lanes=1, look=0, rank=2)
+w.road_class("pit", hw=4.2, walk=0., sh=1.6, r=9., grade=.06, l=36., vd=16., bmax=.0, surface=0, centre='none', edge=.5, lanes=1, look=0, rank=2)     # edge under .9: white lines, but no kerbs and no racing line
 w.road_class("service", hw=3.4, walk=0., sh=1.6, r=8., grade=.11, l=28., vd=16., bmax=.02, surface=2, centre='none', edge=0, lanes=1, look=1, rank=1)
 for k in ("highway", "avenue", "street", "country", "dirt"):
     del w.net.cls[k]
@@ -152,7 +152,7 @@ ground_col = mix(wild_grass, park_grass, near_trk * 0.85)
 w.paint_ground(ground_col, (.38, .36, .33), rock_at=(.72, 1.02), verge=(.30, .38, .22))
 
 # Paved Paddock Apron between Grandstand Straight (z=-160) and Pit Lane (z=-76), x in [-235..245]
-apron = smoothstep(250., 230., np.abs(X - 5.)) * smoothstep(-158., -144., Z) * smoothstep(-15., -35., Z) * (E > 1.2)
+apron = smoothstep(250., 230., np.abs(X - 5.)) * smoothstep(-158., -144., Z) * smoothstep(-15., -35., Z)
 paddock_col = mix((.27, .275, .285), (.31, .315, .325), smoothstep(.35, .65, f2))
 w.color[:] = mix(w.color, paddock_col, apron)
 
@@ -172,7 +172,7 @@ for tx, tz, tr in TRAP_CENTRES:
 traps *= smoothstep(1.5, 3.2, E) * smoothstep(44., 30., E) * (1.0 - w.rock)
 trap_col = mix((.72, .66, .54), (.65, .59, .48), 0.5 + 0.5 * np.sin((X * 0.6 - Z * 0.8) * 1.4))
 w.color[:] = mix(w.color, trap_col, traps)
-w.gravel[:] = np.clip(np.maximum(w.gravel * 0.35, traps * 0.95), 0, 1)
+w.gravel[:] = np.clip(np.maximum(np.maximum(w.gravel * 0.35, traps * 0.95), apron), 0, 1)      # the paddock is dark hard ground, no grass
 
 # Sandy beach along the southern shoreline
 sandy = smoothstep(3.4, 2.2, H + 0.6 * (f2 - .5)) * (S_land < 110) * (E > 5.0) * (1.0 - w.rock)
@@ -189,19 +189,23 @@ w.surface[(E < 3.5) & (apron <= .5)] = SURF['gravel']
 w.sea(0., deep=(.014, .15, .28), shallow=(.03, .40, .44), shader="island_water")
 
 # ------------------------------------------------------------------ 5. Grandstands, Pit Complex & Occluders
-# Note on build_grandstand orientation: -R faces the track!
-# At yaw=pi: T=(-1,0,0), R=(0,0,-1), so -R = (0,0,+1) (+Z, looking south onto Grandstand Straight at z=-160!)
-STANDS = [
-    (-155., -202., 74., 11., np.pi, 13.5, (.78, .14, .12, 1.)),     # Main Straight West Grandstand (Crimson canopy, faces +Z)
-    (155., -202., 78., 11., np.pi, 13.5, (.12, .32, .68, 1.)),      # Main Straight East Grandstand (Cobalt canopy, faces +Z)
-    (748., -20., 48., 11., -np.pi * 0.48, 12.5, (.84, .56, .10, 1.)), # Turn 1 Stadium Grandstand (Papaya Gold, faces -X onto hairpin)
-    (-632., -275., 46., 10., np.pi * 0.50, 12.0, (.10, .48, .38, 1.)), # Final Hairpin Grandstand (Emerald Teal, faces +X onto hairpin)
-]
-for sx, sz, hx, hz, syaw, sh, _ in STANDS:
-    w.occluder(sx, sz, hx, hz, syaw, sh)
-# Pit Garages building (x=-155..165, z=-116) + Race Control Tower (x=0, z=-116)
-w.occluder(5., -116., 160., 10.5, 0., 8.8)
-w.occluder(-5., -116., 15., 11.5, 0., 22.0)
+RED, BLUE, GOLD, TEAL, WHITE, DARK, STEEL_ = (.70, .10, .09, 1.), (.10, .27, .62, 1.), (.86, .55, .09, 1.), (.07, .42, .36, 1.), (.84, .84, .82, 1.), (.09, .10, .12, 1.), (.30, .32, .35, 1.)
+STANDS = []      # x, z, half length, half depth, yaw, colour, rows of seats. The front (-R) faces the track
+def stand_at(a, b, frac, side, hx, col, rows=10, off=17., hz=8.5):
+    """a stand beside the road a-b. side: 1 right, -1 left, seen from a to b"""
+    e = w.edge(a, b); f = frac if e.a == a else 1 - frac; P, t, _ = w.net.at(e, np.array([f * e.L])); r = rgt(t[0]) * side * (1 if e.a == a else -1); q = P[0, [0, 2]] + r * (e.c['hw'] + off + hz)
+    STANDS.append((q[0], q[1], hx, hz, np.arctan2(-r[0], r[1]), col, rows)); c, n = np.array([r[1], -r[0]]), r
+    clear = min(float(samp(w.Dall.astype(np.float32), *(q + c * u * hx + n * v * hz)[:, None])[0]) for u in (-1, -.5, 0, .5, 1) for v in (-1, 0, 1)); print("stand %s-%s at %.0f %.0f, clear %.0f m" % (a, b, q[0], q[1], clear)); assert clear > 15, "a stand on a road"
+for x_, hx_, c_ in ((-155., 72., RED), (0., 74., WHITE), (155., 72., BLUE)): STANDS.append((x_, -201., hx_, 11., np.pi, c_, 13))      # start and finish straight
+stand_at("P1", "T2", .47, -1, 46., GOLD); stand_at("T8", "P0", .42, 1, 44., TEAL)
+stand_at("T2", "T3", .52, -1, 34., RED); stand_at("T3", "T4", .52, -1, 48., BLUE); stand_at("T7", "T8", .50, -1, 44., GOLD)
+stand_mask = np.zeros((N, N), np.float32)
+for sx, sz, hx, hz, syaw, _, rows in STANDS:
+    w.occluder(sx, sz, hx, hz, syaw, rows * .75 + 4.5)
+    c_, s_ = np.cos(syaw), np.sin(syaw); lx = (X - sx) * c_ + (Z - sz) * s_; lz = -(X - sx) * s_ + (Z - sz) * c_
+    stand_mask = np.maximum(stand_mask, (np.abs(lx) < hx + 10) & (lz > -hz - 26) & (lz < hz + 8))      # no trees in it, none in the view
+w.occluder(5., -116., 156., 10.5, 0., 9.4)      # pit building and race control tower
+w.occluder(-5., -116., 13., 11., 0., 24.)
 
 w.light()
 
@@ -223,6 +227,7 @@ w.pool = np.minimum(w.pool, 1.15)
 
 w.info.update(
     base_layers=[0, 1],
+    boards="res://worlds/circuit/boards.png",
     strata=[[.42, .40, .38], [.32, .30, .29], [.48, .45, .41], [.35, .33, .31], [.52, .46, .40], [.38, .36, .34]],
     tint_rock=[.95, .93, .90],
     strata_h=4.0,
@@ -231,7 +236,7 @@ w.info.update(
     wet=0.45,
     dust=True,
     dust_floor=0.,
-    shaders=dict(terrain="desert_terrain", road="circuit_road", cliff="desert_cliff", backdrop="desert_backdrop"),
+    shaders=dict(terrain="desert_terrain", road="circuit_road", struct="circuit_struct", cliff="desert_cliff", backdrop="desert_backdrop"),
 )
 w.info["tod"].update({
     "0": dict(e=.90, dust=[.00042, 42., .00007, 3.2], dust_col=[.66, .80, .91], dust_sun=[.91, .95, .97], fog=.00012, fogc=[.66, .80, .91], fill=[.73, .84, .88, .38]),
@@ -241,98 +246,145 @@ w.info["tod"].update({
     "4": dict(amb=.52, e=.20, fog=.00055, fogc=[.08, .095, .14], dust=[.0014, 52., .00020, 8.], dust_col=[.12, .14, .20], dust_sun=[.16, .18, .24]),
 })
 
-# ------------------------------------------------------------------ 6. Motorsport Architecture (Grandstands, Pit Building, Start Gantry)
-def build_grandstand(cx, cz, hx, hz, yaw, canopy_col):
-    """Tiered stadium grandstand (-R faces the track)."""
-    c, s = np.cos(yaw), np.sin(yaw)
-    T = np.array([c, 0., s])
-    R = np.array([-s, 0., c])
-    y0 = float(w.ground(cx, cz))
-    ctr = np.array([cx, y0, cz])
-    near, far = MB(), MB()
-    conc_dk = (.52, .51, .49, 1.)
-    conc_lt = (.74, .73, .70, 1.)
-    steel = (.24, .25, .27, 1.)
-    for mb in (near, far):
-        mb.box(ctr + [0, 1.4, 0], T * hx, (0, 2.2, 0), R * hz, conc_dk, uvs=1., uv2=(6, 0))
-        mb.box(ctr + R * (hz - 1.4) + [0, 6.2, 0], T * hx, (0, 5.8, 0), R * 1.4, conc_lt, uvs=1., uv2=(6, 0))
-    for tier in range(5):
-        ty = 2.6 + tier * 1.35
-        tz = -hz + 2.2 + tier * 1.9
-        scol = canopy_col if tier % 2 == 0 else (.86, .86, .84, 1.)
-        near.box(ctr + R * tz + [0, ty, 0], T * (hx - .8), (0, .72, 0), R * 1.05, scol, uvs=1., uv2=(6, 0))
-    far.box(ctr + [0, 5.5, 0], T * (hx - .8), (0, 2.6, 0), R * (hz - 1.8), canopy_col, uvs=1., uv2=(6, 0))
-    for mb in (near, far):
-        mb.box(ctr - R * 0.8 + [0, 12.2, 0], T * (hx + 1.5), (0, .38, 0), R * (hz + 1.8), canopy_col, uvs=1., uv2=(6, 0))
-        mb.box(ctr - R * (hz + 2.2) + [0, 12.45, 0], T * (hx + 1.5), (0, .22, 0), R * .55, (.92, .92, .90, 1.), uvs=1., uv2=(6, 0))
-    n_cols = max(3, int(hx / 18.))
-    for px in np.linspace(-hx + 4., hx - 4., n_cols):
-        for mb in (near, far):
-            mb.box(ctr + T * px + R * (hz - 1.6) + [0, 7.2, 0], T * .42, (0, 5.0, 0), R * .42, steel, uvs=1., uv2=(6, 0))
-            mb.box(ctr + T * px - R * (hz - 1.2) + [0, 7.4, 0], T * .24, (0, 4.8, 0), R * .24, steel, uvs=1., uv2=(6, 0))
-    tile_at = np.floor(np.array([cx, cz]) / 512.) * 512. + 256.
-    w.static('struct', near, tile_at, far)
-    sol = MB()
-    sol.box(ctr + [0, 5.5, 0], T * hx, (0, 6.5, 0), R * hz, conc_dk)
-    w.solid(sol)
+# ------------------------------------------------------------------ 6. Stands, pit building, walls, boards, gantries
+# Surfaces of worlds/shaders/circuit_struct_dust.gdshader (UV2.x)
+CONCR, PANEL, SEATS, BOARD, GLASS = 6, 10, 11, 12, 13
+ODYSSEY, APEX, HILL, PALM, GRANDPRIX, LONGWAY, TYRES, CONTROL = range(8)      # rows of circuit/boards.png
+TEAMS = [(.62, .07, .07), (.05, .20, .50), (.88, .45, .06), (.05, .36, .30), (.78, .78, .77), (.10, .11, .14), (.12, .46, .66), (.50, .60, .10)]
+UP = np.array([0., 1., 0.]); v3 = lambda q, y=0.: np.array([q[0], y, q[1]], float)
+def face(m, c, right, up, col, kind=PANEL, uv=None, glow=0.):
+    """one-sided rectangle, centre c, half vectors as seen by somebody in front of it. uv: (u0, v0, u1, v1) from the top left, else metres"""
+    c, right, up = [np.asarray(q, float) for q in (c, right, up)]
+    if uv is None: uv = (0, 2 * np.linalg.norm(up), 2 * np.linalg.norm(right), 0)
+    m.quad(c - right + up, c + right + up, c + right - up, c - right - up, ((uv[0], uv[1]), (uv[2], uv[1]), (uv[2], uv[3]), (uv[0], uv[3])), tuple(col)[:3] + (1.,), (kind, glow))
+def board(m, c, right, up, word, col, glow=0.): face(m, c, right, up, col, BOARD, (0., word + .02, 1., word + .98), glow)
+def block(ms, c, ax, ay, az, col, kind=PANEL, bottom=False):
+    for m in ms: m.box(c, ax, ay, az, tuple(col)[:3] + (1.,), uvs=1., bottom=bottom, uv2=(kind, 0))
 
-for sx, sz, hx, hz, syaw, _, ccol in STANDS:
-    build_grandstand(sx, sz, hx, hz, syaw, ccol)
+def build_grandstand(cx, cz, hx, hz, yaw, col, rows):
+    """rows of seats with people, side walls, a light roof on columns at the back, boards along the front"""
+    c, s = np.cos(yaw), np.sin(yaw); T = np.array([c, 0., s]); R = np.array([-s, 0., c]); rt = -T      # rt: to the right for somebody looking at the stand
+    g = [float(w.ground(cx + T[0] * u * hx + R[0] * v * hz, cz + T[2] * u * hx + R[2] * v * hz)) for u in (-1, 0, 1) for v in (-1, 0, 1)]
+    o = np.array([cx, max(g), cz]); low = max(g) - min(g) + 1.; near, far = MB(), MB(); RISE = .75; dep = (2 * hz - 4.) / rows; f0 = -hz + 1.2; y0 = 1.7; top = y0 + rows * RISE; roof = top + 3.2
+    nb = max(int(round(2 * hx / 18.)), 2); bw = 2 * hx / nb; alt = tuple(np.array(col[:3]) * .45 + np.array([.80, .80, .78]) * .55)
+    for b in range(nb):
+        m_ = -hx + (b + .5) * bw; hb = bw / 2 - .7; tint = col if b % 2 == 0 else alt; q = o + rt * m_
+        for i in range(rows):
+            z = f0 + i * dep; face(near, q + R * z + UP * (y0 + (i + .5) * RISE), rt * hb, UP * RISE / 2, tint, SEATS, (b * 40., i + 1., b * 40. + 2 * hb, i))
+            face(near, q + R * (z + dep / 2) + UP * (y0 + (i + 1) * RISE), rt * hb, R * dep / 2, (.40, .40, .40), CONCR)
+        slope = R * dep * rows / 2 + UP * RISE * rows / 2; face(far, q + R * (f0 + dep * rows / 2) + UP * (y0 + RISE * rows / 2), rt * hb, slope, tint, SEATS, (b * 40., rows, b * 40. + 2 * hb, 0.))
+        for m in (near, far): board(m, o + rt * m_ - R * (hz + .02) + UP * .95, rt * (hb - .2), UP * .62, (ODYSSEY, APEX, GRANDPRIX, PALM, HILL)[b % 5], col if b % 2 else (.93, .93, .91))
+    for m in (near, far):
+        for b in range(nb + 1):      # stairs between the blocks, a little under the seats
+            x = np.clip(-hx + b * bw, -hx + .35, hx - .35); face(m, o + rt * x + R * (f0 + dep * rows / 2 + .12) + UP * (y0 + RISE * rows / 2 + .02), rt * .7, R * dep * rows / 2 + UP * RISE * rows / 2, (.62, .61, .59), CONCR)
+        face(m, o - R * hz + UP * (y0 - low) / 2, rt * hx, UP * (y0 + low) / 2, (.55, .55, .54), CONCR); face(m, o - R * (hz - .6) + UP * y0, rt * hx, R * .62, (.60, .60, .58), CONCR)
+        zb = f0 + dep * rows + .9
+        for sd in (-1, 1):      # side walls follow the rake
+            P = [o + rt * sd * hx + R * z + UP * y for z, y in ((-hz, -low), (-hz, y0 + .3), (zb, top + .6), (zb, -low))]; UVs = [(z, -y) for z, y in ((0, -low), (0, y0), (2 * hz, top), (2 * hz, -low))]
+            n_ = np.cross(P[3] - P[0], P[1] - P[0]); k = [0, 1, 2, 3] if n_ @ (rt * sd) > 0 else [3, 2, 1, 0]; m.quad(*[P[j] for j in k], tuple(UVs[j] for j in k), tuple(np.array(col[:3]) * .85) + (1.,), (PANEL, 0))
+            m.quad(*[P[j] - rt * sd * .02 for j in k[::-1]], tuple(UVs[j] for j in k[::-1]), (.5, .5, .5, 1.), (PANEL, 0))
+        face(m, o + R * zb + UP * (roof - low) / 2, -rt * hx, UP * (roof + low) / 2, (.80, .80, .78), PANEL); face(m, o + R * (zb - .05) + UP * (top + roof) / 2, rt * hx, UP * (roof - top) / 2, (.30, .31, .33), PANEL)
+        zc = (zb - hz * .75) / 2; rl = (zb + hz * .75) / 2 + .8; m.box(o + R * zc + UP * (roof + .55), rt * (hx + .8), UP * .16 + R * .012, R * rl - UP * .75, (.88, .88, .87, 1.), uvs=1., bottom=True, uv2=(PANEL, 0))
+        face(m, o + R * (zc - rl - .02) + UP * (roof + 1.3), rt * (hx + .8), UP * .5, col, PANEL)
+        for k in range(max(int(hx / 22), 1)): u = (k + .5) / max(int(hx / 22), 1) * 2 - 1; board(m, o + rt * u * hx + R * (zc - rl - .06) + UP * (roof + 1.3), rt * 4., UP * .46, GRANDPRIX if k % 2 else ODYSSEY, col)
+    for x in np.linspace(-hx + .6, hx - .6, nb + 1):
+        z0 = f0 + dep * rows * .62; block((near,), o + rt * x + R * z0 + UP * (roof + y0 + RISE * rows * .62) / 2, rt * .12, UP * (roof - y0 - RISE * rows * .62 + .6) / 2, R * .12, STEEL_)
+        block((near,), o + rt * x + R * zc + UP * (roof + .25), rt * .10, UP * .22, R * (rl - .5) - UP * .70, STEEL_)
+    w.static('struct', near, (cx, cz), far); sol = MB(); sol.box(o + UP * (top - low) / 2, T * hx, UP * (top + low) / 2, R * hz, WHITE); w.solid(sol)
+for q_ in STANDS: build_grandstand(*q_)
+
+def gantry(c, t, half, words, lights=False, col=DARK, solid=True):
+    """steel frame across the road at c (ground), t: driving direction, half: middle of the road to a leg"""
+    T = v3(t); r = rgt(np.asarray(t)); Rr = v3(r); near, glow = MB(), MB(); lo, hi = 6.2, 8.4; sol = MB()
+    for sd in (-1, 1):
+        p = c + Rr * sd * half; y = float(w.ground(p[0], p[2])) - c[1] - .6
+        for u in (-.8, .8): block((near,), p + T * u + UP * (y + hi) / 2, T * .13, UP * (hi - y) / 2, Rr * .13, STEEL_)
+        for k in range(4): block((near,), p + UP * (1.2 + k * 1.7), T * .8, UP * .07, Rr * .07, STEEL_)
+        block((near,), p + UP * (y + .8) / 2, T * 1.2, UP * (.8 - y) / 2, Rr * .5, col); sol.box(p + UP * 3.5, T * 1., UP * 4.4, Rr * .45, WHITE)
+    block((near,), c + UP * (lo + hi) / 2, T * .85, UP * (hi - lo) / 2, Rr * (half + .5), col, bottom=True)
+    n = len(words); bw = 2 * (half - .2) / n
+    for d in (-1, 1):
+        for k, (wd, cl) in enumerate(words): x = -half + .2 + (k + .5) * bw; board(near, c + T * d * .88 + Rr * (-d) * x + UP * (lo + hi) / 2, Rr * (-d) * (bw / 2 - .06), UP * (hi - lo) / 2 * .90, wd, cl)
+    if lights:      # five pairs of red lamps, for those who start
+        for k in range(5):
+            x = (k - 2) * 1.5; block((near,), c - T * .7 + Rr * x + UP * (lo - .62), T * .16, UP * .58, Rr * .42, DARK)
+            for y in (-.34, -.90): glow.box(c - T * .88 + Rr * x + UP * (lo + y), T * .04, UP * .19, Rr * .19, (.95, .10, .07, .15))
+        w.static('prop', glow, c[[0, 2]], glow)
+    w.static('struct', near, c[[0, 2]], near); w.solid(sol)
+def gantry_on(a, b, frac, words, col=DARK):
+    e = w.edge(a, b); P, t, _ = w.net.at(e, np.array([(frac if e.a == a else 1 - frac) * e.L])); gantry(P[0], t[0] * (1 if e.a == a else -1), e.c['hw'] + 5.4, words, col=col)
+START_X = 10.      # 330 m from P0: START_S in worlds/shaders/road.gdshaderinc and `line` in game/worlds.gd belong to it
+gantry(np.array([START_X, 27.5, -160.]), (1., 0.), 13.6, [(APEX, RED), (GRANDPRIX, (.93, .93, .91)), (ODYSSEY, RED)], lights=True)
+gantry_on("T3", "T4", .30, [(PALM, BLUE), (ODYSSEY, (.93, .93, .91))]); gantry_on("T7", "T8", .22, [(TYRES, GOLD), (HILL, DARK)])
 
 def build_pit_complex():
-    """F1 Pit Garages building between Pit Lane (z=-76) and Grandstand Straight (z=-160), plus Race Control Tower, Pit Wall & Start Gantry."""
-    y0 = float(w.ground(5., -116.))
-    near, far = MB(), MB()
-    T = np.array([1., 0., 0.])
-    R = np.array([0., 0., 1.])
-    ctr = np.array([5., y0, -116.])
-    white = (.86, .86, .84, 1.)
-    dark = (.18, .20, .23, 1.)
-    crimson = (.76, .12, .10, 1.)
-    glass = (.14, .22, .30, 1.)
-    for mb in (near, far):
-        mb.box(ctr + [0, 4.2, 0], T * 156., (0, 4.6, 0), R * 10.0, white, uvs=1., uv2=(6, 0))
-        mb.box(ctr + [0, 6.6, 0], T * 158., (0, 1.3, 0), R * 11.2, glass, uvs=1., uv2=(6, 0))
-        mb.box(ctr + [0, 8.3, 0], T * 160., (0, .42, 0), R * 12.0, crimson, uvs=1., uv2=(6, 0))
-    for gx in range(-140, 145, 14):
-        near.box(ctr + [gx, 2.1, 10.05], T * 5.2, (0, 2.1, 0), R * .18, dark, uvs=1., uv2=(6, 0))
-        near.box(ctr + [gx + 7, 2.3, 10.05], T * .45, (0, 2.3, 0), R * .32, white, uvs=1., uv2=(6, 0))
-    tctr = np.array([-5., y0, -116.])
-    for mb in (near, far):
-        mb.box(tctr + [0, 11.0, 0], T * 11., (0, 11.2, 0), R * 9.0, white, uvs=1., uv2=(6, 0))
-        mb.box(tctr + [0, 18.2, -1.2], T * 15.5, (0, 2.4, 0), R * 11.0, glass, uvs=1., uv2=(6, 0))
-        mb.box(tctr + [0, 21.0, -1.2], T * 16.8, (0, .55, 0), R * 12.0, crimson, uvs=1., uv2=(6, 0))
-    # Concrete Pit Wall between Main Straight (z=-160, hw=7.6) and Pit Apron (at z = -146.2, > 12.6 m shoulder check)
-    pw_ctr = np.array([5., y0, -146.2])
-    for mb in (near, far):
-        mb.box(pw_ctr + [0, .55, 0], T * 185., (0, .75, 0), R * .32, (.72, .72, .70, 1.), uvs=1., uv2=(6, 0))
-    near.box(pw_ctr + [0, 1.55, 0], T * 185., (0, .28, 0), R * .12, (.16, .36, .68, 1.), uvs=1., uv2=(6, 0))
-    glow = MB()
-    for gx in range(-140, 145, 28):
-        glow.box(ctr + [gx, 4.35, 10.3], T * 3.8, (0, .14, 0), R * .18, (1.0, .92, .76, .18))
-    glow.box(tctr + [0, 18.2, -12.3], T * 14.5, (0, .45, 0), R * .12, (1.0, .94, .82, .22))
-    # Start / Finish Gantry spanning Grandstand Straight at x = 10, z = -160 (pillars at +-13.4 m, outside 12.6 m shoulder check)
-    gctr = np.array([10., y0, -160.])
-    for sd in (-1, 1):
-        for mb in (near, far):
-            mb.box(gctr + [0, 3.8, sd * 13.4], T * .55, (0, 4.2, 0), R * .55, dark, uvs=1., uv2=(6, 0))
-    for mb in (near, far):
-        mb.box(gctr + [0, 7.6, 0], T * 1.1, (0, .85, 0), R * 14.0, dark, uvs=1., uv2=(6, 0))
-        mb.box(gctr + [0, 7.6, 0], T * 1.16, (0, .62, 0), R * 10.4, crimson, uvs=1., uv2=(6, 0))
-    for lz in (-3.6, -1.8, 0., 1.8, 3.6):
-        glow.box(gctr + [-1.22, 6.95, lz], T * .08, (0, .24, 0), R * .35, (.95, .12, .08, .15))
-
-    tile_at = np.array([0., -128.])
-    w.static('struct', near, tile_at, far)
-    w.static('prop', glow, tile_at, glow)
-    sol = MB()
-    sol.box(ctr + [0, 4.5, 0], T * 156., (0, 5.0, 0), R * 10.0, white)
-    sol.box(pw_ctr + [0, .55, 0], T * 185., (0, .85, 0), R * .35, white)
-    for sd in (-1, 1):
-        sol.box(gctr + [0, 3.8, sd * 13.4], T * .6, (0, 4.2, 0), R * .6, dark)
-    w.solid(sol)
-
+    """garages with a glass storey and a guest terrace between the straight (z = -160) and the pit lane (z = -76), the tower, the pit wall, lorries"""
+    y0 = float(w.ground(5., -116.)); X_ = np.array([1., 0., 0.]); Z_ = np.array([0., 0., 1.]); H0, H1, H2 = 4.7, 5.7, 8.6; D_ = 10.; white = (.88, .88, .86); BAY = 13.
+    for part in range(3):
+        near, far = MB(), MB(); two = (near, far); x0 = -151. + part * 104.; ctr = np.array([x0 + 52., y0, -116.])
+        block(two, ctr + UP * H2 / 2, X_ * 52., UP * H2 / 2, Z_ * (D_ - .1), white); block(two, ctr + UP * (H2 + .25), X_ * 52.2, UP * .25, Z_ * (D_ + 1.6), white, bottom=True)
+        for i in range(8):
+            t = TEAMS[(part * 8 + i) // 2 % 8]; x = x0 + (i + .5) * BAY; p = np.array([x, y0, -116.]); wd = (part * 8 + i) // 2 % 7
+            for d in (1, -1):      # +1: garage doors on the pit lane, -1: the side seen from the straight
+                rt = X_ * d; f = p + Z_ * d * D_
+                for m in two: board(m, f + Z_ * d * .06 + UP * (H0 + H1) / 2, rt * (BAY / 2 - .1), UP * .48, wd, t); face(m, f + Z_ * d * .02 + UP * (H1 + H2) / 2, rt * BAY / 2, UP * (H2 - H1) / 2, (.20, .30, .38), GLASS, (i * 13., 2.9, i * 13. + 13., 0.))
+                if d > 0:
+                    for m in two: face(m, f + Z_ * .02 + UP * 1.95, rt * 5.1, UP * 1.95, (.07, .075, .085))
+                    face(near, f + Z_ * .04 + UP * 3.66, rt * 4.6, UP * .10, (1., .97, .90), PANEL, None, .8); face(near, f + Z_ * .04 + UP * 1.0, rt * 3.4, UP * .85, tuple(np.array(t) * .55)); face(near, f + Z_ * .05 + UP * 2.4, rt * 1.9, UP * .24, t, BOARD, (0., wd + .02, 1., wd + .98))
+                    block((near,), f + rt * (BAY / 2 - .7) + UP * H0 / 2 + Z_ * .2, X_ * .65, UP * H0 / 2, Z_ * .22, white); block((near,), f - rt * (BAY / 2 - .7) + UP * H0 / 2 + Z_ * .2, X_ * .65, UP * H0 / 2, Z_ * .22, t)
+                else:
+                    for m in two: face(m, f - Z_ * .02 + UP * .9, rt * BAY / 2, UP * .9, t); face(m, f - Z_ * .02 + UP * 3.1, rt * (BAY / 2 - .8), UP * .8, (.18, .26, .33), GLASS, (0., 1.6, 11.4, 0.))
+            if not (part == 1 and 2 < i < 6):      # guests on the roof terrace, looking at the track
+                for m in two:
+                    for k in range(2): face(m, p + Z_ * (-D_ + .3 + k * 1.1) + UP * (H2 + .5 + .4 + k * .5), -X_ * (BAY / 2 - .6), UP * .42, white, SEATS, (i * 20. + part, k * 3. + 1., i * 20. + part + 11.8, k * 3.))
+                block((near,), p + Z_ * 1.5 + UP * (H2 + 3.3), X_ * (BAY / 2 - .2), UP * .10, Z_ * 7., white if i % 2 else t, bottom=True)
+                for u in (-5.9, 5.9): block((near,), p + X_ * u + Z_ * -5.2 + UP * (H2 + 1.9), X_ * .06, UP * 1.4, Z_ * .06, STEEL_)
+            face(near, p + Z_ * (-D_ - 1.55) + UP * (H2 + 1.0), -X_ * BAY / 2, UP * .04, STEEL_[:3])
+        w.static('struct', near, (ctr[0], -116.), far)
+    near = MB(); two = (near,); c = np.array([-5., y0, -116.])      # race control
+    block(two, c + UP * 9.2, X_ * 9., UP * 9.2, Z_ * 8., white); block(two, c + UP * 18.6, X_ * 13.4, UP * .35, Z_ * 11.4, white, bottom=True); block(two, c + UP * 23.6, X_ * 13.8, UP * .4, Z_ * 11.8, RED, bottom=True); block(two, c + UP * 21., X_ * 12.4, UP * 2.3, Z_ * 10.4, DARK)
+    for d in (1, -1):
+        face(near, c + Z_ * d * 10.44 + UP * 21.05, X_ * d * 12.4, UP * 2.2, (.18, .28, .36), GLASS, (0., 4.4, 24.8, 0.)); face(near, c + X_ * d * 12.44 + UP * 21.05, -Z_ * d * 10.4, UP * 2.2, (.18, .28, .36), GLASS, (0., 4.4, 20.8, 0.))
+        board(near, c + Z_ * d * 8.05 + UP * 16.6, X_ * d * 8.6, UP * 1.1, CONTROL, RED)
+        for u in (-1, 0, 1): face(near, c + Z_ * d * 8.04 + X_ * u * 5.6 + UP * 12., X_ * d * 1.5, UP * 2.9, (.18, .28, .36), GLASS, (0., 5.8, 3., 0.))
+    block(two, c + UP * 26.5, X_ * .1, UP * 3., Z_ * .1, STEEL_); w.static('struct', near, (-5., -116.), near)
+    sol = MB(); sol.box((5., y0 + 4.4, -116.), X_ * 156., UP * 4.6, Z_ * 10., WHITE)
+    # walls of the straight: pit side and in front of the stands, boards on them, wire fence above
+    for z, d, xa, xb in ((-146.2, -1, -180., 190.), (-174.2, 1, -240., 240.)):
+        n = int((xb - xa) / 40.)
+        for k in range(n):
+            a_, b_ = xa + (xb - xa) * k / n, xa + (xb - xa) * (k + 1) / n; m, fe = MB(), MB(); q = np.array([(a_ + b_) / 2, float(w.ground((a_ + b_) / 2, z)), z]); h = (b_ - a_) / 2; j = int(round(2 * h / 8.))
+            block((m,), q + UP * .35, X_ * h, UP * .85, Z_ * .22, (.80, .80, .79), CONCR)
+            for i in range(j): u = -h + (i + .5) * 2 * h / j; tone = [RED, (.93, .93, .91), BLUE, (.93, .93, .91)][(k * j + i) // 3 % 4]; board(m, q + X_ * u + Z_ * d * .24 + UP * .62, X_ * d * (h / j - .02), UP * .50, ((k * j + i) // 3 * 3 + z.__int__()) % 7, tone)
+            for i in range(10): block((m,), q + X_ * (-h + i * h / 5.) + UP * 2.5, X_ * .04, UP * 1.4, Z_ * .04, STEEL_)
+            fe.quad(*[q + X_ * u * h + UP * y for u, y in ((-1, 3.85), (1, 3.85), (1, 1.2), (-1, 1.2))], ((a_, 2.65), (b_, 2.65), (b_, 0), (a_, 0)), (.50, .52, .55, 1.)); w.static('struct', m, (q[0], z), m); w.static('fence', fe, (q[0], z), fe); sol.box(q + UP * 1.6, X_ * h, UP * 2.2, Z_ * .24, WHITE)
+    # team lorries on the paddock behind the pit lane
+    m = MB()
+    for k, x in enumerate(np.r_[np.arange(-150., -20., 21.), np.arange(38., 160., 21.)]):
+        t = TEAMS[k % 8]; q = np.array([x, float(w.ground(x, -46.)), -46.]); block((m,), q + UP * 2.35, X_ * 6.8, UP * 1.55, Z_ * 1.25, t); block((m,), q + UP * .55, X_ * 6.2, UP * .3, Z_ * 1.0, DARK); block((m,), q + X_ * 8.3 + UP * 1.75, X_ * 1.1, UP * 1.35, Z_ * 1.2, white)
+        for d in (1, -1): board(m, q + Z_ * d * 1.27 + UP * 2.6, X_ * d * 5.6, UP * .75, k % 7, t); face(m, q + X_ * 8.4 + Z_ * d * 1.215 + UP * 2.3, X_ * d * .7, UP * .45, (.12, .15, .19))
+        for u in (-4.8, -3.6, 4.4, 8.4): block((m,), q + X_ * u + UP * .48, X_ * .45, UP * .48, Z_ * 1.22, (.04, .04, .045))
+        sol.box(q + UP * 1.9, X_ * 8.4, UP * 1.9, Z_ * 1.25, WHITE)
+    w.static('struct', m, (5., -46.), m); w.solid(sol)
 build_pit_complex()
+
+def side_boards():
+    """runs of lettered boards beside the track, wherever there is room"""
+    n_run = 0; tri = 0
+    for a, b in (("P1", "T2"), ("T2", "T3"), ("T3", "T4"), ("T4", "T5"), ("T5", "T6"), ("T6", "N0"), ("N0", "T7"), ("T7", "T8"), ("T8", "P0")):
+        e = w.edge(a, b); at = np.arange(e.cut0 + 70., e.L - e.cut1 - 60., 95.)
+        for j, s0 in enumerate(at):
+            sd = 1 if j % 3 == 1 else -1; m, sol = MB(), MB(); word = (j + n_run) % 7; tone = [RED, (.93, .93, .91), BLUE, GOLD, (.93, .93, .91), TEAL][(j + n_run) % 6]
+            P, t, _ = w.net.at(e, s0 + np.arange(5) * 6.1); r = rgt(t) * sd; q = P[:, [0, 2]] + r * (e.c['hw'] + 9.6); y = w.ground(q[:, 0], q[:, 1])
+            if np.abs(y - P[:, 1]).max() > 2.2 or samp(w.Dall.astype(np.float32), q[:, 0], q[:, 1]).min() < e.c['hw'] + 8.6 or samp(stand_mask, q[:, 0], q[:, 1]).max() > .5: continue
+            for i in range(5):
+                T = v3(t[i]); R = v3(r[i]); c = v3(q[i], y[i] + .72)      # seen from the track: the viewer looks along R
+                for d in (-1, 1): rr = np.cross(UP, R * d); board(m, c + R * d * .05, rr * 3.02, UP * .52, word, tone) if d < 0 else face(m, c + R * .05, rr * 3.02, UP * .52, (.35, .36, .38))
+                for u in (-2., 2.): block((m,), c + T * u + R * .12 - UP * .45, T * .05, UP * .62, R * .05, STEEL_)
+                sol.box(c - UP * .3, T * 3.02, UP * .85, R * .10, WHITE)
+            w.static('struct', m, q[2], m); w.solid(sol); n_run += 1; tri += m.k // 2
+    print("side boards: %d runs, %d triangles" % (n_run, tri))
+side_boards()
 
 # ------------------------------------------------------------------ 7. Instanced Trackside Props, Floodlights, Trees & Cover
 def floodlight_mast():
@@ -390,7 +442,7 @@ w.kind("shrub", [V + "shrub_0"], mat="leaf", ranges=((65,), (120,), (180,)), tex
 w.along("flood", classes=("gp_main", "gp"), step=54., off=11.5, side=-1, yaw=-np.pi * 0.5, clear=28.)
 w.along("flood", classes=("club",), step=68., off=5.2, side=1, yaw=np.pi * 0.5, clear=24.)
 w.along("chevron", classes=("gp",), step=26., off=5.8, bend=125., clear=32.)
-w.along("tires", classes=("gp",), step=6.5, off=7.8, bend=105., clear=36.)
+w.along("tires", classes=("gp",), step=2.85, off=7.8, bend=105., clear=36.)
 
 # 150 / 100 / 50 m brake marker boards on the outer (-1 = left for clockwise right-handers, +1 = right for left-handers)
 for a_nd, b_nd, sd in (("P0", "P1", -1), ("T3", "T4", -1), ("N0", "T7", -1), ("T7", "T8", 1)):
@@ -404,7 +456,7 @@ for a_nd, b_nd, sd in (("P0", "P1", -1), ("T3", "T4", -1), ("N0", "T7", -1), ("T
             q_b = P_b[0, [0, 2]] + rgt(d_f) * sd * (ed.c['hw'] + 2.6)
             w.put("brake%d" % nb, q_b[0], q_b[1], np.arctan2(-d_f[0], -d_f[1]), sink=.04)
 
-free = (1.0 - apron) * (1.0 - traps) * (1.0 - sandy) * (1.0 - w.rock) * (1.0 - w.cliff_zone) * (S_land > 35.)
+free = (1.0 - apron) * (1.0 - traps) * (1.0 - sandy) * (1.0 - w.rock) * (1.0 - w.cliff_zone) * (S_land > 35.) * (1.0 - stand_mask)
 groves = smoothstep(.38, .66, f1) * smoothstep(38., 72., D)
 w.scatter("oak", free * (.10 + .34 * groves), step=14., road=32., slope_max=.8, sizes=(.75, 1.25), tilt=.1, sink=.12)
 w.scatter("tree_broad", free * (.06 + .24 * groves), step=16., road=34., slope_max=.8, sizes=(.8, 1.45), tilt=.1, sink=.12)
@@ -418,6 +470,27 @@ w.ground_cover("tufts", V + "grass_1", range=(0, 28, 42), per_m2=.32, cells=(2, 
 
 w.structures()
 w.rails(drop=3.8, classes=("gp", "club"))
+
+# ------------------------------------------------------------------ racing line and kerbs, painted by the road shader
+def racing_line():
+    """the flattest way round inside the edges. Goes into the vertex colours of the loop: b = its place across the road, a (up to .5) = how much the road bends"""
+    names = ["P0", "P1", "T2", "T3", "T4", "T5", "T6", "N0", "T7", "T8"]; pts = []; own = []
+    for i, a in enumerate(names):
+        e = w.edge(a, names[(i + 1) % len(names)]); S_ = np.linspace(0, e.L, int(e.L / 5.) + 1)[:-1] + 2.; S_ = S_ if e.a == a else e.L - S_; P, t, _ = w.net.at(e, S_); sg = 1 if e.a == a else -1; pts.append(np.c_[P[:, [0, 2]], rgt(t) * sg, np.full(len(S_), e.c['hw'] - 1.5)]); own += [(e, q, sg) for q in S_]
+    A = np.vstack(pts); d = np.zeros(len(A)); Q = lambda q: A[:, :2] + A[:, 2:4] * q[:, None]
+    for st in (24, 12, 6, 3, 1):      # coarse steps first, or long bends never settle
+        for _ in range(500): q = Q(d); mid = (np.roll(q, st, 0) + np.roll(q, -st, 0)) / 2; d = np.clip(d + .5 * ((mid - q) * A[:, 2:4]).sum(1), -A[:, 4], A[:, 4])
+    d = gauss_closed(d, 3.); o = {}
+    for (e, q, sg), v in zip(own, d): o.setdefault(e.id, []).append((q, v * sg))
+    return {k: np.array(sorted(v)).T for k, v in o.items()}
+LINE = racing_line(); _attrs = w.net.attrs
+def attrs(e, S_, LT):
+    uv, uv2, c = _attrs(e, S_, LT); c = np.array(c); on = e.c['edge'] and e.c['surface'] == 0; q = np.zeros(len(S_))
+    if e.id in LINE and e in w.net.edges: q = np.interp(S_, *LINE[e.id])
+    g = np.arange(0., e.L + 4., 4.); k = np.convolve(np.pad(np.interp(g, e.s, np.abs(e.k)), 4, mode='edge'), np.ones(9) / 9, 'valid')
+    if on: c[..., 2] = (.5 + q / (2 * e.c['hw']))[:, None]; c[..., 3] = np.where(c[..., 3] > .9, 1., .5 * smoothstep(.0022, .0042, np.interp(S_, g, k))[:, None])
+    return uv, uv2, c
+w.net.attrs = attrs
 
 # ------------------------------------------------------------------ 8. 8 Quick-Travel Landmarks, Backdrop & Bake Output
 w.place_on("Starting Grid", "P0", "P1", .42)
