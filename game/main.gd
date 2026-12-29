@@ -122,6 +122,7 @@ var _route_s := 0.0
 
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
+	OS.delta_smoothing = false # see _set_state
 	get_tree().paused = false
 	DriveInput.register_actions() # events can arrive while the first world still loads
 	for q: Array in [[hud, 1], [touch, 2], [screens, 3]]:
@@ -676,6 +677,9 @@ func _apply_options() -> void:
 func _set_state(s: State) -> void:
 	_flush_chores()
 	state = s
+	# The engine evens out its time steps once it has learnt the screen's beat. The uneven frames of loading would teach it
+	# a wrong one, and the first seconds on the road would move in uneven steps although every picture is on time.
+	OS.delta_smoothing = s != State.LOADING
 	get_tree().paused = s == State.PAUSED or s == State.RESULTS
 	var on_road := s == State.COUNTDOWN or s == State.DRIVING
 	hud.visible = on_road

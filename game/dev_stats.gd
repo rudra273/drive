@@ -8,6 +8,9 @@ var _sum := 0.0
 var _n := 0
 var _worst := 0.0
 var _slow := 0
+var _real_worst := 0.0 ## the same by the clock: the engine evens out the time it hands to _process once it has learnt the screen's beat
+var _real_slow := 0
+var _real_off := 0.0 ## how far the time handed out is from the real one, mean
 
 ## Set by tools/phone_test.sh through user://autopilot.json: {"quality":0-2,"time":0-3,"camera":0-3,"world":id,"spots":n,"hold":seconds,"from":first spot,
 ## "race":true to race for "hold" seconds, "at":name of a place to drive straight ahead from it for "hold" seconds,
@@ -16,6 +19,7 @@ var _slow := 0
 var _auto := {}
 var _spot := -1
 var _spot_t := 0.0
+var _menu_t := 0.0
 var _m: Node
 
 func _ready() -> void:
@@ -33,8 +37,6 @@ func _ready() -> void:
 			_auto = j
 			Settings.use_profile("auto")
 			Settings.set_value("fps", int(_auto.get("fps", 60)))
-			if _auto.has("limit"): # to compare: the limiter exactly there, whatever quality.gd chooses
-				_limit_to.call_deferred(int(_auto.limit))
 			for k: String in ["quality", "time", "camera", "paint"]:
 				Settings.set_value(k, int(_auto.get(k, 0)))
 			Settings.set_value("show_fps", true)
@@ -180,7 +182,12 @@ func _steps() -> void:
 	print("TOUR DONE")
 
 func _tour(dt: float) -> void:
+	if _auto.get("learn", false): # to compare: the engine learns the screen's beat while loading too, as it does by itself
+		OS.delta_smoothing = true
 	if _m.state == 1:
+		_menu_t += dt
+		if _menu_t < float(_auto.get("menu", 0.0)): # seconds to stay in the menu first
+			return
 		# The spots are along the main route, which Free Roam does not follow.
 		if _auto.get("race", false):
 			await _m.start_drive("race")
@@ -258,12 +265,6 @@ func _physics_process(_dt: float) -> void:
 	car.set("throttle", clampf((limit - v) * 0.4, 0.0, 1.0))
 	car.set("brake", clampf((v - limit) * 0.35, 0.0, 1.0))
 
-func _limit_to(fps: int) -> void:
-	while _m.state != 3:
-		await get_tree().process_frame
-	Engine.max_fps = fps
-	print("LIMIT ", fps, " screen ", DisplayServer.screen_get_refresh_rate())
-
 func mark(stage: String) -> void:
 	var now := Time.get_ticks_msec()
 	print("STAGE %-10s +%d ms (total %d)" % [stage, now - _last, now - _t0])
@@ -276,6 +277,11 @@ func _process(dt: float) -> void:
 	_peak = maxf(_peak, (now - _peak_at) / 1000.0)
 	if now - _peak_at > 60000 and _peak_at > 0 and _m.state == 3:
 		print("SLOW %.0f ms at %s in %s, tunnel %.2f, crossing phase %d" % [(now - _peak_at) / 1000.0, car.global_position.snapped(Vector3.ONE), _m.world_id, 1.0 - _m._open, _m.crossing.phase])
+	if _peak_at > 0:
+		var real := (now - _peak_at) / 1000.0
+		_real_worst = maxf(_real_worst, real)
+		_real_slow += int(real > 25.0)
+		_real_off += absf(real - dt * 1000.0)
 	_peak_at = now
 	if not _auto.is_empty() and not _auto.has("steps") and not _auto.has("cross"):
 		_tour(dt)
@@ -286,11 +292,14 @@ func _process(dt: float) -> void:
 		_slow += 1
 	if _sum < 2.0:
 		return
-	print("STATS cap %d fps %.1f worst %.1f ms slow %d tier %d scale %.2f heat %s draws %d tris %d cpu %.1f phys %.2f v %.0f gear %d pos %s" % [
+	print("STATS cap %d fps %.1f worst %.1f ms slow %d tier %d scale %.2f heat %s draws %d tris %d cpu %.1f phys %.2f v %.0f gear %d pos %s real worst %.1f slow %d off %.2f" % [
 		Engine.max_fps, _n / _sum, _worst * 1000.0, _slow, Settings.tier, get_viewport().scaling_3d_scale, _heat(),
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)), int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
 		Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
-		car.linear_velocity.length() * 3.6, int(car.get("gear")), car.global_position.snapped(Vector3.ONE)])
+		car.linear_velocity.length() * 3.6, int(car.get("gear")), car.global_position.snapped(Vector3.ONE), _real_worst, _real_slow, _real_off / _n])
+	_real_worst = 0.0
+	_real_slow = 0
+	_real_off = 0.0
 	_sum = 0.0
 	_n = 0
 	_worst = 0.0

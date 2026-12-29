@@ -101,7 +101,7 @@ func hold(seconds: float) -> void:
 	_n = 0
 
 func _cap() -> void:
-	Engine.max_fps = limiter(target(), DisplayServer.screen_get_refresh_rate())
+	Engine.max_fps = target()
 	_ask_screen(float(target()))
 	_stuck = 0
 
@@ -123,11 +123,6 @@ func _ask_screen(rate: float) -> void:
 		elif v.has_java_method("getChildAt"):
 			for i in int(v.getChildCount()):
 				views.append(v.getChildAt(i))
-
-## What the engine's own limiter is set to. Where the screen already gives the beat, a limiter at the same rate is a second clock beside it:
-## the two drift against each other and frames come late until they happen to fall into step. There it stays just above, out of the way.
-static func limiter(want: int, screen: float) -> int:
-	return want + 4 if absf(screen - want) < 1.5 else want
 
 func target() -> int:
 	return mini(int(Settings.values["fps"]), mini(_limit, 60 if _resting else 999))
