@@ -95,13 +95,13 @@ void fragment() {
 			METALLIC = 0.6;
 		} else {
 			col = vec3(0.021, 0.021, 0.022);
-			col += vec3(0.125, 0.120, 0.112) * scuff(fract(ang), wheel_local.x, blur) * smoothstep(0.345, 0.355, wr);
+			col += vec3(0.062, 0.060, 0.056) * scuff(fract(ang), wheel_local.x, blur) * smoothstep(0.345, 0.355, wr);
 			r = 0.62;
 			float v = (wr - 0.243) / 0.082;
 			if (v > 0.0 && v < 1.0 && abs(wheel_local.x) > 0.13) {
 				float u = fract(-sign(wheel_local.x) * ang * 2.0);
 				float t = textureLod(decal_tex, vec2(u, 1.0 - 0.25 * v), clamp(log2(px * 1000.0), 0.0, 3.5)).r;
-				col = mix(col, band_color * 0.85, mix(t, (0.12 + 0.75 * u * u * smoothstep(1.0, 0.92, u)) * smoothstep(0.5, 0.25, abs(v - 0.5)), blur));
+				col = mix(col, band_color * 0.85, mix(t, (0.21 + 0.375 * u * u * smoothstep(1.0, 0.92, u)) * smoothstep(0.5, 0.25, abs(v - 0.5)), blur));
 			}
 		}
 		dusty = 0.75;

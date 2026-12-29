@@ -34,8 +34,8 @@ void fragment() {
 		float tread = smoothstep(0.350, 0.357, r_rad);
 		ALBEDO = mix(vec3(0.020, 0.020, 0.021), vec3(0.030, 0.029, 0.029), tread);
 		float worn = scuff(fract(ang), opos.x, blur) * tread;
-		ALBEDO += vec3(0.125, 0.120, 0.112) * worn;
-		ROUGHNESS = mix(0.66, 0.52 + 0.25 * worn, tread);
+		ALBEDO += vec3(0.062, 0.060, 0.056) * worn;
+		ROUGHNESS = mix(0.66, 0.52 + 0.12 * worn, tread);
 		SPECULAR = 0.35;
 		float v = (r_rad - 0.243) / 0.082;
 		if (v > 0.0 && v < 1.0 && abs(opos.x) > 0.13) {
@@ -43,7 +43,7 @@ void fragment() {
 			float t = textureLod(decal_tex, vec2(u, 1.0 - 0.25 * v), clamp(log2(px * 1000.0), 0.0, 3.5)).r;
 			// spinning: the lettering smears into two bright arcs with tails, which are seen going round
 			float tail = fract(-sign(opos.x) * ang * 2.0);
-			t = mix(smoothstep(0.3, 0.7, t), (0.12 + 0.75 * tail * tail * smoothstep(1.0, 0.92, tail)) * smoothstep(0.5, 0.25, abs(v - 0.5)), blur);
+			t = mix(smoothstep(0.3, 0.7, t), (0.21 + 0.375 * tail * tail * smoothstep(1.0, 0.92, tail)) * smoothstep(0.5, 0.25, abs(v - 0.5)), blur);
 			ALBEDO = mix(ALBEDO, band_color * 0.85, t);
 			ROUGHNESS = mix(ROUGHNESS, 0.5, t);
 		}
