@@ -1,6 +1,6 @@
 extends SceneTree
 ## Pictures for the menu cards, without any buttons.
-const MODES := [["free", "island", "Palm Beach", 0, 1, "car", "free", 4.0], ["race", "desert", "", 1, 3, "buggy", "race", 9.0], ["trial", "coast", "", 1, 2, "car", "trial", 9.0], ["journeys", "hills", "Hairpin Ghat", 0, 0, "bus", "free", 3.0]]
+const MODES := [["free", "forest", "Lake Jetty", 0, 0, "car", "free", 3.0], ["race", "circuit", "", 0, 0, "formula", "race", 3.4], ["trial", "desert", "Gorge Bridge", 0, 2, "car", "trial", 4.0], ["journeys", "hills", "Hill Town", 0, 0, "bus", "free", 3.0], ["hill_line", "hills", "Hairpin Ghat", 0, 0, "bus", "free", 3.0]]
 const RIDES := {"car": [5.4, 0.95, 0.55, 30.0], "buggy": [6.4, 1.3, 0.85, 30.0], "bike": [3.7, 1.0, 0.72, 30.0], "bus": [14.5, 2.6, 1.6, 30.0], "formula": [5.8, 0.92, 0.48, 30.0]}
 var out := ""
 func _initialize() -> void:

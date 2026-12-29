@@ -33,6 +33,8 @@ func _ready() -> void:
 			_auto = j
 			Settings.use_profile("auto")
 			Settings.set_value("fps", int(_auto.get("fps", 60)))
+			if _auto.has("limit"): # to compare: the limiter exactly there, whatever quality.gd chooses
+				_limit_to.call_deferred(int(_auto.limit))
 			for k: String in ["quality", "time", "camera", "paint"]:
 				Settings.set_value(k, int(_auto.get(k, 0)))
 			Settings.set_value("show_fps", true)
@@ -256,6 +258,12 @@ func _physics_process(_dt: float) -> void:
 	car.set("throttle", clampf((limit - v) * 0.4, 0.0, 1.0))
 	car.set("brake", clampf((v - limit) * 0.35, 0.0, 1.0))
 
+func _limit_to(fps: int) -> void:
+	while _m.state != 3:
+		await get_tree().process_frame
+	Engine.max_fps = fps
+	print("LIMIT ", fps, " screen ", DisplayServer.screen_get_refresh_rate())
+
 func mark(stage: String) -> void:
 	var now := Time.get_ticks_msec()
 	print("STAGE %-10s +%d ms (total %d)" % [stage, now - _last, now - _t0])
@@ -278,8 +286,8 @@ func _process(dt: float) -> void:
 		_slow += 1
 	if _sum < 2.0:
 		return
-	print("STATS fps %.1f worst %.1f ms slow %d tier %d scale %.2f heat %s draws %d tris %d cpu %.1f phys %.2f v %.0f gear %d pos %s" % [
-		_n / _sum, _worst * 1000.0, _slow, Settings.tier, get_viewport().scaling_3d_scale, _heat(),
+	print("STATS cap %d fps %.1f worst %.1f ms slow %d tier %d scale %.2f heat %s draws %d tris %d cpu %.1f phys %.2f v %.0f gear %d pos %s" % [
+		Engine.max_fps, _n / _sum, _worst * 1000.0, _slow, Settings.tier, get_viewport().scaling_3d_scale, _heat(),
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)), int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
 		Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
 		car.linear_velocity.length() * 3.6, int(car.get("gear")), car.global_position.snapped(Vector3.ONE)])
