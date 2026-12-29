@@ -1,10 +1,10 @@
-"""Builds the store icon, launcher icons and store banner from renders made by tests/store_art.gd.
-usage: python3 tools/make_art.py <icon render 1024x1024> <banner render 2048x1000>"""
+"""Builds the store icon, launcher icons and store banner from renders of the game (icon: tests/hero_shots.gd, desert, camera i).
+usage: python3 tools/make_art.py <icon render 1024x1024> <icon brightness, e.g. 1.38> [banner render 2048x1000]"""
 import sys, os
 from PIL import Image, ImageDraw, ImageEnhance, ImageFont, ImageFilter
 os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 def pop(im, sat, con): return ImageEnhance.Contrast(ImageEnhance.Color(im).enhance(sat)).enhance(con)
-art = ImageEnhance.Brightness(pop(Image.open(sys.argv[1]).convert('RGB'), 1.3, 1.12)).enhance(1.12)
+art = ImageEnhance.Brightness(pop(Image.open(sys.argv[1]).convert('RGB'), 1.3, 1.12)).enhance(float(sys.argv[2]))
 L = Image.LANCZOS
 # launchers mask the adaptive icon down to about its middle two thirds
 art.resize((432, 432), L).save('ui/icon/adaptive_bg_432.png')
@@ -13,7 +13,8 @@ m = round(1024 * 66 / 432); mid = art.crop((m, m, 1024 - m, 1024 - m))
 mid.resize((512, 512), L).save('store/icon_512.png')
 mask = Image.new('L', (768, 768), 0); ImageDraw.Draw(mask).rounded_rectangle((0, 0, 767, 767), 160, fill=255)
 r = mid.resize((192, 192), L).convert('RGBA'); r.putalpha(mask.resize((192, 192), L)); r.save('ui/icon/icon_192.png')
-b = pop(Image.open(sys.argv[2]).convert('RGB'), 1.12, 1.05)
+if len(sys.argv) < 4: sys.exit()
+b = pop(Image.open(sys.argv[3]).convert('RGB'), 1.12, 1.05)
 W, H = b.size
 shade = Image.new('L', (W, 1)); shade.putdata([int(150 * max(0, 1 - x / (W * .55)) ** 1.2) for x in range(W)])
 b.paste(Image.new('RGB', b.size, (8, 20, 28)), (0, 0), shade.resize(b.size))
