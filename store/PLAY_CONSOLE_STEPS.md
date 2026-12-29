@@ -5,15 +5,15 @@ Checked against Google's help pages on December 26, 2026. Button names can diffe
 
 **You do these yourself:** sign in, accept terms and declarations, choose and type passwords.
 
-## Where it stands (December 28, 2026)
+## Where it stands (December 30, 2026)
 
-Version 1.0.0 (code 1) went to **Closed testing - Alpha** on December 26, with testers on email lists. 1.1.0 (code 2) is on Play too. Part A is behind you.
+Version 1.0.0 (code 1) went to **Closed testing - Alpha** on December 26, with testers on email lists. 1.1.0 (code 2) and 1.2.0 (code 3) were uploaded too. Part A is behind you.
 
-**To send out 1.2.0 (code 3):**
-- [ ] Run `tools/release.sh builds/play-store-1.2.0/drive-odyssey-1.2.0.aab` with the same upload key as before.
-- [ ] **Test and release > Testing > Closed testing > Alpha > Manage track > Create new release**. Upload `builds/play-store-1.2.0/drive-odyssey-1.2.0.aab` and paste the release notes from `LISTING.md`.
-- [ ] **Store listings**: replace the full description and the 8 screenshots.
-- [ ] Send both for review. Testers get 1.2.0 as an update. They must stay joined: the 14 days count how long at least 12 people have been opted in without a break, not which version they have.
+**To send out 1.3.0 (code 4):**
+- [ ] Run `tools/release.sh builds/play-store-1.3.0/drive-odyssey-1.3.0.aab` with the same upload key as before.
+- [ ] **Test and release > Testing > Closed testing > Alpha > Manage track > Create new release**. Upload `builds/play-store-1.3.0/drive-odyssey-1.3.0.aab` and paste the release notes from `LISTING.md`.
+- [ ] **Store listings**: replace the full description, the app icon, the feature graphic if you like the new one, and the screenshots.
+- [ ] Send both for review. Testers get 1.3.0 as an update. They must stay joined: the 14 days count how long at least 12 people have been opted in without a break, not which version they have.
 - [ ] After the 14 days: Part D, last step, then Part E.
 
 ## What is ready
@@ -22,8 +22,8 @@ Version 1.0.0 (code 1) went to **Closed testing - Alpha** on December 26, with t
 |---|---|---|---|
 | App name | 30 characters max | 13 | Yes |
 | Short description | 80 max | 78 | Yes |
-| Full description | 4,000 max | 2,038 | Yes |
-| Release notes | 500 max | 392 | Yes |
+| Full description | 4,000 max | 2,478 | Yes |
+| Release notes | 500 max | 400 | Yes |
 | Icon | 512 x 512, 32-bit PNG | `icon_512.png` | Yes |
 | Feature graphic | 1024 x 500, no transparency | `feature_graphic_1024x500.png` | Yes |
 | Phone screenshots | 2 to 8, 16:9, up to 8 MB each | 8 new ones at 1920 x 1080, up to 4 MB | Yes (retaken December 28 for version 1.2.0) |
@@ -32,7 +32,7 @@ Version 1.0.0 (code 1) went to **Closed testing - Alpha** on December 26, with t
 | Android version | Must target API 36 | 36 | Yes |
 | Permissions | | Only vibration (checked in the current test APK) | Yes |
 | Download size | 500 MB max for the main part | About 190 MB per phone (from the 1.1.0 test build; check the number Play Console shows) | Yes |
-| App file (`.aab`) | Signed bundle | `builds/play-store-1.2.0/drive-odyssey-1.2.0.aab` | Yes (built December 28) |
+| App file (`.aab`) | Signed bundle | `builds/play-store-1.3.0/drive-odyssey-1.3.0.aab` | Yes (built December 30) |
 
 ## Part A: You can do this now
 
@@ -81,7 +81,7 @@ https://www.rosmox.com/products/drive-odyssey/privacy-policy
 
 | Question is about | Answer | Why |
 |---|---|---|
-| Violence, blood, weapons | No | You only drive. No fighting, weapons or injuries. People appear only as still figures drawn in shop windows |
+| Violence, blood, weapons | No | You only drive. No fighting, weapons or injuries. Cars can bump each other. People wait at bus stops, ride the coach and sit in grandstands; nobody can be hurt |
 | Scary content | No | None |
 | Sexual content or nudity | No | None |
 | Bad language | No | None |
@@ -137,9 +137,10 @@ Go to **Grow users > Store presence > Store listings**.
 ## Part B: Before the final app file
 
 - [x] New steering wheel, pedals and speedometer finished.
-- [ ] You have played 1.2.0 and approve it.
+- [ ] You have played 1.3.0 and approve it.
 - [x] Privacy policy added inside the game: Settings > Privacy.
-- [x] 8 screenshots retaken for 1.2.0. Retake them if the controls change again.
+- [x] 8 screenshots retaken for 1.2.0, and 9 pictures without buttons in `store/screenshots_pictures/`.
+- [ ] Play takes at most 8. Suggested for 1.3.0, in this order: `screenshots_pictures/3_desert_buggy`, `screenshots_pictures/5_grand_prix`, `screenshots/1_night_city`, `screenshots_pictures/7_hill_bus`, `screenshots_pictures/8_snow_car`, `screenshots/4_forest_bike`, `screenshots_pictures/9_country_car`, `screenshots/8_cockpit`.
 
 | # | Shot | Picture description (alt text) |
 |---|---|---|
@@ -157,7 +158,7 @@ Go to **Grow users > Store presence > Store listings**.
 - [ ] In Terminal, in the game folder, run `tools/release.sh`. The first time, you choose the upload key password. Do not share it with anyone, including Claude.
 - [ ] Back up the key file `~/.android/drive-odyssey-upload.keystore` and the password outside this Mac. If you lose the key, Google can reset it, but that causes delay.
 - [ ] Go to **Test and release > Testing > Internal testing** and click **Create new release**.
-- [ ] Upload `builds/play-store-1.2.0/drive-odyssey-1.2.0.aab`. Paste the release notes from `LISTING.md`.
+- [ ] Upload `builds/play-store-1.3.0/drive-odyssey-1.3.0.aab`. Paste the release notes from `LISTING.md`.
 - [ ] Check that the only permission listed is vibration. If you see more, stop and ask.
 - [ ] On the **Testers** tab, add your own Google email. Open the shared link on your phone, install the game and play it.
 
@@ -170,7 +171,7 @@ Organization accounts, and personal accounts made before November 13, 2023, can 
 - [ ] Find 15 to 20 people with Android phones. You need 12, so extra people protect you if some leave.
 - [ ] Go to **Test and release > Testing > Closed testing > Manage track**. Add their Google emails, choose countries, add the app file and send it for review.
 - [ ] Send testers the link. Each person must join and stay joined for **14 days in a row**. Anyone in the internal test must leave it first.
-- [ ] Ask them to play all eight places. Write down their feedback and what you fixed; Google asks about both.
+- [ ] Ask them to play all nine places. Write down their feedback and what you fixed; Google asks about both.
 - [ ] After 14 days, open **Dashboard** and click **Apply for production**. Review usually takes 7 days or less.
 
 ## Part E: Go public
