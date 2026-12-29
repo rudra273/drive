@@ -7,12 +7,14 @@ signal camera_pressed
 signal look_back_changed(on: bool)
 signal reset_pressed
 signal pause_pressed
+## The small map was tapped.
+signal map_pressed
 ## A finger on an empty part of the screen turns the camera: canvas units moved, and when it lands and lifts.
 signal look_moved(by: Vector2)
 signal look_held(on: bool)
 
 const UI := preload("res://ui/apex_ui.gd")
-enum Role { NONE, WHEEL, STEER_BTN, PEDAL, HAND, UP, DOWN, CAMERA, RESET, PAUSE, NITRO, LOOK }
+enum Role { NONE, WHEEL, STEER_BTN, PEDAL, HAND, UP, DOWN, CAMERA, RESET, PAUSE, NITRO, LOOK, MAP }
 const WHEEL_LOCK := 2.1
 const SHEET := preload("res://ui/art/controls.png")
 ## Regions printed by tools/make_controls.py, without the shadow or glow around each part.
@@ -74,6 +76,8 @@ var _reset_r := Rect2()
 var _pause_r := Rect2()
 var _nitro_r := Rect2()
 var _nitro_on := true
+## Where the small map is, set by the HUD.
+var map_rect := Rect2()
 var _cam_t := -1.0
 var _looking := false
 var _tilt := 0.0
@@ -297,6 +301,7 @@ func _role_at(p: Vector2) -> Role:
 	if _nitro_on and p.distance_to(_nitro_r.get_center()) < _nitro_r.size.x * 0.5 + 6.0 * _u: return Role.NITRO
 	if _throttle_r.grow(g).has_point(p) or _brake_r.grow(g).has_point(p): return Role.PEDAL
 	if _hand_r.grow(5.0 * _u).has_point(p): return Role.HAND
+	if map_rect.has_point(p): return Role.MAP
 	if mode == "wheel" and p.distance_to(_wheel_c) < _wheel_r * 1.4: return Role.WHEEL
 	if mode == "buttons" and _left_r.merge(_right_r).grow(g).has_point(p): return Role.STEER_BTN
 	return Role.NONE
@@ -325,6 +330,9 @@ func _lift(id: int) -> void:
 			camera_pressed.emit()
 		_cam_t = -1.0
 	var looked: bool = _fingers[id].role == Role.LOOK
+	# When the finger lifts, and after this event is through: its other half must not land on the page that opens.
+	if _fingers[id].role == Role.MAP and map_rect.grow(30.0).has_point(_fingers[id].pos):
+		(func() -> void: map_pressed.emit()).call_deferred()
 	_fingers.erase(id)
 	if looked and not _looking_around():
 		look_held.emit(false)

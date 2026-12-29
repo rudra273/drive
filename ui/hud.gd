@@ -12,6 +12,9 @@ const ZOOM_FAR := 0.27
 ## Closer in a race, to tell the cars of a pack apart.
 const RACE_ZOOM := 1.8
 
+## The small map has another place or size.
+signal map_moved(r: Rect2)
+
 var car: RigidBody3D
 var timer: RefCounted
 var timing := false
@@ -136,6 +139,10 @@ func _ready() -> void:
 		_frame.move_child(dot, -1) # over the roads
 	_frame.move_child(_open_me, -1) # and the player over everybody
 	_open_me.scale = Vector2.ONE * 1.3
+	var bigger := Layer.new()
+	bigger.painter = func(n: Node2D) -> void: _draw_bigger(n, _frame.size)
+	_frame.add_child(bigger)
+	_frame.resized.connect(bigger.queue_redraw)
 	for l: Label in [_msg, _fps]:
 		l.mouse_filter = MOUSE_FILTER_IGNORE
 		add_child(l)
@@ -210,6 +217,7 @@ func set_journey(j: RefCounted) -> void:
 	_goal_hold = -1.0
 	_aboard_text = ""
 	_goal_dist = ""
+	_guide.mesh = null
 	for n: CanvasItem in [_goal, _guide, _spot]:
 		n.visible = j != null
 	_aboard.visible = j != null and not str(j.status()).is_empty()
@@ -242,11 +250,10 @@ func layout() -> void:
 			_fps.position.y = s.position.y + 216
 		_open_me.position = _frame.size * 0.5
 		_frame.queue_redraw()
-		if journey != null:
+		if journey != null and not panel:
 			# Between the map and the row of buttons, above the messages.
 			_goal.position = s.position + Vector2(_frame.size.x + 12.0, 0.0)
 			_goal_w = clampf(s.end.x - UI.GAUGE.x - (50.0 * 3.0 + 16.0) * UI.dp(get_tree()) - 10.0 - _goal.position.x, 380.0, 640.0)
-			_arrow.position = Vector2(34, 31)
 			_aboard.position = s.position + Vector2(0.0, _frame.size.y + 5.0)
 			_fps.position.y = _aboard.position.y + 34
 	elif _map_pts.size() > 2:
@@ -257,14 +264,24 @@ func layout() -> void:
 		_map_scale = minf(room.x / maxf(box.size.x, 1.0), room.y / maxf(box.size.y, 1.0))
 		_map_off = -box.get_center() * _map_scale + room * 0.5
 		_map.position = corner + Vector2(12, 8)
+	if journey != null and (panel or not _open):
+		# The lap panel takes that room: under it and the map.
+		_goal.position = s.position + Vector2(0.0, 172.0)
+		_goal_w = 520.0
+		_fps.position.y = _goal.position.y + 68
+	_arrow.position = Vector2(34, 31)
+	map_moved.emit(map_rect())
 	for l: Node in get_children():
 		if l is Layer:
 			(l as Layer).queue_redraw()
 
+func map_rect() -> Rect2:
+	return _frame.get_rect() if _open else Rect2(_map.position + Vector2(-12, -8), Vector2(220, 166))
+
 ## Canvas rectangles of what stands along the top, for tests. The message is as wide as `text` makes it.
 func rects(text: String = "Wrong way") -> Dictionary:
 	var panel := timing or race != null
-	var o := {"map": _frame.get_rect() if _open else Rect2(_map.position + Vector2(-12, -8), Vector2(220, 166))}
+	var o := {"map": map_rect()}
 	if panel:
 		o["panel"] = Rect2(_lap.position, Vector2(286, 160))
 	if timing:
@@ -284,7 +301,7 @@ func message(text: String, seconds: float = 2.0, color: Color = UI.TEXT) -> void
 		_msg.reset_size()
 		var wide := _msg.get_combined_minimum_size().x
 		# Under the plate of a journey, whose messages are longer; else in the middle.
-		_msg.position = Vector2(_goal.position.x + (_goal_w - wide) * 0.5 if journey != null else (size.x - wide) * 0.5, 84)
+		_msg.position = Vector2(_goal.position.x + (_goal_w - wide) * 0.5 if journey != null and _open and not (timing or race != null) else (size.x - wide) * 0.5, 84)
 		_msg.show()
 	_msg_t = seconds
 
@@ -343,10 +360,11 @@ func _process(dt: float) -> void:
 			_route.transform = _view
 		if journey != null:
 			_guide.transform = _view
-			_show_goal(xf, dt)
 	else:
 		_me.position = Vector2(xf.origin.x, xf.origin.z) * _map_scale + _map_off
 		_me.rotation = heading
+	if journey != null:
+		_show_goal(xf, dt)
 	if race != null:
 		_move_dots()
 	_slow += dt
@@ -381,8 +399,9 @@ func _show_goal(xf: Transform3D, dt: float) -> void:
 		_goal_seen = j.changed
 		_guide.mesh = j.way
 		_goal.queue_redraw()
-	_spot.visible = j.spot_on
-	if j.spot_on:
+		_map.queue_redraw()
+	_spot.visible = j.spot_on and _open
+	if _spot.visible:
 		# On the edge of the map while it is further away.
 		var room := Rect2(Vector2.ZERO, _frame.size).grow(-15.0)
 		var c := _frame.size * 0.5
@@ -591,3 +610,15 @@ func _draw_map(n: Node2D) -> void:
 	n.draw_polyline(pts, UI.TEXT, 4.5, true)
 	var d := (pts[1] - pts[0]).normalized().orthogonal()
 	n.draw_line(pts[0] - d * 9.0, pts[0] + d * 9.0, UI.ACCENT, 4.0, true)
+	if journey != null and journey.spot_on:
+		var at: Vector2 = (journey.spot as Vector2) * _map_scale + _map_off
+		n.draw_circle(at, 9.0, UI.INK, true, -1.0, true)
+		n.draw_circle(at, 6.5, UI.ACCENT, true, -1.0, true)
+	_draw_bigger(n, Vector2(208, 158))
+
+## Two corners: this can be made bigger with a tap.
+func _draw_bigger(n: CanvasItem, end: Vector2) -> void:
+	for q: Array in [[end - Vector2(12, 12), -1.0], [end - Vector2(28, 28), 1.0]]:
+		var p: Vector2 = q[0]
+		n.draw_polyline(PackedVector2Array([p + Vector2(9.0 * q[1], 0), p, p + Vector2(0, 9.0 * q[1])]), Color(UI.INK, 0.8), 6.0, true)
+		n.draw_polyline(PackedVector2Array([p + Vector2(9.0 * q[1], 0), p, p + Vector2(0, 9.0 * q[1])]), UI.TEXT, 3.0, true)

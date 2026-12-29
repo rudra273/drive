@@ -27,6 +27,8 @@ const Race := preload("res://game/race.gd")
 const RaceLine := preload("res://game/race_line.gd")
 const Journeys := preload("res://game/journeys.gd")
 const Journey := preload("res://game/journey.gd")
+const Trip := preload("res://game/trip.gd")
+const RoadMap := preload("res://ui/road_map.gd")
 const GoalMarker := preload("res://game/goal_marker.gd")
 const Atlas := preload("res://game/atlas.gd")
 const Water := preload("res://game/water.gd")
@@ -114,6 +116,8 @@ var _mode := "free"
 var _race_line: RaceLine ## of the present world
 var _race_kept: Array[Resource] = []
 var _over_t := 0.0
+## The way to a point set on the map, in any mode, or null.
+var trip: Trip
 var _marker := GoalMarker.new()
 var _marker_seen := -1
 var _setting_off := false
@@ -522,7 +526,15 @@ func _enter_world(w: Node3D, entry: Dictionary) -> void:
 		_places = _map.places
 		_show_hud_map()
 	else:
-		_map = {}
+		_places = []
+		var loop: PackedVector2Array = world.minimap_points()
+		loop.append(loop[0])
+		var lines: Array[PackedVector2Array] = [loop]
+		var box := Rect2(loop[0], Vector2.ONE)
+		for p in loop:
+			box = box.expand(p)
+		_map = {"lines": lines, "places": _places, "spots": PackedVector2Array(), "box": box, "route": null,
+			"far": RoadMap.build(lines, Screens.UI.TEXT, Screens.UI.INK)}
 		hud.set_world(world.minimap_points())
 	_show_menus(entry)
 	var names: PackedStringArray = world.time_names()
@@ -532,8 +544,7 @@ func _show_hud_map() -> void:
 	hud.set_world(_map.loop, _map.near, _map.route)
 
 func _show_menus(entry: Dictionary) -> void:
-	if _is_open:
-		screens.world_map().set_world(_map.far, _map.route, _map.box, _map.spots)
+	screens.world_map().set_world(_map.far, _map.route, _map.box, _map.spots)
 	screens.set_world(entry, world.time_names(), _is_open, _map.get("names", PackedStringArray()))
 
 ## The car drives into another world, which stands ready in its own room. change: from the old world's coordinates to the new one's.
@@ -541,6 +552,7 @@ func _show_menus(entry: Dictionary) -> void:
 func cross(room: Stage, w: Node3D, entry: Dictionary, map: Dictionary, time: int, change: Transform3D) -> void:
 	var was_dark: bool = world.is_dark()
 	_flush_chores()
+	clear_point()
 	if journey:
 		journey.leave()
 	_stage = room
@@ -608,6 +620,10 @@ func _wire() -> void:
 	screens.vehicle_picked.connect(select_vehicle)
 	screens.travel_requested.connect(travel)
 	screens.map_opened.connect(_show_on_map)
+	screens.point_picked.connect(set_point)
+	screens.point_cleared.connect(func() -> void:
+		clear_point()
+		_show_on_map(false))
 	screens.atlas_opened.connect(_show_on_atlas)
 	screens.depart_requested.connect(depart)
 	screens.click.connect(func() -> void: audio.ui("ui_tick"))
@@ -617,6 +633,9 @@ func _wire() -> void:
 		src.connect("reset_pressed", reset_to_road)
 		src.connect("look_back_changed", func(on: bool) -> void: camera.look_back = on)
 	touch.pause_pressed.connect(pause)
+	touch.map_pressed.connect(func() -> void: pause("map"))
+	hud.map_moved.connect(func(r: Rect2) -> void: touch.map_rect = r)
+	touch.map_rect = hud.map_rect()
 	touch.look_moved.connect(camera.look_by)
 	touch.look_held.connect(func(on: bool) -> void: camera.look_held = on)
 	timer.lap_started.connect(func() -> void: ghost.begin())
@@ -715,6 +734,7 @@ func start_drive(mode: String) -> void:
 	if world == null or state == State.LOADING:
 		return
 	crossing.cancel()
+	clear_point()
 	var touring: bool = mode == "journey" and journey != null and _is_open
 	if not touring:
 		_end_journey()
@@ -829,12 +849,12 @@ func _race_results() -> void:
 	screens.show_race(rows, record)
 	_set_state(State.RESULTS)
 
-func pause() -> void:
+func pause(page: String = "pause") -> void:
 	if state == State.DRIVING or state == State.COUNTDOWN:
 		_save_journey()
 		_resume_to = state
 		touch.release_all()
-		screens.open("pause")
+		screens.open(page)
 		_set_state(State.PAUSED)
 
 var _resume_to := State.DRIVING
@@ -868,6 +888,8 @@ func reset_to_road() -> void:
 		_road_tick = 0
 		camera.snap()
 		_stuck = 0.0
+		if trip:
+			trip.moved()
 	hud.message("Back on the road", 1.2)
 
 ## Every jump goes through here, so that an open world has the solid things around the new place ready in time.
@@ -885,6 +907,8 @@ func _put_car(t: Transform3D) -> void:
 	_forget_held()
 	if journey:
 		journey.moved()
+	if trip:
+		trip.moved()
 
 ## Spotless again: a new drive, the menu or another world.
 func _wash() -> void:
@@ -907,10 +931,38 @@ func travel(i: int) -> void:
 	resume()
 	hud.message(str(_places[i].name), 2.0)
 
-func _show_on_map() -> void:
+func _show_on_map(whole: bool = true) -> void:
 	var xf := car.global_transform
-	screens.world_map().show_car(Transform2D(atan2(-xf.basis.z.x, xf.basis.z.z), Vector2(xf.origin.x, xf.origin.z)), trial or race != null, roam and journey == null, race.spots() if race else PackedVector2Array())
-	screens.world_map().show_goal(journey.way if journey else null, journey.spot if journey and journey.spot_on else Vector2.INF)
+	screens.world_map().show_car(Transform2D(atan2(-xf.basis.z.x, xf.basis.z.z), Vector2(xf.origin.x, xf.origin.z)), trial or race != null, roam and journey == null, race.spots() if race else PackedVector2Array(), whole)
+	var to: RefCounted = trip if trip else journey
+	screens.world_map().show_goal(to.way if to else null, to.spot if to and to.spot_on else Vector2.INF)
+	screens.set_point("%s, %s" % [trip.title, Hud._far(trip.distance)] if trip else "")
+
+## A point to drive to, set on the map while paused. Any mode: the race, the lap or the journey goes on as before.
+func set_point(at: Vector2) -> void:
+	if state != State.PAUSED:
+		return
+	trip = Trip.new()
+	trip.journey = journey
+	trip.setup(world, _map.lines, _map.places, at, car.global_position, 1.0 if vehicle.id == "buggy" else 2.5)
+	hud.set_journey(trip)
+	_marker.put(trip.spot_3d)
+	_show_on_map(false)
+
+func clear_point() -> void:
+	if trip == null:
+		return
+	trip = null
+	hud.set_journey(journey)
+	_marker.hide()
+	_marker_seen = -1
+
+func _trip_step(dt: float) -> void:
+	trip.step(car.global_position, absf(car.speed), _road, dt)
+	if trip.over:
+		clear_point()
+		hud.message("You are there", 2.6, Screens.UI.ACCENT)
+		audio.ui("ui_ok")
 
 func _show_on_atlas() -> void:
 	screens.travel_map().show_at(world_id, str(vehicle.name), state == State.PAUSED, str(journey.goal().world) if journey else "")
@@ -982,6 +1034,7 @@ func _save_journey() -> void:
 		Settings.set_journey(journey.def.id, journey.save(car))
 
 func _end_journey() -> void:
+	clear_point()
 	if journey == null:
 		return
 	_save_journey()
@@ -996,7 +1049,7 @@ func _end_journey() -> void:
 ## True once it is over and its results are up.
 func _journey_step(dt: float) -> bool:
 	journey.step(car, _road, dt)
-	if journey.changed != _marker_seen:
+	if journey.changed != _marker_seen and trip == null:
 		_marker_seen = journey.changed
 		if journey.here and journey.spot_on:
 			_marker.put(journey.spot_3d)
@@ -1127,6 +1180,8 @@ func _physics_process(dt: float) -> void:
 		return
 	if _can_fall and _get_up(dt):
 		return
+	if trip:
+		_trip_step(dt)
 	if roam:
 		_roam_step(dt)
 		return

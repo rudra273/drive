@@ -14,6 +14,8 @@ signal world_picked(id: String)
 signal vehicle_picked(id: String)
 signal travel_requested(place: int)
 signal map_opened
+signal point_picked(at: Vector2)
+signal point_cleared
 signal atlas_opened
 signal depart_requested(id: String)
 signal journey_picked(id: String, afresh: bool)
@@ -90,6 +92,9 @@ var _touring := false
 var _vehicles: Array[Dictionary] = []
 var _map_title: Button
 var _map_hint: Label
+var _map_from := "pause"
+var _point_box: VBoxContainer
+var _point_text: Label
 var _place_grid: GridContainer
 var _restart_btn: Button
 var _vehicle := {}
@@ -174,6 +179,8 @@ func open(p: String) -> void:
 		_settings_from = page
 	if p == "travel" and page != "travel":
 		_travel_from = page
+	if p == "map" and page != "map":
+		_map_from = page
 	page = p
 	for k: String in _pages:
 		(_pages[k] as Control).visible = k == p
@@ -206,6 +213,10 @@ func go_back() -> bool:
 	if page == "travel":
 		click.emit()
 		open(_travel_from)
+		return true
+	if page == "map" and _map_from != "pause": # opened by a tap on the small map
+		click.emit()
+		resume_requested.emit()
 		return true
 	if page == "worlds" or page == "map" or page == "garage" or page == "journeys":
 		click.emit()
@@ -814,7 +825,7 @@ func _build_pause() -> void:
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 12)
 	v.add_child(grid)
-	_map_btn = _tile("Places", "pin", func() -> void: open("map"))
+	_map_btn = _tile("Map", "pin", func() -> void: open("map"))
 	_restart_btn = _tile("Restart", "again", func() -> void: restart_requested.emit())
 	_finish_btn = _tile("Finish session", "flag", func() -> void: finish_requested.emit())
 	for b: Button in [_map_btn, _tile("Travel map", "route", func() -> void: open("travel")), _restart_btn,
@@ -834,10 +845,9 @@ func set_trial(on: bool, race: bool = false, journey: bool = false) -> void:
 	_touring = journey
 	_finish_btn.visible = on
 	on = on or race
-	_map_btn.visible = _open_world
 	_restart_btn.text = "Back to the last stop" if journey else "Restart race" if race else "Back to the start" if _open_world and not on else "Restart"
-	_place_grid.visible = not on and not journey
-	_map_hint.text = "The marked road leads to the next goal. Quick travel rests during a journey." if journey else ("The marked road is the race route" if race else "The marked road is the Time Trial route") + ". Quick travel works in Free Roam." if on else "Tap a place to go there."
+	_place_grid.visible = _open_world and not on and not journey
+	_map_hint.text = "Tap the map to set a point and drive there." + (" The journey goes on meanwhile." if journey else (" The race goes on: the marked road is its route." if race else " The marked road is the Time Trial route.") if on else " Or press a place to be there at once." if _open_world else "")
 
 # --- full map --------------------------------------------------------------------------------------------
 
@@ -863,12 +873,35 @@ func _build_map() -> void:
 	_place_grid.add_theme_constant_override("h_separation", 10)
 	_place_grid.add_theme_constant_override("v_separation", 10)
 	v.add_child(_place_grid)
+	_point_box = VBoxContainer.new()
+	_point_box.add_theme_constant_override("separation", 10)
+	_point_text = UI.label("", 28, UI.ACCENT, 700)
+	_point_text.clip_text = true
+	_point_box.add_child(_point_text)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	var go := Parts.with_icon(_btn("Drive there", func() -> void: resume_requested.emit(), "Primary", 32, Vector2(352, 84)), "play", 32)
+	row.add_child(go)
+	row.add_child(_btn("Remove", func() -> void: point_cleared.emit(), "", 29, Vector2(192, 84)))
+	_point_box.add_child(row)
+	_point_box.hide()
+	v.add_child(_point_box)
 	_map.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_map.offset_left = 586
-	_map.place_picked.connect(func(i: int) -> void:
+	_map.point_picked.connect(func(at: Vector2) -> void:
 		click.emit()
-		travel_requested.emit(i))
+		point_picked.emit(at))
 	s.add_child(_map)
+	for q: Array in [["+", 1.6, 0], ["-", 1.0 / 1.6, 1]]:
+		var z := _btn(q[0], func() -> void: _map.zoom_by(q[1]), "", 44, Vector2(78, 78))
+		z.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT)
+		z.position = Vector2(-94, 16 + 88 * int(q[2]))
+		_map.add_child(z)
+
+## The point set on the map, "" for none.
+func set_point(text: String) -> void:
+	_point_text.text = text
+	_point_box.visible = not text.is_empty()
 
 func _build_results() -> void:
 	var p := _page("results")

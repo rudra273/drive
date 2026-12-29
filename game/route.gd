@@ -21,6 +21,7 @@ var _arms: Array[PackedInt32Array] = []
 
 ## rough: how many times longer a metre of track counts, 1 for a vehicle that does not mind.
 func setup(lines: Array[PackedVector2Array], world: Node3D, rough: float) -> void:
+	var open := world.has_method("nearest_road") # a closed circuit has the one road
 	for l in lines:
 		if l.size() < 2:
 			l = PackedVector2Array([Vector2.ZERO, Vector2.ZERO])
@@ -30,7 +31,7 @@ func setup(lines: Array[PackedVector2Array], world: Node3D, rough: float) -> voi
 		_lines.append(l)
 		_length.append(sum)
 		var mid := l[l.size() / 2]
-		var r: Dictionary = world.nearest_road(Vector3(mid.x, world.terrain_height(Vector3(mid.x, 0, mid.y)), mid.y))
+		var r: Dictionary = {} if not open else world.nearest_road(Vector3(mid.x, world.terrain_height(Vector3(mid.x, 0, mid.y)), mid.y))
 		_cost.append(sum * (rough if float(r.get("width", 9.0)) < TRACK else 1.0))
 		var e := Vector2i(_node(l[0]), _node(l[l.size() - 1]))
 		_ends.append(e)
