@@ -9,9 +9,12 @@ const Line := preload("res://game/race_line.gd")
 const Driver := preload("res://game/race_driver.gd")
 const Dust := preload("res://game/race_dust.gd")
 const RIVAL := "res://buggy/buggy_rival.tscn"
+const FORMULA_RIVAL := "res://formula/formula_rival.tscn"
 ## Read in the background before the first race.
 const FILES: Array[String] = [RIVAL, "res://buggy/buggy_rival.glb", "res://buggy/buggy_shadow.glb", "res://buggy/shaders/rival.gdshader",
-	"res://buggy/tex_body.png", "res://buggy/tex_wear.png", "res://buggy/tex_digits.png", "res://buggy/tex_contact.png", "res://audio/wav/buggy_3000_on.wav"]
+	"res://buggy/tex_body.png", "res://buggy/tex_wear.png", "res://buggy/tex_digits.png", "res://buggy/tex_contact.png", "res://audio/wav/buggy_3000_on.wav",
+	FORMULA_RIVAL, "res://formula/formula_rival.glb", "res://formula/formula_shadow.glb", "res://formula/shaders/rival.gdshader",
+	"res://formula/tex_contact.png", "res://audio/wav/formula_8000_on.wav"]
 const RIVALS := [3, 4, 5] ## per graphics level
 const SKILL := [0.58, 0.85, 0.95] ## share of the quickest possible speed, per difficulty
 const WAIT := [0.28, 0.06, 0.035] ## how much slower a rival far ahead of the player gets
@@ -64,8 +67,13 @@ var _light_t := 0.0
 var _lit: ShaderMaterial ## of the player: it knows how much light comes back off the ground
 
 
+static func uses_formula_rivals(world: Node3D, visual: Node3D) -> bool:
+	return str(world.get("world_id")) == "circuit" or (visual != null and visual.get_script() != null and str((visual.get_script() as Resource).resource_path).ends_with("formula_visual.gd"))
+
+
 ## Call once it is in the tree. cfg: the world's "race" entry; pace: the vehicle's.
 func setup(world: Node3D, route: Line, car: RigidBody3D, visual: Node3D, camera: Camera3D, effects: Node3D, cfg: Dictionary, pace: Dictionary, level: int, tier: int, loop: AudioStream) -> void:
+	var formula_grid := uses_formula_rivals(world, visual)
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	line = route
 	_car = car
@@ -109,7 +117,12 @@ func setup(world: Node3D, route: Line, car: RigidBody3D, visual: Node3D, camera:
 		d.temper = randf_range(0.15, 0.95)
 		d.react = randf_range(0.12, 0.55)
 		d.wait = d.react
-		d.body = (load(RIVAL) as PackedScene).instantiate() as BuggyRival
+		if formula_grid:
+			d.hub_r = 0.36
+			d.half_l = 2.56
+			d.half_w = 1.00
+			d.mass = 798.0
+		d.body = (load(FORMULA_RIVAL if formula_grid else RIVAL) as PackedScene).instantiate() as Node3D
 		add_child(d.body)
 		d.body.set_look(i)
 		d.body.set_quality(tier)
@@ -351,7 +364,7 @@ func _touch_player(dt: float) -> void:
 		for k in 4:
 			var a := f if k == 0 else r if k == 1 else f2 if k == 2 else r2
 			var d := away.dot(a)
-			var over := _full.x * absf(f.dot(a)) + _full.y * absf(r.dot(a)) + Driver.HALF_L * absf(f2.dot(a)) + Driver.HALF_W * absf(r2.dot(a)) - absf(d)
+			var over := _full.x * absf(f.dot(a)) + _full.y * absf(r.dot(a)) + o.half_l * absf(f2.dot(a)) + o.half_w * absf(r2.dot(a)) - absf(d)
 			if over < pen:
 				pen = over
 				out = a if d >= 0.0 else -a

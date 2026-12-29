@@ -1,0 +1,30 @@
+{
+  "wheelbase": 3.4,
+  "track_front": 1.66,
+  "track_rear": 1.62,
+  "radius_front": 0.36,
+  "radius_rear": 0.36,
+  "length": 5.12,
+  "width": 2.0,
+  "height": 0.98,
+  "tyre_width": 0.38,
+  "width_mirrors": 2.0,
+  "arm_x": 0.26,
+  "front_overhang_z": -2.66,
+  "rear_z": 2.46,
+  "steer_pivot": [
+    0.0,
+    0.555,
+    -0.28
+  ],
+  "steer_axis": [
+    0.0,
+    0.309,
+    0.9511
+  ],
+  "eye": [
+    0.0,
+    0.705,
+    0.13
+  ]
+}

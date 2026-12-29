@@ -1,4 +1,23 @@
 {
+	"circuit": {
+		"exits": [
+			{
+				"id": "north",
+				"to": "city",
+				"to_exit": "west"
+			}
+		],
+		"places": [
+			"Starting Grid",
+			"Pit Lane",
+			"Turn 1 Hairpin",
+			"High-Speed Esses",
+			"Ocean Straight",
+			"Ravine Viaduct",
+			"Stadium Chicane",
+			"Infield Club Loop"
+		]
+	},
 	"city": {
 		"exits": [
 			{
@@ -9,6 +28,11 @@
 			{
 				"id": "south",
 				"to": "island",
+				"to_exit": "north"
+			},
+			{
+				"id": "west",
+				"to": "circuit",
 				"to_exit": "north"
 			}
 		],

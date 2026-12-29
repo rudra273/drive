@@ -3,7 +3,7 @@ Buildings and street furniture are only placement lists here; worlds/city/city_b
 from ow import *
 from owprops import _extrude
 KIT = os.path.join(WORLDS, "kit_city"); PC = json.load(open(os.path.join(KIT, "kit.json")))["pieces"]
-w = World("city", seed=12); rs = np.random.RandomState(77)
+w = World("city", seed=12); w.fixed_places = True; rs = np.random.RandomState(77)
 w.road_class("avenue", hw=7.0, walk=4.6, r=9.); w.road_class("street", hw=4.8, walk=3.6, r=7.5)
 w.road_class("ring", hw=7.6, walk=0., sh=2.4, r=13., grade=.06, l=60., vd=28., bmax=.04, surface=0, centre='double', edge=1, lanes=2, look=0, rank=5)
 w.road_class("circle", hw=5.6, walk=4.2, r=9., grade=.05, centre='none', lanes=1, rank=4)
@@ -39,7 +39,7 @@ line("RW4 RN1", "ring", {"RW4": [(-852, -560), (-850, -690), (-818, -800), (-740
 line("RN3 RE4", "ring", {"RN3": [(700, -870), (850, -850), (926, -780), (950, -660), (950, -540)]}, "Ring Highway"); line("RE4 RE7", "ring", {"RE4": [(954, -170)]}, "Coast Highway"); line("RE7 RE8", "ring", {}, "Coast Highway")
 line("RE8 RS3", "ring", {"RE8": [(946, 430), (925, 540), (850, 620), (720, 642)]}, "Ring Highway"); line("RS3 RS2", "ring", {"RS3": [(220, 646)]}, "Ring Highway"); line("RS2 RS1", "ring", {"RS2": [(-180, 640)]}, "Ring Highway")
 line("RS1 RW8", "ring", {"RS1": [(-560, 642), (-740, 628), (-822, 556), (-846, 440)]}, "Ring Highway"); line("RW8 RW7", "ring", {}, "Ring Highway"); line("RW7 RW4", "ring", {"RW7": [(-856, -170)]}, "Ring Highway")
-w.exit("north", "RN2", (-20, -978), 0., to="forest", to_exit="east", col=(.66, .64, .60, 1.), verge=(.36, .36, .28)); w.exit("south", "RS2", (-20, 748), 180., to="island", to_exit="north", col=(.66, .64, .60, 1.), verge=(.36, .36, .28))
+w.exit("north", "RN2", (-20, -978), 0., to="forest", to_exit="east", col=(.66, .64, .60, 1.), verge=(.36, .36, .28)); w.exit("south", "RS2", (-20, 748), 180., to="island", to_exit="north", col=(.66, .64, .60, 1.), verge=(.36, .36, .28)); w.exit("west", "RW4", (-958, -400), 270., to="circuit", to_exit="north", col=(.66, .64, .60, 1.), verge=(.36, .36, .28))
 # ------------------------------------------------------------------ 2. ground before roads: a river plain that rises gently to the north and west
 SEA = 0.
 def base(x, z): return 6.2 + 7.5 * smoothstep(20, -900, z) + 2.5 * smoothstep(-250, -900, x) + 1.2 * smoothstep(330, 700, z) + .5 * noise(x / 330., z / 330., 3)

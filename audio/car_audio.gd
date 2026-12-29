@@ -121,9 +121,9 @@ func _looped(n: String) -> AudioStreamWAV:
 	s.loop_end = int(round(s.get_length() * s.mix_rate)) - GUARD
 	return s
 
-## One steady engine loop for the rivals of a race, authored at 3000 rpm.
-func rival_loop() -> AudioStream:
-	return _looped("buggy_3000_on")
+## One steady engine loop for the rivals of a race, authored at 3000 rpm (or 8000 rpm for Formula GP).
+func rival_loop(formula: bool = false) -> AudioStream:
+	return _looped("formula_8000_on" if formula else "buggy_3000_on")
 
 func _add(p: AudioStreamPlayer, s: AudioStream, bus: String, db: float) -> void:
 	p.stream = s

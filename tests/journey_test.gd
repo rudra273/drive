@@ -226,7 +226,7 @@ func _t_journeys() -> void:
 	var J: GDScript = load("res://game/journeys.gd")
 	var ids: Array = J.list().map(func(j: Dictionary) -> String: return j.id)
 	print("  offered: ", ids)
-	ok(ids == ["hill_line", "viewpoints", "long_way"], "the three journeys can be driven in this build")
+	ok(ids == ["hill_line", "viewpoints", "long_way", "race_day"], "the four journeys can be driven in this build")
 	var part: Dictionary = {"id": "t1", "name": "T1", "vehicles": ["bus"], "kind": "bus", "start": ["country", "Village Square"], "goals": [["country", "Village Square"], ["nowhere", "X"], ["country", "Beacon Hill"]]}
 	var short := part.duplicate(true)
 	short.merge({"id": "t2", "skip_missing": true}, true)
@@ -242,7 +242,7 @@ func _t_journeys() -> void:
 	main.screens.open("journeys")
 	var list: Control = main.screens.journey_list()
 	await _frames(2)
-	ok(list._row.get_child_count() == 3 and root.get_visible_rect().encloses(list.get_global_rect()) and list._row.get_combined_minimum_size().y <= list.size.y + 1.0, "the page shows them and fits")
+	ok(list._row.get_child_count() == 4 and root.get_visible_rect().encloses(list.get_global_rect()) and list._row.get_combined_minimum_size().y <= list.size.y + 1.0, "the page shows them and fits")
 	# the bus route: other vehicle and other world than the present ones
 	(list._row.get_node("hill_line").find_child("Go", true, false) as Button).pressed.emit()
 	ok(await _until(func() -> bool: return main.state == 3, 90.0), "sets off")

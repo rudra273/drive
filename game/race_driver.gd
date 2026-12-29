@@ -20,7 +20,8 @@ const WX: Array[float] = [-TRACK, TRACK, -TRACK, TRACK]
 const WZ: Array[float] = [-AXLE, -AXLE, AXLE, AXLE]
 
 var line: Line
-var body: BuggyRival ## null for the player's stand-in
+var body: Node3D ## null for the player's stand-in
+var hub_r := HUB
 var id := 0
 var name := ""
 # --- place
@@ -348,4 +349,4 @@ var _climb := 0.0
 
 
 func _hub(d: float) -> float:
-	return HUB + clampf(d - _y, -0.17, 0.17)
+	return hub_r + clampf(d - _y, -0.17, 0.17)

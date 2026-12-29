@@ -12,7 +12,7 @@ def ridge(f,o,s,x=X,y=Y):
     for k in range(o): n=np.clip(1-np.abs(noise(f*2**k,s+k,x,y))*1.25,0,1)**2.0; t=t+n*w*a; w=np.clip(n*1.6,0,1); a*=.5
     return t/1.7
 st=lambda a,b,x:(lambda t:t*t*(3-2*t))(np.clip((x-a)/(b-a),0,1)); mix=lambda a,b,t:a*(1-t)+b*t; C=lambda *c:np.array(c,float)/255
-R=[("snow",.40,.25,.02),("desert",.34,.72,.02),("hills",.88,.50,0),("country",.84,.84,-.01),("forest",1.13,.23,.01),("coast",1.30,.70,-.01),("city",1.86,.40,.03),("new_north",1.56,.17,-.02),("new_south",1.66,.73,-.02),("island",2.04,.86,0)]
+R=[("snow",.40,.25,.02),("desert",.34,.72,.02),("hills",.88,.50,0),("country",.84,.84,-.01),("forest",1.13,.23,.01),("coast",1.30,.70,-.01),("city",1.86,.40,.03),("new_north",1.56,.17,-.02),("circuit",1.66,.73,-.02),("island",2.04,.86,0)]
 wx=fbm(3.2,5,11)*.12; wy=fbm(3.2,5,31)*.12; Q=np.stack([np.hypot(X+wx-a,(Y+wy-b)*1.06)-c for _,a,b,c in R])
 # land: a wide, ragged continent, bays, and an island apart
 n=fbm(2.3,8,51)*1.15
@@ -26,10 +26,10 @@ rid=Q.argmin(0); srt=np.sort(Q,0); edge=srt[1]-srt[0]; eg=np.hypot(np.gradient(e
 # heights of each kind of land, then one relief
 fine=fbm(30,4,71); mid=fbm(9,5,81); rs=ridge(7,6,91,X+wx*.12,Y+wy*.12); rh=ridge(9,5,101,X+wx*.12,Y+wy*.12); mesa=fbm(7,5,111); ms=st(.02,.06,mesa)*.5+st(.17,.21,mesa)*.5
 dune=np.sin((X*.8+Y*1.5+fbm(5,4,121)*.16)*300)*.5+.5
-hh=dict(snow=.06+rs*.17,desert=.05+ms*.075+dune*.0016*(1-ms)+fine*.002,hills=.05+rh*.105,country=.035+mid*.012,forest=.05+rh*.045+mid*.015,coast=.05+rh*.085,city=.02+mid*.01,new_north=.06+rh*.085,new_south=.045+mid*.012+rh*.035,island=.02+  .13*np.exp(-(np.hypot(X-2.05,Y-.845)/.040)**1.3)-.05*np.exp(-(np.hypot(X-2.05,Y-.845)/.011)**2)+rh*.03)
+hh=dict(snow=.06+rs*.17,desert=.05+ms*.075+dune*.0016*(1-ms)+fine*.002,hills=.05+rh*.105,country=.035+mid*.012,forest=.05+rh*.045+mid*.015,coast=.05+rh*.085,city=.02+mid*.01,new_north=.06+rh*.085,circuit=.042+mid*.012+rh*.035,island=.02+  .13*np.exp(-(np.hypot(X-2.05,Y-.845)/.040)**1.3)-.05*np.exp(-(np.hypot(X-2.05,Y-.845)/.011)**2)+rh*.03)
 h=sum(w[k]*hh[R[k][0]] for k in range(10)); shore=st(0,.035,land); h=h*shore
 tree=noise(150,131)*.6+noise(290,132)*.4; tm=st(-.25,.15,tree)                                   # tree crowns
-wood=w[4]*st(-.45,-.1,mid+.25)+w[5]*st(.0,.25,mid)*.8+w[2]*st(.1,.35,mid)*.7+w[9]*.85+w[3]*st(.30,.42,mid)*.8+w[7]*0
+wood=w[4]*st(-.45,-.1,mid+.25)+w[5]*st(.0,.25,mid)*.8+w[2]*st(.1,.35,mid)*.7+w[9]*.85+w[3]*st(.30,.42,mid)*.8+w[8]*st(.18,.42,mid)*.45
 h=h+tm*wood*.0030
 gx=np.gradient(h,axis=1)*H; gy=np.gradient(h,axis=0)*H; nz=1/np.sqrt(1+(gx*1.0)**2+(gy*1.0)**2); L=C(-120,-140,190)*1.; L/=np.linalg.norm(L); sn_=w[0]; sh=np.clip((-gx*L[0]-gy*L[1]+L[2])*nz,0,1)/L[2]; blur=lambda a,n:__import__('functools').reduce(lambda q,_:(np.roll(q,n,0)+np.roll(q,-n,0)+np.roll(q,n,1)+np.roll(q,-n,1)+q*2)/6,range(6),a); occ=np.clip(1-(blur(h,6)-h)*9,.66,1.14)
 S1=lambda a:a[...,None]; slope=1-nz
@@ -43,7 +43,12 @@ fu=X*25+fbm(4,3,141)*1.0; fv=Y*31+fbm(4,3,151)*1.0+np.floor(fu)*.37; a_,b_=np.fl
 pal=np.array([C(136,168,74),C(168,184,88),C(206,190,104),C(112,150,64),C(186,170,96)]); f=pal[(rr[...,0]*5).astype(int)]*(.94+.12*rr[...,1:2]); f=f*(1+.05*np.sin((X*np.cos(rr[...,2]*6)+Y*np.sin(rr[...,2]*6))*900)[...,None]); col['country']=mix(f,C(70,100,44),S1(st(.0024,.0010,hed)))
 col['forest']=mix(C(96,112,58),C(120,124,74),S1(st(0,.4,mid))); rv=np.abs(Y-.25-.05*np.sin(X*9)-fbm(7,3,161)*.03); river=st(.0042,.002,rv)*st(.93,.97,X)*st(1.30,1.22,X); lk2=st(.004,-.004,np.hypot((X-1.03)/1.5,Y-.27)-.020+n*.01); col['forest']=mix(col['forest'],C(58,108,128),S1(np.maximum(river,lk2)))
 col['coast']=mix(C(126,154,76),C(136,130,112),S1(st(.12,.3,slope)*.8))
-col['new_north']=mix(C(158,158,138),C(128,126,116),S1(st(.1,.3,slope))); col['new_south']=mix(C(168,164,134),C(146,146,118),S1(st(-.2,.3,mid)))
+col['new_north']=mix(C(158,158,138),C(128,126,116),S1(st(.1,.3,slope)))
+# Grand Prix coastal autodrome: manicured parkland green + miniature GP circuit asphalt ribbon & red/white kerbs
+ca_=np.arctan2(Y-.705,(X-1.645)/.95); cr_=np.hypot((X-1.645)/.95,Y-.705); trk_r=.062+.014*np.cos(2*ca_-.4)+.008*np.sin(3*ca_+.7)-.012*np.exp(-((ca_+1.5)/.45)**2)
+trk=st(.0042,.0018,np.abs(cr_-trk_r))*(land>.018); pad_=st(.018,.006,np.hypot((X-1.645)/1.6,Y-.685))*(land>.018)
+c_gr=mix(C(104,148,68),C(134,162,84),S1(st(-.15,.3,mid))); c_gr=mix(c_gr,C(132,126,108),S1(st(.14,.32,slope)*.75))
+col['circuit']=mix(mix(c_gr,C(74,78,84),S1(pad_*.65)),C(54,56,62),S1(trk*.92))
 col['city']=mix(C(120,122,118),C(136,138,124),S1(st(-.2,.3,mid))); col['island']=mix(C(92,146,62),C(92,76,66),S1(st(.10,.15,h)))
 A=sum(S1(w[k])*col[R[k][0]] for k in range(10)); lo=S1(np.maximum(river,lk2)*w[4]); tc=mix(C(38,70,34),C(74,108,48),S1(tm))*(.9+.25*S1(noise(300,133))); tc=mix(tc,mix(C(30,92,40),C(92,152,58),S1(tm)),S1(w[9])); A=mix(A,tc,S1(wood*st(-.5,-.1,tree+wood*.3))*(1-lo)*S1(st(.17,.12,h)))
 A=mix(C(238,220,170),A,S1(np.clip(st(.004,.013,land+n*.006)+w[0]*.8,0,1)))                      # beaches
@@ -51,13 +56,13 @@ lt=np.clip(.36+.66*sh,.34,1.42)*occ; A=A*(1+(S1(lt)-1)*S1(1-.28*w[0]))*mix(C(255
 # sea
 dp=st(0,-.16,land+n*.02); sea=mix(mix(C(92,196,196),C(34,128,162),S1(st(0,.35,dp))),C(14,62,104),S1(st(.3,1,dp))); sea=sea*(1+.035*S1(fbm(60,3,171))); sea=mix(sea,C(214,236,240),S1(st(.0055,.0015,np.abs(land+.004+noise(70,181)*.003))*.55)); A=np.where(S1(land>0),A,sea)
 # borders like countries
-bd=(land>.004)&(main>=isl)&(main>=small); ln=st(.0034,.0016,edge)*bd; dash=(np.sin((X+Y*.6)*330)>-.35); A=mix(A,C(255,255,255),S1(ln*.72*np.where((rid==7)|(rid==8),dash,1)))
+bd=(land>.004)&(main>=isl)&(main>=small); ln=st(.0034,.0016,edge)*bd; dash=(np.sin((X+Y*.6)*330)>-.35); A=mix(A,C(255,255,255),S1(ln*.72*np.where(rid==7,dash,1)))
 # evening comes from the right: warm light, then night with the lamps of the city
 t=X+(Y-.5)*.16+fbm(1.5,3,191)*.03; night=st(1.54,1.86,t)*(1-.45*np.exp(-(np.hypot(X-2.02,Y-.86)/.17)**4)); dusk=np.exp(-((t-1.55)/.13)**2); A=A*mix(C(255,255,255),C(255,176,120),S1(dusk*.62)); lum=A@[.3,.6,.1]; A=mix(A,(A*.4+S1(lum)*.6)*C(66,92,160)*1.15+C(3,6,16),S1(night))
 u=(X-1.86)*np.cos(.12)+(Y-.40)*np.sin(.12); v=-(X-1.86)*np.sin(.12)+(Y-.40)*np.cos(.12); dens=np.clip(np.exp(-(np.hypot(u/1.25,v)/.125)**2.4)+fbm(9,4,241)*.35*np.exp(-(np.hypot(u/1.3,v)/.17)**2),0,1)*(land>.008); 
 def road(c,p,wd): q=np.abs((c/p)%1-.5)*p; return st(p/2-wd,p/2-wd*.3,q)
 gl=np.maximum(road(u+fbm(6,2,261)*.012,.0125,.0014),road(v+fbm(6,2,271)*.012,.0105,.0014)); av=np.maximum(road(u+fbm(6,2,261)*.012,.0625,.0024),road(v+fbm(6,2,271)*.012,.0630,.0024)); ring=st(.0026,.0010,np.abs(np.hypot(u/1.30,v)-.135+fbm(5,3,251)*.035)); win=st(.45,.8,noise(330,201))*(1-gl)
-blk=st(-.35,.35,noise(26,281)); lamp=(gl*(.18+.42*blk)+av*.85+win*(.25+.75*blk)*st(.10,.6,dens))*st(.10,.55,dens)+ring*.45*(land>.01)+st(.72,.86,noise(120,211))*st(.02,.12,dens)*.6; vil=st(.80,.93,noise(85,221))*st(.2,.5,fbm(5,3,231)+.15)*(land>.01)*(rid!=7)*(rid!=8)*.8; lamp=(lamp+vil)*night
+blk=st(-.35,.35,noise(26,281)); lamp=(gl*(.18+.42*blk)+av*.85+win*(.25+.75*blk)*st(.10,.6,dens))*st(.10,.55,dens)+ring*.45*(land>.01)+st(.72,.86,noise(120,211))*st(.02,.12,dens)*.6; gp_lit=(trk*.55+pad_*.5)*w[8]; vil=st(.80,.93,noise(85,221))*st(.2,.5,fbm(5,3,231)+.15)*(land>.01)*(rid!=7)*(rid!=8)*.8; lamp=(lamp+vil)*night+gp_lit*st(1.42,1.68,t)*.75
 glow=blur(blur(lamp,3),10); A=A+S1(lamp)*C(255,190,92)*1.15+S1(glow)*C(255,138,52)*1.25
 A=A*S1(1-.22*st(.75,1.25,np.hypot((X-1.11)/1.11,(Y-.5)/.62))); (np.clip(A,0,1)*255+.5).astype(np.uint8).tofile(D+'/land.raw')
 out=np.where(land>0,rid,255).astype(np.uint8); out[(small>main)&(small>isl)]=255; cells=np.zeros((1350,1200),np.uint8); half=out[::2,::2]

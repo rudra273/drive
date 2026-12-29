@@ -17,11 +17,11 @@ const SHAPE := Vector2(2400, 1080)
 const REGIONS: Array[Dictionary] = [
 	{"id": "snow", "at": Vector2(0.42, 0.24)}, {"id": "desert", "at": Vector2(0.32, 0.66)}, {"id": "hills", "at": Vector2(0.84, 0.44)},
 	{"id": "country", "at": Vector2(0.87, 0.69)}, {"id": "forest", "at": Vector2(1.14, 0.19)}, {"id": "coast", "at": Vector2(1.30, 0.68)},
-	{"id": "city", "at": Vector2(1.86, 0.40)}, {"id": "", "at": Vector2(1.55, 0.20)}, {"id": "", "at": Vector2(1.64, 0.70)}, {"id": "island", "at": Vector2(2.04, 0.84)}]
+	{"id": "city", "at": Vector2(1.86, 0.40)}, {"id": "", "at": Vector2(1.55, 0.20)}, {"id": "circuit", "at": Vector2(1.66, 0.77)}, {"id": "island", "at": Vector2(2.04, 0.84)}]
 ## Places in the sea for more worlds than there are lands.
 const SPARE: Array[Vector2] = [Vector2(0.68, 0.62), Vector2(1.46, 0.92), Vector2(0.80, 0.08), Vector2(1.42, 0.40)]
 ## Which way a road bends between two worlds, else it is straight.
-const BENDS := {"country-desert": Vector2(0.58, 0.82), "country-hills": Vector2(0.77, 0.59), "hills-snow": Vector2(0.66, 0.31), "forest-snow": Vector2(0.80, 0.29), "city-forest": Vector2(1.52, 0.25), "city-island": Vector2(2.05, 0.62)}
+const BENDS := {"country-desert": Vector2(0.58, 0.82), "country-hills": Vector2(0.77, 0.59), "hills-snow": Vector2(0.66, 0.31), "forest-snow": Vector2(0.80, 0.29), "city-forest": Vector2(1.52, 0.25), "city-island": Vector2(2.05, 0.62), "circuit-city": Vector2(1.73, 0.56)}
 const NAME_SIZE := 27
 const PIN := 9.0
 

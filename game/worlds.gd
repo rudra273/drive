@@ -8,7 +8,7 @@ const COAST := {"id": "coast", "name": "Coast Circuit", "blurb": "A closed mount
 
 ## Worlds with a Race, and what is special about it: laps (else as many as fill about four minutes) and line, the start and finish in m along
 ## the main route (else the straightest place near the world's own start). A "race" field in the world's registry entry takes precedence.
-const RACES := {"desert": {}, "coast": {}, "city": {}, "snow": {}, "island": {}, "country": {}, "hills": {}, "forest": {}}
+const RACES := {"desert": {}, "coast": {}, "city": {}, "snow": {}, "island": {}, "country": {}, "hills": {}, "forest": {}, "circuit": {}}
 
 ## Entries added by tests.
 static var extra: Array[Dictionary] = []

@@ -69,6 +69,13 @@ const LIST: Array[Dictionary] = [
 		"camera": {"dist": [6.6, 9.0], "height": [2.7, 3.4], "anchor": 1.25, "aim": [0.2, 0.0], "lean": 0.7, "show": 1.15, "show_height": 0.2},
 		"sound": {"engine": "buggy", "bands": [800, 1800, 3000, 4300, 5700], "ref": 3000.0, "loud": [800.0, 6000.0], "pops": 3600.0, "shift": 0.9},
 		"fx": {"tread": 0.17, "puff": 1.35}},
+	{"id": "formula", "name": "Formula GP", "blurb": "Open wheels, full wings and 13,500 revs. The faster you go, the harder it grips.",
+		"scene": "res://vehicle/vehicle.tscn", "spec": "res://formula/formula_spec.gd", "visual": "res://formula/formula_visual.tscn", "dims": "res://formula/formula_dims.json",
+		"models": "res://formula/formula_%s.glb", "cockpit": "res://formula/formula_cockpit.glb", "race": {"top": 68.0, "grip": 12.2, "brake": 9.8, "acc": 6.4},
+		"facts": [["Top speed", 361, "km/h", 1.0], ["0 to 100 km/h", 2.8, "s", 1.0], ["Power", 854, "hp", 1.0], ["Weight", 798, "kg", 0.06]],
+		"camera": {"names": ["Chase", "Far chase", "T-Cam", "Cockpit"], "dist": [5.1, 7.3], "height": [1.38, 2.05], "anchor": 0.86, "aim": [0.10, -0.08], "lean": 0.85, "show": 1.04, "show_height": -0.08},
+		"sound": {"engine": "formula", "bands": [2600, 5200, 8000, 10800, 13400], "ref": 8000.0, "loud": [2800.0, 12800.0], "pops": 8600.0, "shift": 1.55, "tyre_load": 3200.0},
+		"fx": {"tread": 0.18, "puff": 0.9}},
 ]
 
 ## Entries added by tests.

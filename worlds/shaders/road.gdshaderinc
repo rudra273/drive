@@ -89,6 +89,10 @@ void fragment() {
 #ifdef FOREST
 		tone = mix(1.0, tone, 0.35); seal = 0.0; inp = 0.0;
 #endif
+#ifdef CIRCUIT
+		col = a.rgb * vec3(0.54, 0.55, 0.575) * B.z;
+		tone = mix(1.0, tone, 0.22); seal = 0.0; inp = 0.0;
+#endif
 		col *= tone * mix(0.90, 1.10, nz.r) * mix(0.95, 1.05, nf.r) * (1.0 - 0.38 * seal);
 		// tyre-worn wheel paths in every lane
 		float lw = (hw - 0.45) / A.z; float lx = abs(fract((al + 1e-3) / lw) * lw - lw * 0.5); float wp = exp(-pow((lx - 0.78) / 0.34, 2.0));
@@ -101,7 +105,9 @@ void fragment() {
 		float cl = 0.0; vec3 cc = white_col;
 		if (A.x > 2.5) { cl = stripe(al - 0.14, 0.055, fl); cc = yellow_col; }
 		else if (A.x > 0.5) { cl = mix(stripe(lat, 0.06, fl) * dash, A.x > 1.5 ? stripe(al - 0.13, 0.055, fl) : stripe(lat, 0.06, fl), solid); cc = A.x > 1.5 ? yellow_col : white_col; }
+#ifndef CIRCUIT
 		if (A.z > 1.5) edge = max(edge, stripe(al - lw, 0.06, fl) * dash * step(6.0, md));
+#endif
 		cl *= (1.0 - junc) * (1.0 - zeb); edge *= 1.0 - zeb;
 		// stop line on the approach lane, zebra crossing in towns
 		bool at_b = COLOR.r >= 0.5; bool has = at_b ? fl4 >= 2.0 : mod(fl4, 2.0) >= 1.0; float side = at_b ? lat : -lat; float s0 = B.y > 0.5 ? 5.6 : 0.7;
@@ -121,6 +127,25 @@ void fragment() {
 #ifndef FOREST
 		if (al > hw) {
 			float x = al - hw;
+#ifdef CIRCUIT
+			if (A.y > 0.5 && A.w < 0.5) { // FIA red-and-white serrated apex/exit kerbs + green astroturf strip
+				float kw = 1.15; float tw = 1.85;
+				if (x < kw) {
+					float seg = fract(s / 2.4); float red = step(0.5, seg);
+					float seam = min(seg, 1.0 - seg) * 2.4; float grv = smoothstep(0.0, 0.055, seam);
+					vec3 kc = mix(vec3(0.86, 0.85, 0.81), vec3(0.76, 0.10, 0.08), red) * mix(0.88, 1.05, nm.r);
+					kc *= mix(0.76, 1.0, grv) * mix(0.92, 1.04, sin(x / kw * 3.14159));
+					float rub = exp(-pow((x - 0.35) / 0.32, 2.0)) * smoothstep(0.35, 0.75, nz.b) * 0.26;
+					col = kc * (1.0 - rub); rough = 0.62; nk = 0.0;
+				} else if (x < tw) {
+					vec3 turf = vec3(0.11, 0.30, 0.13) * mix(0.88, 1.12, nf.g) * mix(0.90, 1.08, nm.r);
+					float bd = smoothstep(tw - 0.25, tw, x);
+					col = mix(turf, mac * gfar, bd); rough = 0.92; nk = 0.0;
+				} else {
+					col = mac * gfar * mix(0.92, 1.06, nm.r); rough = 1.0; nk = 0.0;
+				}
+			} else
+#endif
 			if (B.x > 0.0) { // kerb stone, then paving slabs
 				vec4 cs = texture(ground, vec3(v_w.xz * 0.33, 6.0)); vec2 sl = fract(vec2(x, s) / 0.62); vec2 g2 = min(sl, 1.0 - sl) * 0.62; float jt = junc > 0.5 ? 0.0 : clamp(1.0 - min(g2.x, g2.y) / (0.012 + fl), 0.0, 1.0) * clamp(1.0 - fl * 4.0, 0.0, 1.0);
 				float kb = step(x, 0.34); col = cs.rgb * DET * mix(vec3(0.50, 0.49, 0.475) * mix(0.9, 1.08, nm.r), vec3(0.62, 0.615, 0.60), kb) * (1.0 - 0.3 * jt * (1.0 - kb)); col *= x < 0.17 ? 0.80 : 1.0; rough = 0.8; nk = 0.0;
@@ -128,7 +153,7 @@ void fragment() {
 		}
 #endif
 	}
-#if defined(DUST) && !defined(FOREST)
+#if defined(DUST) && !defined(FOREST) && !defined(CIRCUIT)
 #ifdef KERBED
 	if (A.w < 0.5 && B.x <= 0.0) // streets with a pavement stay clean
 #else

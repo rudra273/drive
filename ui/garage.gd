@@ -76,7 +76,7 @@ func build(vehicles: Array[Dictionary]) -> void:
 	for i in vehicles.size():
 		var art := "res://ui/cards/%s.jpg" % vehicles[i].id
 		var b := Parts.Card.new(art if ResourceLoader.exists(art) else "res://ui/cards/free.jpg", vehicles[i].name, "", 112.0, 112.0, 26)
-		b.custom_minimum_size.x = 182
+		b.custom_minimum_size.x = 160.0 if vehicles.size() >= 5 else 182.0
 		b.toggle_mode = true
 		b.pressed.connect(func() -> void:
 			click.emit()

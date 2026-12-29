@@ -802,7 +802,7 @@ func _ready_to_race() -> bool:
 func _make_race() -> void:
 	race = Race.new()
 	_sim.add_child(race)
-	race.setup(world, _race_line, car, visual, camera, effects, Worlds.find(world_id).race, vehicle.race, clampi(Settings.values["race_level"], 0, 2), Settings.tier, audio.rival_loop())
+	race.setup(world, _race_line, car, visual, camera, effects, Worlds.find(world_id).race, vehicle.race, clampi(Settings.values["race_level"], 0, 2), Settings.tier, audio.rival_loop(Race.uses_formula_rivals(world, visual)))
 	race.set_dirt_color(_tint_to)
 	race.finished.connect(func() -> void:
 		_over_t = ROLL_OUT

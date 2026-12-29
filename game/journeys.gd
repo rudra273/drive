@@ -25,6 +25,9 @@ const LIST: Array[Dictionary] = [
 	{"id": "long_way", "name": "The Long Way", "blurb": "From the desert to the sea through every world that has a road. Take your time, or do not.",
 		"vehicles": ["buggy", "car"], "kind": "pass", "start": ["desert", "Long Straight"], "skip_missing": true,
 		"goals": [["desert", "Red Arch"], ["country", "Stone Bridge"], ["hills", "Hill Town"], ["snow", "Eagle Pass"], ["forest", "River Ford"], ["city", "Grand Circle"], ["island", "Crater Rim"]]},
+	{"id": "race_day", "name": "Race Day", "blurb": "Out of the city lights and through the headland tunnel to the Grand Prix grid. Put a flying lap together.",
+		"vehicles": ["formula", "car"], "kind": "pass", "start": ["city", "Grand Circle"],
+		"goals": [["circuit", "Ravine Viaduct"], ["circuit", "Starting Grid"], ["circuit", "High-Speed Esses"], ["circuit", "Ocean Straight"], ["circuit", "Pit Lane"]]},
 ]
 
 ## Entries added by tests.
