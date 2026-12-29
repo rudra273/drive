@@ -15,6 +15,7 @@ var _real_off := 0.0 ## how far the time handed out is from the real one, mean
 ## Set by tools/phone_test.sh through user://autopilot.json: {"quality":0-2,"time":0-3,"camera":0-3,"world":id,"spots":n,"hold":seconds,"from":first spot,
 ## "race":true to race for "hold" seconds, "at":name of a place to drive straight ahead from it for "hold" seconds,
 ## "prepare":"start" or "menu","vehicle":id,"nitro":true to hold it whenever there is some,
+## "roam":true for the same tour in Free Roam, among the traffic, "journey":id for a bus journey from 100 m before each stop in the first world,
 ## "cross":exit id ("" = the first open one),"kmh":n,"times":n to drive through that exit and back instead of the tour}
 var _auto := {}
 var _spot := -1
@@ -191,17 +192,22 @@ func _tour(dt: float) -> void:
 		# The spots are along the main route, which Free Roam does not follow.
 		if _auto.get("race", false):
 			await _m.start_drive("race")
+		elif _auto.has("journey"):
+			await _m.start_journey(str(_auto.journey), true)
 		elif _auto.has("at"):
 			await _m.start_drive("free")
 			for pl: Dictionary in _m.world.places():
 				if pl.name == _auto.at:
 					_m._put_car(pl.transform)
 		else:
-			await _m.start_drive("trial" if _m.world.has_method("is_open") else "free")
+			await _m.start_drive("trial" if _m.world.has_method("is_open") and not _auto.get("roam", false) else "free")
 	if _m.state != 3:
 		return
 	_m.input.active = false
 	_spot_t -= dt
+	if _auto.has("journey"):
+		_journey()
+		return
 	if _auto.get("race", false) or _auto.has("at"):
 		if _spot < 0:
 			_spot = 0
@@ -229,6 +235,39 @@ func _tour(dt: float) -> void:
 			car.call("reset_to", _m.world.respawn_transform(s))
 			_m._s = s
 
+## From stop to stop: put down on the road before the next one, the rest is driven.
+func _journey() -> void:
+	var j: RefCounted = _m.journey
+	if j == null or j.over or str(j.goal().get("world", "")) != _m.world_id or _spot_t < -90.0:
+		print("TOUR DONE")
+		_auto = {}
+		return
+	if j.at != _spot and _spot_t <= 0.0 and j.spot_on:
+		if _spot_t > -4.0 and _spot >= 0: # those who got off walk away first
+			return
+		_spot = j.at
+		_spot_t = 0.0
+		for p: Dictionary in _m._places:
+			if p.name == j.goal().place:
+				var back: Dictionary = _m.world.nearest_road((p.transform as Transform3D).origin + (p.transform as Transform3D).basis.z * 100.0)
+				_m._put_car(_m.world.road_transform(back.pos, (p.transform as Transform3D).origin - back.pos))
+		print("SPOT %d %s, %d wait, %d others on the road" % [_spot, j.goal().place, j.exchange().y, _m.traffic.rides.size()])
+
+func _drive_bus() -> void:
+	var j: RefCounted = _m.journey
+	if j == null:
+		return
+	var v: float = car.get("speed")
+	var f := -car.global_basis.z
+	var x: Transform3D = _m.world.road_transform(car.global_position + f * (7.0 + v * 0.6), f)
+	var l := car.global_transform.affine_inverse() * x.origin
+	car.set("steer", clampf(atan2(l.x, -l.z) * 2.2, -1.0, 1.0))
+	var d := car.global_position.distance_to(j.spot_3d)
+	var want := 11.0 if j.at != _spot else 0.0 if d < 3.0 or (j.spot_3d - car.global_position).dot(f) < 0.0 else minf(11.0, sqrt(2.6 * d))
+	car.set("throttle", clampf((want - v) * 0.4, 0.0, 0.8))
+	car.set("brake", clampf((v - want) * 0.35, 0.0, 0.7) if v > 0.3 else 0.0)
+	car.set("handbrake", 1.0 if want == 0.0 and v < 1.0 else 0.0)
+
 func _heat() -> String:
 	var p: Object = _m.quality._power if _m and _m.quality else null
 	return "%s/%.2f" % [p.getCurrentThermalStatus(), p.getThermalHeadroom(5)] if p else "-"
@@ -251,7 +290,13 @@ func _physics_process(_dt: float) -> void:
 		car.set("throttle", 0.7 if v < 14.0 else 0.0)
 		_wet += int(_m.world.water_depth(car.global_position) > 0.0)
 		return
+	if _auto.has("journey"):
+		_drive_bus()
+		return
 	var s: float = _m._s
+	if _auto.get("roam", false):
+		s = _m.world.track_position(car.global_position, s).s
+		_m._s = s
 	var l: Vector3 = car.global_transform.affine_inverse() * (_m.world.respawn_transform(s + 6.0 + v * 0.45) as Transform3D).origin
 	car.set("steer", clampf(atan2(l.x, -l.z) * 3.2, -1.0, 1.0))
 	var limit := 60.0
@@ -262,6 +307,10 @@ func _physics_process(_dt: float) -> void:
 		var k := absf(Vector2(a.x, a.z).angle_to(Vector2(b.x, b.z))) / 12.0
 		limit = minf(limit, sqrt(6.0 / maxf(k, 0.0015) + 11.0 * maxf(d - 6.0, 0.0)))
 		d += 8.0
+	for r: Object in _m.traffic.rides: # behind the others
+		var o: Vector3 = car.global_transform.affine_inverse() * r.pos
+		if absf(o.x) < 1.8 and o.z < 0.0 and o.z > -10.0 - v * v / 9.0:
+			limit = minf(limit, r.v + maxf(-o.z - 8.0, 0.0) * 0.4)
 	car.set("throttle", clampf((limit - v) * 0.4, 0.0, 1.0))
 	car.set("brake", clampf((v - limit) * 0.35, 0.0, 1.0))
 
