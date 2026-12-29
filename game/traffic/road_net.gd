@@ -141,12 +141,13 @@ func onward(edge: int, dir: int, k: int, big: bool) -> Array:
 		can.append([q[0], q[1], to, turn])
 		if absf(turn) < 0.6: # most go straight on
 			can.append(can[-1])
-	if can.is_empty():
-		for q: Array in exits_of[goes_to(edge, dir)]:
-			if q[0] != edge and (not big or wide[q[0]]):
-				var there := heading(q[0], q[1], begin(q[0], q[1]))
-				can.append([q[0], q[1], 0, Vector2(here.x, here.z).angle_to(Vector2(there.x, there.z))])
-	return can.pick_random()
+	for any: bool in [false, true]: # rather a sharp turn than none, and for a truck rather a narrow road than none
+		if can.is_empty():
+			for q: Array in exits_of[goes_to(edge, dir)]:
+				if q[0] != edge and (any or not big or wide[q[0]]):
+					var there := heading(q[0], q[1], begin(q[0], q[1]))
+					can.append([q[0], q[1], 0, Vector2(here.x, here.z).angle_to(Vector2(there.x, there.z))])
+	return can.pick_random() if not can.is_empty() else [edge, -dir, 0, PI] # the road ends: back the same way
 
 ## Points of the curve through the junction.
 func curve(edge: int, dir: int, k: int, to: Array) -> PackedVector3Array:

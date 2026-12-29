@@ -589,6 +589,7 @@ func cross(room: Stage, w: Node3D, entry: Dictionary, map: Dictionary, time: int
 		visual.set_destination_world(world_id)
 	_held_at = change * _held_at
 	_facing = change.basis * _facing
+	audio.set_place(world_id, world.is_dark(), world.spawn_transform().origin)
 	_road = {}
 	_road_tick = 0
 	traffic.leave()
@@ -661,7 +662,7 @@ func _wire() -> void:
 		_apply_options()
 		if k == "traffic" and state == State.PAUSED:
 			_set_traffic(roam))
-	traffic.set_sounds(audio.loop("eng_1000_on"), audio.loop("bus_1000_on"))
+	traffic.set_sounds(audio.loop("eng_1000_on"), audio.loop("bus_1000_on"), audio.rushes())
 
 func _on_tier(t: int) -> void:
 	if world:
@@ -697,6 +698,7 @@ func _set_time(i: int) -> void:
 	traffic.suit()
 	_suit_world()
 	_light_effects()
+	audio.set_place(world_id, world.is_dark(), world.spawn_transform().origin)
 
 func _light_effects() -> void:
 	# TOD is a constant on the coast and may be a variable on an open world; get() reads both.

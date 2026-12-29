@@ -4,7 +4,7 @@ extends SceneTree
 ## parts: flow (they drive for `secs` around places and never run into each other), hit (the player drives into some), block (the player stands in the way)
 ## With a window, out=<dir> also takes pictures.
 
-var a := {"worlds": "city,country,hills,desert,snow,island,forest", "parts": "flow,block,hit", "out": "", "secs": "40", "quality": "1", "time": "0"}
+var a := {"worlds": "city,country,hills,desert,snow,island,forest", "parts": "flow,block,hit", "out": "", "secs": "40", "quality": "1", "time": "0", "seed": "5"}
 var fails := 0
 var main: Node
 var t: Node3D
@@ -21,7 +21,7 @@ func ok(cond: bool, what: String) -> void:
 func _run() -> void:
 	for s in OS.get_cmdline_user_args():
 		a[s.get_slice("=", 0)] = s.get_slice("=", 1)
-	seed(5)
+	seed(int(a.seed))
 	Engine.physics_ticks_per_second = 60
 	Engine.max_physics_steps_per_frame = 1
 	var st := root.get_node("Settings")

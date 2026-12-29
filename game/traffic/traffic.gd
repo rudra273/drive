@@ -92,6 +92,11 @@ var _full := Vector2(2.2, 0.95)
 var _street: ShaderMaterial
 var _voices: Array[AudioStreamPlayer3D] = []
 var _loops: Array[AudioStream] = []
+const RUSH_AT := 0.7 ## s from the start of a passing sound to the moment the car is closest
+var _rushes: Array[AudioStream] = []
+var _rush := AudioStreamPlayer3D.new()
+var _rush_of: Ride
+var _rush_wait := {} ## id of a ride -> s until it may be heard passing again
 
 func _init() -> void:
 	name = "Traffic"
@@ -156,8 +161,15 @@ func _many(mesh: Mesh, mat: Material, most: int) -> MultiMeshInstance3D:
 	return n
 
 ## light and heavy: engine loops for the two closest.
-func set_sounds(light: AudioStream, heavy: AudioStream) -> void:
+## rushes: cars going past.
+func set_sounds(light: AudioStream, heavy: AudioStream, rushes: Array[AudioStream]) -> void:
 	_loops = [light, heavy]
+	_rushes = rushes
+	_rush.bus = &"World"
+	_rush.unit_size = 7.0
+	_rush.max_db = 0.0
+	_rush.max_distance = 90.0
+	add_child(_rush)
 	for i in 2:
 		var p := AudioStreamPlayer3D.new()
 		p.bus = &"Engine"
@@ -218,6 +230,9 @@ func clear() -> void:
 		n.visible = false
 	for p in _voices:
 		p.stop()
+	_rush.stop()
+	_rush_of = null
+	_rush_wait.clear()
 
 func _remove(r: Ride) -> void:
 	_free_body(r)
@@ -742,6 +757,7 @@ func _process(dt: float) -> void:
 		m.multimesh.visible_instance_count = n[i]
 		m.visible = n[i] > 0
 	_sound(ear, dt)
+	_passing(ear, dt)
 	cost += Time.get_ticks_usec() - t0
 
 func _outside(sides: Array[Plane], p: Vector3, room: float) -> bool:
@@ -749,6 +765,39 @@ func _outside(sides: Array[Plane], p: Vector3, room: float) -> bool:
 		if s.distance_to(p) > room:
 			return true
 	return false
+
+## The rush of air when one of the two closest goes by at speed.
+func _passing(ear: Array, dt: float) -> void:
+	for id: int in _rush_wait.keys():
+		_rush_wait[id] -= dt
+		if _rush_wait[id] <= 0.0:
+			_rush_wait.erase(id)
+	if _rush.playing:
+		if _rush_of:
+			_rush.global_position = _rush_of.pos + Vector3.UP * 0.6
+		return
+	_rush_of = null
+	if _rushes.is_empty():
+		return
+	for r: Ride in ear:
+		if r == null or r.state != Is.DRIVING or _rush_wait.has(r.id):
+			continue
+		var way := r.pos - _car.global_position
+		var speed := -r.from.basis.z * r.v - _car.linear_velocity
+		var fast := speed.length()
+		if fast < 9.0:
+			continue
+		var left := -way.dot(speed) / (fast * fast)
+		if left < 0.1 or left > RUSH_AT or (way + speed * left).length() > 7.0:
+			continue
+		_rush_wait[r.id] = 3.0
+		_rush_of = r
+		_rush.stream = _rushes[randi() % _rushes.size()]
+		_rush.pitch_scale = randf_range(0.92, 1.08) * (0.85 if r.kind in [3, 4] else 1.0)
+		_rush.volume_db = lerpf(-14.0, 0.0, clampf((fast - 9.0) / 35.0, 0.0, 1.0))
+		_rush.global_position = r.pos
+		_rush.play(RUSH_AT - left)
+		return
 
 func _sound(ear: Array, dt: float) -> void:
 	for i in _voices.size():

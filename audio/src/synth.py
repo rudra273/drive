@@ -171,13 +171,6 @@ def loops():
         for i in range(n): y[i] += g * amp[i] * math.sin(2 * math.pi * phs[i] * k)
     scrub = bandmix(noise(n, 6), fs, [(780, 3, 1), (1500, 2, .6), (3000, 1.2, .35)])
     o["squeal"] = norm(chain(mix((norm(y, 1), .75), (scrub, .55)), BQ("lp", 4200, .7, fs)), .18)
-    o["asphalt"] = norm(bandmix(noise(n, 7), fs, [(95, .8, 1), (210, 1.0, .8), (480, .9, .45), (1050, .8, .25), (2300, .7, .10)]), .17)
-    # Loose ground: rumble plus sparse stone grains
-    g = [0.0] * n; r = random.Random(8)
-    for _ in range(900):
-        p = r.randrange(n); a = r.random() ** 2.5; f = r.uniform(900, 4200); d = r.uniform(25, 90)
-        for j in range(int(d * 5)): g[(p + j) % n] += a * math.exp(-j / d) * math.sin(2 * math.pi * f * j / fs)
-    o["gravel"] = norm(mix((norm(g, 1), .7), (bandmix(noise(n, 9), fs, [(120, .8, 1), (420, .8, .6), (1600, .7, .35)]), .7)), .17)
     w = bandmix(noise(n, 10), fs, [(140, .6, .7), (420, .6, 1), (900, .7, .5), (2100, .6, .18)])
     o["wind"] = norm([a * b for a, b in zip(w, lfo(n, 11, [1, 2, 5, 9], .45))], .16)
     k = [0.0] * n; r = random.Random(12)  # 24 rib hits per loop = 8 Hz at pitch 1

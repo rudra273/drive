@@ -2,13 +2,28 @@ extends Node
 ## All game sound. The engine is two players, on and off load. In each, AudioStreamSynchronized keeps five rpm
 ## loops sample-locked; all are authored at one reference rpm, so one pitch drives them and rpm crossfades never comb-filter.
 ## Load changes go through player volume, which the mixer ramps, so throttle stabs do not tick.
-## Voices: 2 engine, squeal, road, loose ground, wind, kerb, nitro, water (silent ones stop), shift, impact, pops or air brakes, UI.
+## Voices: 2 engine, squeal, road, loose ground, wind, kerb, nitro, water, the world outside (silent ones stop), shift, impact, pops or air brakes, UI.
+## The roads and the world outside are real recordings: audio/SOURCES.md, audio/src/real.py.
 ## Which engine it is comes from the "sound" entry of vehicle/registry.gd; the last one is let go when another is chosen.
 
 const DIR := "res://audio/wav/"
 const SILENT := -60.0
 ## Frames repeated after each loop's end by audio/src/synth.py.
 const GUARD := 16
+## What is heard outside: loop -> gain, by day and in the dark.
+const OUTSIDE := {
+	"coast": [{"out_sea": 0.8}, {"out_sea": 0.8}],
+	"desert": [{"out_desert": 0.8}, {"out_desert": 0.7, "out_cicadas": 0.2}],
+	"city": [{"out_city": 1.0}, {"out_city": 1.0}],
+	"snow": [{"out_snow": 1.0}, {"out_snow": 1.0}],
+	"island": [{"out_jungle": 0.7, "out_sea": 0.6}, {"out_sea": 0.7, "out_cicadas": 0.4}],
+	"country": [{"out_forest": 0.9}, {"out_cicadas": 0.4}],
+	"hills": [{"out_forest": 0.5, "out_cicadas": 0.4}, {"out_cicadas": 0.5}],
+	"forest": [{"out_forest": 1.0}, {"out_cicadas": 0.4}],
+	"circuit": [{"out_crowd": 1.3}, {"out_crowd": 1.3}],
+}
+const OUTSIDE_FADE := 0.4 ## per second, from one world or time of day to another
+const CROWD_REACH := Vector2(120.0, 700.0) ## m from the start line: all of it, and only a murmur
 
 var car: RigidBody3D
 var effects: Node
@@ -35,6 +50,11 @@ var _tyre_load := 3500.0
 var _shift_pitch := 1.0
 var _db := PackedFloat32Array()
 var _loops := {}
+var _outside := {} ## loop -> gain now
+var _outside_to := {}
+var _stands := Vector3.ZERO
+var _snowy := 0.0 ## 1 = the roads have snow on them
+var _damp := 0.0 ## 1 = they are wet
 var _shift := AudioStreamPlayer.new()
 var _impact := AudioStreamPlayer.new()
 var _pop := AudioStreamPlayer.new()
@@ -63,7 +83,8 @@ func _ready() -> void:
 	_make_buses()
 	_add(_engine, _sync, "Engine", SILENT)
 	_add(_engine_off, _sync_off, "Engine", SILENT)
-	for n: String in ["squeal", "asphalt", "gravel", "wind", "kerb", "nitro", "splash"]:
+	for n: String in ["squeal", "road_asphalt", "road_wet", "road_snow", "road_gravel", "road_dirt", "wind", "kerb", "nitro", "splash",
+			"out_city", "out_forest", "out_sea", "out_jungle", "out_desert", "out_snow", "out_cicadas", "out_crowd"]:
 		var p := AudioStreamPlayer.new()
 		_add(p, _looped(n), "World", SILENT)
 		_loops[n] = p
@@ -127,6 +148,19 @@ func loop(n: String) -> AudioStream:
 
 func rival_loop(formula: bool = false) -> AudioStream:
 	return _looped("formula_8000_on" if formula else "buggy_3000_on")
+
+## A car going past, closest RUSH_AT seconds after the start.
+func rushes() -> Array[AudioStream]:
+	return [load(DIR + "whoosh0.wav"), load(DIR + "whoosh1.wav"), load(DIR + "whoosh2.wav")]
+
+## The world the car is in and its light. start: the start line, where the stands of the circuit are.
+func set_place(id: String, dark: bool, start: Vector3) -> void:
+	_outside_to = (OUTSIDE.get(id, [{}, {}]) as Array)[1 if dark else 0]
+	for n: String in _outside_to:
+		_outside.get_or_add(n, 0.0)
+	_stands = start
+	_snowy = 1.0 if id == "snow" else 0.0
+	_damp = 1.0 if id == "city" and dark else 0.0
 
 func _add(p: AudioStreamPlayer, s: AudioStream, bus: String, db: float) -> void:
 	p.stream = s
@@ -228,6 +262,7 @@ func _process(dt: float) -> void:
 		_engine_off.play()
 	_engine_mix(dt)
 	_world_mix()
+	_outside_mix(dt)
 	if water != null:
 		_water_mix()
 	_nitro_mix(dt)
@@ -298,6 +333,7 @@ func _world_mix() -> void:
 	var squeal := 0.0
 	var hard := 0.0
 	var loose := 0.0
+	var gravel := 0.0
 	var kerb := 0.0
 	var n: int = car.wheels.size()
 	var each := 1.0 / n
@@ -312,14 +348,31 @@ func _world_mix() -> void:
 				kerb = 1.0
 		elif w.surface < 5:
 			loose += each
+			if w.surface == 2:
+				gravel += each
 	var rush := clampf(v / 60.0, 0.0, 1.2)
 	var cab := 1.0 - inside * 0.45
 	_level("squeal", squeal * 0.62 * cab, 0.88 + 0.16 * squeal + 0.10 * rush)
-	_level("asphalt", hard * pow(rush, 0.9) * 0.40, 0.65 + 0.6 * rush)
-	_level("gravel", loose * smoothstep(0.5, 14.0, v) * 0.65, 0.7 + 0.5 * rush)
+	var roll := hard * pow(rush, 0.9) * 0.46 * cab
+	_level("road_asphalt", roll * (1.0 - 0.45 * _snowy - 0.35 * _damp), 0.78 + 0.45 * rush)
+	_level("road_wet", roll * _damp * 0.6, 0.85 + 0.3 * rush)
+	var dig := smoothstep(0.5, 14.0, v) * 0.68 * cab
+	_level("road_snow", (roll * 0.7 + loose * dig) * _snowy, 0.8 + 0.35 * rush)
+	_level("road_gravel", gravel * dig * (1.0 - _snowy), 0.75 + 0.45 * rush)
+	_level("road_dirt", (loose - gravel) * dig * (1.0 - _snowy), 0.78 + 0.45 * rush)
 	_level("wind", pow(rush, 1.9) * 0.62 * cab, 0.75 + 0.55 * rush)
 	# Rib spacing 0.6 m, 8 ribs per second at pitch 1.
 	_level("kerb", kerb * smoothstep(1.0, 9.0, v) * 0.75, clampf(v / 0.6 / 8.0, 0.4, 3.2))
+
+## Birds, sea, wind, streets. Clear at a standstill, under the engine and the wind at speed, faint in a cabin and in a tunnel.
+func _outside_mix(dt: float) -> void:
+	var clear := (1.0 - 0.6 * clampf(car.speed / 45.0, 0.0, 1.0)) * (1.0 - inside * 0.5) * (1.0 - echo * 0.85)
+	for n: String in _outside:
+		var g := move_toward(float(_outside[n]), float(_outside_to.get(n, 0.0)), dt * OUTSIDE_FADE)
+		_outside[n] = g
+		if n == "out_crowd":
+			g *= lerpf(1.0, 0.12, smoothstep(CROWD_REACH.x, CROWD_REACH.y, car.global_position.distance_to(_stands)))
+		_level(n, g * clear, 1.0)
 
 ## Water rushing round the tyres, and the slap of driving into it.
 func _water_mix() -> void:
